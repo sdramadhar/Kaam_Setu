@@ -1,0 +1,186 @@
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis, pgvector(map: "vector"), uuidOssp(map: "uuid-ossp")]
+}
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+enum UserRole {
+  GUEST
+  WORKER
+  SKILLED_PROFESSIONAL
+  INDIVIDUAL_EMPLOYER
+  CONTRACTOR
+  ENTERPRISE_OWNER
+  SITE_SUPERVISOR
+  NGO_PARTNER
+  TRAINING_INSTITUTE
+  VERIFICATION_OFFICER
+  SAFETY_MODERATOR
+  FINANCE_ADMIN
+  SUPER_ADMIN
+}
+
+enum TradeCategory {
+  MASONRY
+  CARPENTRY
+  PLUMBING
+  ELECTRICAL
+  PAINTING
+  WELDING
+  DOMESTIC_HELP
+  CONSTRUCTION_LABOR
+  GARDENING
+  FACILITY_MAINTENANCE
+}
+
+enum JobStatus {
+  DRAFT
+  OPEN
+  MATCHING
+  DISPATCHED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  EXPIRED
+}
+
+enum WageType {
+  DAILY
+  HOURLY
+  PIECE_RATE
+  CONTRACT
+}
+
+enum AssignmentStatus {
+  REQUESTED
+  OFFERED
+  ACCEPTED
+  PREPARING
+  EN_ROUTE
+  NEARBY
+  ARRIVED
+  CHECKED_IN
+  WORKING
+  COMPLETED
+  PAYMENT_PENDING
+  PAID
+  CANCELLED
+  DISPUTED
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+}
+
+model User {
+  id                String       @id @default(uuid())
+  phoneNumber       String       @unique
+  phoneVerifiedAt   DateTime?
+  email             String?      @unique
+  fullName          String
+  avatarUrl         String?
+  preferredLanguage String       @default("en")
+  primaryRole       UserRole     @default(WORKER)
+  isActive          Boolean      @default(true)
+  isSuspended       Boolean      @default(false)
+  createdAt         DateTime     @default(now())
+  updated_at        DateTime     @updatedAt
+
+  workerProfile     WorkerProfile?
+  worksites         Worksite[]
+  jobsPosted        Job[]
+  assignmentsWorker Assignment[] @relation("WorkerAssignments")
+  assignmentsEmployer Assignment[] @relation("EmployerAssignments")
+}
+
+model WorkerProfile {
+  id                     String          @id @default(uuid())
+  userId                 String          @unique
+  user                   User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  headline               String?
+  trades                 TradeCategory[]
+  experienceYears        Decimal         @default(0.0) @db.Decimal(4, 1)
+  dailyRateExpectedPaise Int             // Stored strictly in paise
+  hourlyRateExpectedPaise Int?
+  serviceRadiusMeters    Int             @default(5000)
+  isAvailableNow         Boolean         @default(false)
+  verifiedBadge          Boolean         @default(false)
+  averageRating          Decimal         @default(0.00) @db.Decimal(3, 2)
+  totalReviewsCount      Int             @default(0)
+  completedJobsCount     Int             @default(0)
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+}
+
+model Worksite {
+  id                   String   @id @default(uuid())
+  employerId           String
+  employer             User     @relation(fields: [employerId], references: [id])
+  title                String
+  addressLine          String
+  landmark             String?
+  city                 String
+  state                String
+  postalCode           String
+  latitude             Float
+  longitude            Float
+  geofenceRadiusMeters Int      @default(75)
+  createdAt            DateTime @default(now())
+
+  jobs                 Job[]
+}
+
+model Job {
+  id                     String          @id @default(uuid())
+  employerId             String
+  employer               User            @relation(fields: [employerId], references: [id])
+  worksiteId             String
+  worksite               Worksite        @relation(fields: [worksiteId], references: [id])
+  title                  String
+  trade                  TradeCategory
+  description            String
+  wageType               WageType        @default(DAILY)
+  wageOfferedPaise       Int
+  headcountRequired      Int             @default(1)
+  headcountFilled        Int             @default(0)
+  startDate              DateTime
+  startTime              String
+  estimatedDurationHours Decimal         @default(8.0) @db.Decimal(4, 1)
+  safetyGearRequired     String[]
+  toolsProvided          Boolean         @default(false)
+  status                 JobStatus       @default(OPEN)
+  latitude               Float
+  longitude              Float
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+
+  assignments            Assignment[]
+}
+
+model Assignment {
+  id                     String           @id @default(uuid())
+  jobId                  String
+  job                    Job              @relation(fields: [jobId], references: [id])
+  workerId               String
+  worker                 User             @relation("WorkerAssignments", fields: [workerId], references: [id])
+  employerId             String
+  employer               User             @relation("EmployerAssignments", fields: [employerId], references: [id])
+  status                 AssignmentStatus @default(ACCEPTED)
+  agreedWagePaise        Int
+  trackingConsentGranted Boolean          @default(false)
+  startedAt              DateTime?
+  arrivedAt              DateTime?
+  checkedInAt            DateTime?
+  completedAt            DateTime?
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
+}
