@@ -1,21 +1,17 @@
 {
-  "name": "shramsetu-ai",
-  "version": "1.0.0",
+  "name": "kaam-setu",
+  "version": "2.0.0",
   "private": true,
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
+  "packageManager": "pnpm@12.23.0",
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
-    "test": "vitest run",
+    "test": "node --test tests/unit/core_engine.test.mjs tests/unit/auth_security.test.mjs",
     "lint": "turbo run lint",
     "check-types": "turbo run check-types"
   },
   "devDependencies": {
     "turbo": "^1.13.3",
-    "typescript": "^5.4.5",
-    "vitest": "^1.6.0"
+    "typescript": "^5.4.5"
   }
 }

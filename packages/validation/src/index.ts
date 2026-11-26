@@ -1,23 +1,44 @@
 import { z } from 'zod';
 import {
   UserRole,
-  TradeCategory,
+  SkillCategory,
   WageType,
-  AssignmentStatus,
-  SupportedLanguage,
-} from '@shramsetu/shared-types';
+  AvailabilityStatus,
+  OrganizationType,
+} from '../../shared-types/src/index.ts';
+
+// E.164 / Indian mobile number validator (10 digits starting with 6-9, optional +91 prefix)
+export const PhoneNumberSchema = z
+  .string()
+  .trim()
+  .transform((val) => {
+    let clean = val.replace(/[\s-]/g, '');
+    if (clean.startsWith('+91')) {
+      clean = clean.slice(3);
+    } else if (clean.startsWith('91') && clean.length === 12) {
+      clean = clean.slice(2);
+    } else if (clean.startsWith('0') && clean.length === 11) {
+      clean = clean.slice(1);
+    }
+    return clean;
+  })
+  .refine((val) => /^[6-9]\d{9}$/.test(val), {
+    message: 'Must be a valid 10-digit Indian mobile number starting with 6-9',
+  });
 
 export const RequestOtpSchema = z.object({
-  phoneNumber: z
-    .string()
-    .regex(/^[6-9]\d{9}$/, 'Must be a valid 10-digit Indian mobile number'),
+  phoneNumber: PhoneNumberSchema,
+  purpose: z.enum(['LOGIN', 'REGISTER', 'VERIFY_PHONE', 'RECOVERY']).default('LOGIN'),
 });
 
 export const VerifyOtpSchema = z.object({
-  phoneNumber: z
-    .string()
-    .regex(/^[6-9]\d{9}$/, 'Must be a valid 10-digit Indian mobile number'),
-  otpCode: z.string().length(6, 'OTP must be exactly 6 digits'),
+  challengeId: z.string().optional(),
+  phoneNumber: PhoneNumberSchema,
+  otpCode: z.string().regex(/^\d{6}$/, 'OTP must be exactly 6 digits'),
+});
+
+export const RefreshTokenSchema = z.object({
+  refreshToken: z.string().min(20, 'Refresh token required'),
 });
 
 export const GeoPointSchema = z.object({
@@ -25,10 +46,69 @@ export const GeoPointSchema = z.object({
   longitude: z.number().min(-180).max(180),
 });
 
+export const EmergencyContactSchema = z.object({
+  name: z.string().min(2).max(100),
+  relationship: z.string().min(2).max(50),
+  phone: PhoneNumberSchema,
+});
+
+export const WorkerSkillInputSchema = z.object({
+  skillCode: z.nativeEnum(SkillCategory),
+  proficiencyLevel: z.enum(['BEGINNER', 'INTERMEDIATE', 'EXPERT', 'MASTER']).default('INTERMEDIATE'),
+  yearsExperience: z.number().min(0).max(50).default(1),
+});
+
+export const WorkerOnboardingSchema = z.object({
+  fullName: z.string().min(2).max(128),
+  primaryOccupation: z.nativeEnum(SkillCategory),
+  skills: z.array(WorkerSkillInputSchema).min(1, 'Please select at least one skill'),
+  experienceYears: z.number().min(0).max(50),
+  dailyRateExpectedPaise: z.number().int().min(40000).max(1000000), // ₹400 to ₹10,000
+  hourlyRateExpectedPaise: z.number().int().min(5000).max(200000).optional(),
+  preferredWorkTimings: z.enum(['DAY', 'NIGHT', 'FLEXIBLE']).default('DAY'),
+  serviceRadiusMeters: z.number().int().min(1000).max(50000).default(5000),
+  homeLocation: GeoPointSchema.optional(),
+  localityName: z.string().optional(),
+  emergencyContact: EmergencyContactSchema.optional(),
+  locationConsentGranted: z.boolean().default(true),
+});
+
+export const EmployerOnboardingSchema = z.object({
+  fullName: z.string().min(2).max(128),
+  employerType: z.enum(['INDIVIDUAL', 'CONTRACTOR', 'SMALL_BUSINESS', 'ENTERPRISE']).default('INDIVIDUAL'),
+  organizationName: z.string().min(2).max(160).optional(),
+  industry: z.string().optional(),
+  contactEmail: z.string().email().optional(),
+  worksiteTitle: z.string().min(3).max(128),
+  worksiteAddress: z.string().min(5).max(255),
+  worksiteCity: z.string().min(2).max(64).default('Bengaluru'),
+  worksiteLocation: GeoPointSchema,
+  geofenceRadiusMeters: z.number().int().min(30).max(500).default(75),
+});
+
+export const WorkerAvailabilityUpdateSchema = z.object({
+  status: z.nativeEnum(AvailabilityStatus),
+  isAvailableNow: z.boolean().optional(),
+});
+
+export const CreateWorksiteSchema = z.object({
+  organizationId: z.string().uuid().optional(),
+  title: z.string().min(3).max(128),
+  addressLine: z.string().min(5).max(255),
+  landmark: z.string().max(160).optional(),
+  city: z.string().min(2).max(64).default('Bengaluru'),
+  state: z.string().min(2).max(64).default('Karnataka'),
+  postalCode: z.string().regex(/^\d{6}$/, 'Must be a 6-digit Indian PIN code'),
+  location: GeoPointSchema,
+  geofenceRadiusMeters: z.number().int().min(30).max(500).default(75),
+  supervisorName: z.string().max(100).optional(),
+  supervisorPhone: PhoneNumberSchema.optional(),
+});
+
 export const CreateJobSchema = z.object({
   title: z.string().min(5).max(160),
   description: z.string().min(10).max(2000),
-  trade: z.nativeEnum(TradeCategory),
+  trade: z.nativeEnum(SkillCategory),
   wageType: z.nativeEnum(WageType).default(WageType.DAILY),
   wageOfferedPaise: z.number().int().min(50000).max(1000000), // ₹500 to ₹10,000
   headcountRequired: z.number().int().min(1).max(50).default(1),

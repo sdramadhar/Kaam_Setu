@@ -1,5 +1,5 @@
 /**
- * ShramSetu AI — Shared TypeScript Domain Types & Enums
+ * Kaam Setu — Shared TypeScript Domain Types, Enums & Provider Interfaces
  * (Using 'as const' standard object dictionaries for 100% native runtime compatibility)
  */
 
@@ -9,30 +9,75 @@ export const UserRole = {
   SKILLED_PROFESSIONAL: 'SKILLED_PROFESSIONAL',
   INDIVIDUAL_EMPLOYER: 'INDIVIDUAL_EMPLOYER',
   CONTRACTOR: 'CONTRACTOR',
+  BUSINESS_EMPLOYER: 'BUSINESS_EMPLOYER',
   ENTERPRISE_OWNER: 'ENTERPRISE_OWNER',
+  ORGANIZATION_MANAGER: 'ORGANIZATION_MANAGER',
   SITE_SUPERVISOR: 'SITE_SUPERVISOR',
   NGO_PARTNER: 'NGO_PARTNER',
-  TRAINING_INSTITUTE: 'TRAINING_INSTITUTE',
+  TRAINING_PARTNER: 'TRAINING_PARTNER',
+  SUPPORT_AGENT: 'SUPPORT_AGENT',
   VERIFICATION_OFFICER: 'VERIFICATION_OFFICER',
   SAFETY_MODERATOR: 'SAFETY_MODERATOR',
   FINANCE_ADMIN: 'FINANCE_ADMIN',
+  CITY_ADMINISTRATOR: 'CITY_ADMINISTRATOR',
   SUPER_ADMIN: 'SUPER_ADMIN',
 } as const;
 export type UserRole = (typeof UserRole)[keyof typeof UserRole];
 
-export const TradeCategory = {
-  MASONRY: 'MASONRY',
-  CARPENTRY: 'CARPENTRY',
-  PLUMBING: 'PLUMBING',
-  ELECTRICAL: 'ELECTRICAL',
-  PAINTING: 'PAINTING',
-  WELDING: 'WELDING',
-  DOMESTIC_HELP: 'DOMESTIC_HELP',
-  CONSTRUCTION_LABOR: 'CONSTRUCTION_LABOR',
-  GARDENING: 'GARDENING',
-  FACILITY_MAINTENANCE: 'FACILITY_MAINTENANCE',
+export const SkillCategory = {
+  ELECTRICIAN: 'ELECTRICIAN',
+  PLUMBER: 'PLUMBER',
+  CARPENTER: 'CARPENTER',
+  MASON: 'MASON',
+  PAINTER: 'PAINTER',
+  CONSTRUCTION_HELPER: 'CONSTRUCTION_HELPER',
+  WELDER: 'WELDER',
+  MECHANIC: 'MECHANIC',
+  DRIVER: 'DRIVER',
+  HOUSEKEEPING: 'HOUSEKEEPING',
+  GARDENER: 'GARDENER',
+  SECURITY_WORKER: 'SECURITY_WORKER',
+  DELIVERY_WORKER: 'DELIVERY_WORKER',
+  COOK: 'COOK',
+  AGRICULTURAL_WORKER: 'AGRICULTURAL_WORKER',
+  WAREHOUSE_WORKER: 'WAREHOUSE_WORKER',
+  GENERAL_LABOUR: 'GENERAL_LABOUR',
+  TECHNICIAN: 'TECHNICIAN',
 } as const;
-export type TradeCategory = (typeof TradeCategory)[keyof typeof TradeCategory];
+export type SkillCategory = (typeof SkillCategory)[keyof typeof SkillCategory];
+
+// Backward-compatible alias for existing imports
+export const TradeCategory = SkillCategory;
+export type TradeCategory = SkillCategory;
+
+export const AvailabilityStatus = {
+  AVAILABLE: 'AVAILABLE',
+  UNAVAILABLE: 'UNAVAILABLE',
+  BUSY: 'BUSY',
+  SCHEDULED: 'SCHEDULED',
+  ON_BREAK: 'ON_BREAK',
+} as const;
+export type AvailabilityStatus = (typeof AvailabilityStatus)[keyof typeof AvailabilityStatus];
+
+export const VerificationStatus = {
+  NOT_SUBMITTED: 'NOT_SUBMITTED',
+  PENDING_REVIEW: 'PENDING_REVIEW',
+  VERIFIED: 'VERIFIED',
+  REJECTED: 'REJECTED',
+  EXPIRED: 'EXPIRED',
+  REQUIRES_ADDITIONAL_INFO: 'REQUIRES_ADDITIONAL_INFO',
+} as const;
+export type VerificationStatus = (typeof VerificationStatus)[keyof typeof VerificationStatus];
+
+export const OrganizationType = {
+  HOUSEHOLD: 'HOUSEHOLD',
+  CONTRACTOR: 'CONTRACTOR',
+  SMALL_BUSINESS: 'SMALL_BUSINESS',
+  ENTERPRISE: 'ENTERPRISE',
+  NGO: 'NGO',
+  TRAINING_INSTITUTE: 'TRAINING_INSTITUTE',
+} as const;
+export type OrganizationType = (typeof OrganizationType)[keyof typeof OrganizationType];
 
 export const JobStatus = {
   DRAFT: 'DRAFT',
@@ -96,36 +141,84 @@ export interface GeoPoint {
 export interface UserDto {
   id: string;
   phoneNumber: string;
+  email?: string;
   fullName: string;
   avatarUrl?: string;
   preferredLanguage: SupportedLanguage;
   primaryRole: UserRole;
   isActive: boolean;
   isSuspended: boolean;
+  onboardingCompleted: boolean;
+  onboardingStep?: string;
   createdAt: string;
+  updatedAt: string;
+}
+
+export interface AuthSessionDto {
+  id: string;
+  userId: string;
+  refreshTokenHash: string;
+  userAgent?: string;
+  ipAddress?: string;
+  deviceType?: string;
+  isValid: boolean;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface SkillItemDto {
+  id: string;
+  code: SkillCategory;
+  nameEn: string;
+  nameHi: string;
+  nameKn: string;
+  category: string;
+  synonyms: string[];
+}
+
+export interface WorkerSkillDto {
+  id: string;
+  skillId: string;
+  skillCode: SkillCategory;
+  name: string;
+  proficiencyLevel: 'BEGINNER' | 'INTERMEDIATE' | 'EXPERT' | 'MASTER';
+  yearsExperience: number;
+  isVerified: boolean;
+  verificationSource?: string;
 }
 
 export interface WorkerProfileDto {
   id: string;
   userId: string;
   headline: string;
-  trades: TradeCategory[];
+  primaryOccupation: SkillCategory;
+  skills: WorkerSkillDto[];
   experienceYears: number;
-  dailyRateExpectedPaise: number; // Stored strictly in paise (e.g. 90000 = Rs 900)
+  dailyRateExpectedPaise: number; // Stored strictly in paise
   hourlyRateExpectedPaise?: number;
+  preferredWorkTimings?: string; // 'DAY' | 'NIGHT' | 'FLEXIBLE'
+  preferredJobTypes?: WageType[];
   serviceRadiusMeters: number;
   homeLocation?: GeoPoint;
   currentLocation?: GeoPoint;
   lastLocationUpdateAt?: string;
+  availabilityStatus: AvailabilityStatus;
   isAvailableNow: boolean;
-  verifiedBadge: boolean;
+  verificationStatus: VerificationStatus;
+  profileCompletionScore: number; // 0 to 100
   averageRating: number;
   totalReviewsCount: number;
   completedJobsCount: number;
+  emergencyContact?: {
+    name: string;
+    relationship: string;
+    phone: string;
+  };
 }
 
 export interface WorksiteDto {
   id: string;
+  organizationId?: string;
   employerId: string;
   title: string;
   addressLine: string;
@@ -135,6 +228,29 @@ export interface WorksiteDto {
   postalCode: string;
   location: GeoPoint;
   geofenceRadiusMeters: number; // default 75m
+  supervisorName?: string;
+  supervisorPhone?: string;
+  isActive: boolean;
+}
+
+export interface OrganizationDto {
+  id: string;
+  ownerId: string;
+  name: string;
+  orgType: OrganizationType;
+  industry: string;
+  description?: string;
+  contactEmail?: string;
+  contactPhone: string;
+  addressLine: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  registrationNumber?: string;
+  verificationStatus: VerificationStatus;
+  logoUrl?: string;
+  worksitesCount: number;
+  membersCount: number;
 }
 
 export interface JobDto {
@@ -217,6 +333,35 @@ export interface PaymentReceiptDto {
   providerPaymentId?: string;
   idempotencyKey: string;
   settledAt: string;
+}
+
+/**
+ * Provider-Independent Architecture Interfaces
+ */
+export interface IOtpProvider {
+  generateAndSendOtp(phone: string, purpose?: string): Promise<{ challengeId: string; expiresAt: Date }>;
+  verifyOtp(challengeId: string, phone: string, code: string): Promise<{ success: boolean; message?: string }>;
+}
+
+export interface ISmsProvider {
+  sendSms(phoneNumber: string, message: string): Promise<boolean>;
+}
+
+export interface IEmailProvider {
+  sendEmail(to: string, subject: string, htmlContent: string): Promise<boolean>;
+}
+
+export interface ISessionManager {
+  createSession(userId: string, userAgent?: string, ip?: string): Promise<{ accessToken: string; refreshToken: string; sessionId: string }>;
+  refreshSession(refreshToken: string): Promise<{ accessToken: string; refreshToken: string }>;
+  revokeSession(sessionId: string): Promise<boolean>;
+  revokeAllUserSessions(userId: string): Promise<boolean>;
+  validateAccessToken(token: string): Promise<{ userId: string; role: UserRole } | null>;
+}
+
+export interface IVerificationProvider {
+  submitRequest(userId: string, documentType: string, documentUrl: string): Promise<string>;
+  checkStatus(requestId: string): Promise<VerificationStatus>;
 }
 
 /**

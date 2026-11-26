@@ -15,27 +15,65 @@ enum UserRole {
   SKILLED_PROFESSIONAL
   INDIVIDUAL_EMPLOYER
   CONTRACTOR
+  BUSINESS_EMPLOYER
   ENTERPRISE_OWNER
+  ORGANIZATION_MANAGER
   SITE_SUPERVISOR
   NGO_PARTNER
-  TRAINING_INSTITUTE
+  TRAINING_PARTNER
+  SUPPORT_AGENT
   VERIFICATION_OFFICER
   SAFETY_MODERATOR
   FINANCE_ADMIN
+  CITY_ADMINISTRATOR
   SUPER_ADMIN
 }
 
-enum TradeCategory {
-  MASONRY
-  CARPENTRY
-  PLUMBING
-  ELECTRICAL
-  PAINTING
-  WELDING
-  DOMESTIC_HELP
-  CONSTRUCTION_LABOR
-  GARDENING
-  FACILITY_MAINTENANCE
+enum SkillCategory {
+  ELECTRICIAN
+  PLUMBER
+  CARPENTER
+  MASON
+  PAINTER
+  CONSTRUCTION_HELPER
+  WELDER
+  MECHANIC
+  DRIVER
+  HOUSEKEEPING
+  GARDENER
+  SECURITY_WORKER
+  DELIVERY_WORKER
+  COOK
+  AGRICULTURAL_WORKER
+  WAREHOUSE_WORKER
+  GENERAL_LABOUR
+  TECHNICIAN
+}
+
+enum AvailabilityStatus {
+  AVAILABLE
+  UNAVAILABLE
+  BUSY
+  SCHEDULED
+  ON_BREAK
+}
+
+enum VerificationStatus {
+  NOT_SUBMITTED
+  PENDING_REVIEW
+  VERIFIED
+  REJECTED
+  EXPIRED
+  REQUIRES_ADDITIONAL_INFO
+}
+
+enum OrganizationType {
+  HOUSEHOLD
+  CONTRACTOR
+  SMALL_BUSINESS
+  ENTERPRISE
+  NGO
+  TRAINING_INSTITUTE
 }
 
 enum JobStatus {
@@ -82,49 +120,307 @@ enum PaymentStatus {
 }
 
 model User {
-  id                String       @id @default(uuid())
-  phoneNumber       String       @unique
-  phoneVerifiedAt   DateTime?
-  email             String?      @unique
-  fullName          String
-  avatarUrl         String?
-  preferredLanguage String       @default("en")
-  primaryRole       UserRole     @default(WORKER)
-  isActive          Boolean      @default(true)
-  isSuspended       Boolean      @default(false)
-  createdAt         DateTime     @default(now())
-  updated_at        DateTime     @updatedAt
+  id                  String       @id @default(uuid())
+  phoneNumber         String       @unique
+  phoneVerifiedAt     DateTime?
+  email               String?      @unique
+  emailVerifiedAt     DateTime?
+  passwordHash        String?
+  fullName            String
+  avatarUrl           String?
+  preferredLanguage   String       @default("en")
+  primaryRole         UserRole     @default(WORKER)
+  isActive            Boolean      @default(true)
+  isSuspended         Boolean      @default(false)
+  onboardingCompleted Boolean      @default(false)
+  onboardingStep      String?      @default("ROLE_SELECTION")
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
 
-  workerProfile     WorkerProfile?
-  worksites         Worksite[]
-  jobsPosted        Job[]
-  assignmentsWorker Assignment[] @relation("WorkerAssignments")
-  assignmentsEmployer Assignment[] @relation("EmployerAssignments")
+  userRoles           UserRoleMapping[]
+  authSessions        AuthSession[]
+  otpChallenges       OtpChallenge[]
+  userConsents        UserConsent[]
+  workerProfile       WorkerProfile?
+  employerProfile     EmployerProfile?
+  organizationMembers OrganizationMember[]
+  organizationsOwned  Organization[]       @relation("OrganizationOwner")
+  worksites           Worksite[]           @relation("WorksiteOwner")
+  jobsPosted          Job[]                @relation("EmployerJobs")
+  assignmentsWorker   Assignment[]         @relation("WorkerAssignments")
+  assignmentsEmployer Assignment[]         @relation("EmployerAssignments")
+  verificationRequests VerificationRequest[]
+  auditLogs           AuditLog[]
+  userPreferences     UserPreference?
+  emergencyContact    EmergencyContact?
+  profileMedia        ProfileMedia[]
+}
+
+model Role {
+  id          String           @id @default(uuid())
+  name        UserRole         @unique
+  description String
+  permissions RolePermission[]
+  userRoles   UserRoleMapping[]
+  createdAt   DateTime         @default(now())
+}
+
+model Permission {
+  id          String           @id @default(uuid())
+  code        String           @unique
+  description String
+  category    String
+  roles       RolePermission[]
+  createdAt   DateTime         @default(now())
+}
+
+model RolePermission {
+  id           String     @id @default(uuid())
+  roleId       String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permissionId String
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+}
+
+model UserRoleMapping {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId    String
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, roleId])
+}
+
+model AuthSession {
+  id               String   @id @default(uuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash String   @unique
+  userAgent        String?
+  ipAddress        String?
+  deviceType       String?  @default("MOBILE")
+  isValid          Boolean  @default(true)
+  expiresAt        DateTime
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([userId, isValid])
+}
+
+model OtpChallenge {
+  id             String    @id @default(uuid())
+  userId         String?
+  user           User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phoneNumber    String
+  otpHash        String
+  purpose        String    @default("LOGIN")
+  attemptsCount  Int       @default(0)
+  maxAttempts    Int       @default(5)
+  isConsumed     Boolean   @default(false)
+  consumedAt     DateTime?
+  resendCooldown DateTime
+  expiresAt      DateTime
+  ipAddress      String?
+  createdAt      DateTime  @default(now())
+
+  @@index([phoneNumber, isConsumed, expiresAt])
+}
+
+model UserConsent {
+  id             String    @id @default(uuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  consentType    String    // 'LOCATION_JOURNEY', 'TERMS_OF_SERVICE', 'DPDPA_DATA_USE'
+  version        String    @default("v1.0")
+  isGranted      Boolean   @default(true)
+  grantedAt      DateTime  @default(now())
+  withdrawnAt    DateTime?
+  ipAddress      String?
+
+  @@index([userId, consentType])
+}
+
+model Skill {
+  id           String             @id @default(uuid())
+  code         SkillCategory      @unique
+  category     String             @default("GENERAL")
+  translations SkillTranslation[]
+  workerSkills WorkerSkill[]
+  createdAt    DateTime           @default(now())
+}
+
+model SkillTranslation {
+  id        String   @id @default(uuid())
+  skillId   String
+  skill     Skill    @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  language  String   // 'en', 'hi', 'kn'
+  name      String
+  synonyms  String[]
+  createdAt DateTime @default(now())
+
+  @@unique([skillId, language])
 }
 
 model WorkerProfile {
-  id                     String          @id @default(uuid())
-  userId                 String          @unique
-  user                   User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                     String             @id @default(uuid())
+  userId                 String             @unique
+  user                   User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   headline               String?
-  trades                 TradeCategory[]
-  experienceYears        Decimal         @default(0.0) @db.Decimal(4, 1)
-  dailyRateExpectedPaise Int             // Stored strictly in paise
+  primaryOccupation      SkillCategory      @default(GENERAL_LABOUR)
+  experienceYears        Decimal            @default(0.0) @db.Decimal(4, 1)
+  dailyRateExpectedPaise Int                @default(70000)
   hourlyRateExpectedPaise Int?
-  serviceRadiusMeters    Int             @default(5000)
-  isAvailableNow         Boolean         @default(false)
-  verifiedBadge          Boolean         @default(false)
-  averageRating          Decimal         @default(0.00) @db.Decimal(3, 2)
-  totalReviewsCount      Int             @default(0)
-  completedJobsCount     Int             @default(0)
-  createdAt              DateTime        @default(now())
-  updatedAt              DateTime        @updatedAt
+  serviceRadiusMeters    Int                @default(5000)
+  homeLatitude           Float?
+  homeLongitude          Float?
+  currentLatitude        Float?
+  currentLongitude       Float?
+  lastLocationUpdateAt   DateTime?
+  availabilityStatus     AvailabilityStatus @default(AVAILABLE)
+  isAvailableNow         Boolean            @default(true)
+  preferredWorkTimings   String?            @default("DAY")
+  transportationMode     String?            @default("TRANSIT") // 'WALKING', 'BICYCLE', 'TRANSIT', 'TWO_WHEELER'
+  verificationStatus     VerificationStatus @default(NOT_SUBMITTED)
+  verifiedBadge          Boolean            @default(false)
+  profileCompletionScore Int                @default(40)
+  averageRating          Decimal            @default(0.00) @db.Decimal(3, 2)
+  totalReviewsCount      Int                @default(0)
+  completedJobsCount     Int                @default(0)
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  skills                 WorkerSkill[]
+  experiences            WorkerExperience[]
+  certificates           WorkerCertificate[]
+  availabilitySchedules  WorkerAvailability[]
+  serviceAreas           WorkerServiceArea[]
+}
+
+model WorkerSkill {
+  id                String        @id @default(uuid())
+  workerProfileId   String
+  workerProfile     WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+  skillId           String
+  skill             Skill         @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  proficiencyLevel  String        @default("INTERMEDIATE") // 'BEGINNER', 'INTERMEDIATE', 'EXPERT', 'MASTER'
+  yearsExperience   Decimal       @default(1.0) @db.Decimal(4, 1)
+  isVerified        Boolean       @default(false)
+  verificationSource String?
+  createdAt         DateTime      @default(now())
+
+  @@unique([workerProfileId, skillId])
+}
+
+model WorkerExperience {
+  id              String        @id @default(uuid())
+  workerProfileId String
+  workerProfile   WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+  jobTitle        String
+  employerName    String?
+  city            String?
+  startDate       DateTime?
+  endDate         DateTime?
+  isCurrent       Boolean       @default(false)
+  description     String?
+  createdAt       DateTime      @default(now())
+}
+
+model WorkerCertificate {
+  id              String        @id @default(uuid())
+  workerProfileId String
+  workerProfile   WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+  certificateName String
+  issuingOrg      String        // e.g. 'PMKVY', 'ITI', 'NSDC'
+  issueDate       DateTime?
+  expiryDate      DateTime?
+  credentialUrl   String?
+  isVerified      Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+}
+
+model WorkerAvailability {
+  id              String        @id @default(uuid())
+  workerProfileId String
+  workerProfile   WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+  dayOfWeek       Int           // 0 = Sunday, 6 = Saturday
+  startTime       String        @default("08:00")
+  endTime         String        @default("18:00")
+  isAvailable     Boolean       @default(true)
+
+  @@unique([workerProfileId, dayOfWeek])
+}
+
+model WorkerServiceArea {
+  id              String        @id @default(uuid())
+  workerProfileId String
+  workerProfile   WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+  localityName    String
+  city            String
+  radiusMeters    Int           @default(5000)
+  latitude        Float
+  longitude       Float
+  createdAt       DateTime      @default(now())
+}
+
+model EmployerProfile {
+  id                  String             @id @default(uuid())
+  userId              String             @unique
+  user                User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  employerType        String             @default("INDIVIDUAL") // 'INDIVIDUAL', 'CONTRACTOR', 'ENTERPRISE'
+  businessName        String?
+  industry            String?
+  verificationStatus  VerificationStatus @default(NOT_SUBMITTED)
+  totalHiresCount     Int                @default(0)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+}
+
+model Organization {
+  id                 String             @id @default(uuid())
+  ownerId            String
+  owner              User               @relation("OrganizationOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  name               String
+  orgType            OrganizationType   @default(SMALL_BUSINESS)
+  industry           String             @default("Construction & Trades")
+  description        String?
+  contactEmail       String?
+  contactPhone       String
+  addressLine        String
+  city               String
+  state              String
+  postalCode         String
+  registrationNumber String?
+  verificationStatus VerificationStatus @default(NOT_SUBMITTED)
+  logoUrl            String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  members            OrganizationMember[]
+  worksites          Worksite[]
+}
+
+model OrganizationMember {
+  id             String       @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleInOrg      String       @default("SUPERVISOR") // 'OWNER', 'MANAGER', 'SUPERVISOR'
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, userId])
 }
 
 model Worksite {
-  id                   String   @id @default(uuid())
+  id                   String        @id @default(uuid())
   employerId           String
-  employer             User     @relation(fields: [employerId], references: [id])
+  employer             User          @relation("WorksiteOwner", fields: [employerId], references: [id], onDelete: Restrict)
+  organizationId       String?
+  organization         Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   title                String
   addressLine          String
   landmark             String?
@@ -133,35 +429,39 @@ model Worksite {
   postalCode           String
   latitude             Float
   longitude            Float
-  geofenceRadiusMeters Int      @default(75)
-  createdAt            DateTime @default(now())
+  geofenceRadiusMeters Int           @default(75)
+  supervisorName       String?
+  supervisorPhone      String?
+  isActive             Boolean       @default(true)
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
 
   jobs                 Job[]
 }
 
 model Job {
-  id                     String          @id @default(uuid())
+  id                     String           @id @default(uuid())
   employerId             String
-  employer               User            @relation(fields: [employerId], references: [id])
+  employer               User             @relation("EmployerJobs", fields: [employerId], references: [id], onDelete: Restrict)
   worksiteId             String
-  worksite               Worksite        @relation(fields: [worksiteId], references: [id])
+  worksite               Worksite         @relation(fields: [worksiteId], references: [id], onDelete: Restrict)
   title                  String
-  trade                  TradeCategory
+  trade                  SkillCategory    @default(GENERAL_LABOUR)
   description            String
-  wageType               WageType        @default(DAILY)
+  wageType               WageType         @default(DAILY)
   wageOfferedPaise       Int
-  headcountRequired      Int             @default(1)
-  headcountFilled        Int             @default(0)
+  headcountRequired      Int              @default(1)
+  headcountFilled        Int              @default(0)
   startDate              DateTime
   startTime              String
-  estimatedDurationHours Decimal         @default(8.0) @db.Decimal(4, 1)
+  estimatedDurationHours Decimal          @default(8.0) @db.Decimal(4, 1)
   safetyGearRequired     String[]
-  toolsProvided          Boolean         @default(false)
-  status                 JobStatus       @default(OPEN)
+  toolsProvided          Boolean          @default(false)
+  status                 JobStatus        @default(OPEN)
   latitude               Float
   longitude              Float
-  createdAt              DateTime        @default(now())
-  updatedAt              DateTime        @updatedAt
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
 
   assignments            Assignment[]
 }
@@ -169,11 +469,11 @@ model Job {
 model Assignment {
   id                     String           @id @default(uuid())
   jobId                  String
-  job                    Job              @relation(fields: [jobId], references: [id])
+  job                    Job              @relation(fields: [jobId], references: [id], onDelete: Restrict)
   workerId               String
-  worker                 User             @relation("WorkerAssignments", fields: [workerId], references: [id])
+  worker                 User             @relation("WorkerAssignments", fields: [workerId], references: [id], onDelete: Restrict)
   employerId             String
-  employer               User             @relation("EmployerAssignments", fields: [employerId], references: [id])
+  employer               User             @relation("EmployerAssignments", fields: [employerId], references: [id], onDelete: Restrict)
   status                 AssignmentStatus @default(ACCEPTED)
   agreedWagePaise        Int
   trackingConsentGranted Boolean          @default(false)
@@ -183,4 +483,79 @@ model Assignment {
   completedAt            DateTime?
   createdAt              DateTime         @default(now())
   updatedAt              DateTime         @updatedAt
+}
+
+model VerificationRequest {
+  id                String                 @id @default(uuid())
+  userId            String
+  user              User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestType       String                 // 'IDENTITY', 'TRADE_SKILL', 'BUSINESS_REGISTRATION'
+  status            VerificationStatus     @default(PENDING_REVIEW)
+  rejectionReason   String?
+  reviewedByAdminId String?
+  reviewedAt        DateTime?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  documents         VerificationDocument[]
+}
+
+model VerificationDocument {
+  id                    String              @id @default(uuid())
+  verificationRequestId String
+  verificationRequest   VerificationRequest @relation(fields: [verificationRequestId], references: [id], onDelete: Cascade)
+  documentType          String              // 'DRIVING_LICENSE', 'VOTER_ID', 'TRADE_CERTIFICATE'
+  fileUrl               String
+  fileSize              Int
+  isVerified            Boolean             @default(false)
+  createdAt             DateTime            @default(now())
+}
+
+model ProfileMedia {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mediaType String   // 'AVATAR', 'PORTFOLIO_IMAGE', 'CERTIFICATE_SCAN'
+  fileUrl   String
+  fileSize  Int
+  mimeType  String
+  createdAt DateTime @default(now())
+}
+
+model EmergencyContact {
+  id           String   @id @default(uuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  relationship String
+  phoneNumber  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model UserPreference {
+  id                  String   @id @default(uuid())
+  userId              String   @unique
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enableSmsAlerts     Boolean  @default(true)
+  enableVoiceAlerts   Boolean  @default(true)
+  enableWhatsAppAlerts Boolean @default(true)
+  largeTextMode       Boolean  @default(false)
+  highContrastMode    Boolean  @default(false)
+  updatedAt           DateTime @updatedAt
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String   // 'USER_LOGIN', 'ROLE_CHANGED', 'WAGE_DISPUTE', 'CONSENT_WITHDRAWN'
+  entityType String
+  entityId   String
+  metadata   Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, action, createdAt])
 }

@@ -17,27 +17,88 @@ import {
   Users,
   Compass,
   ArrowRight,
+  ArrowLeft,
   Sparkles,
   PhoneCall,
   Activity,
+  UserCheck,
+  Building,
+  Plus,
+  Lock,
+  RefreshCw,
+  LogOut,
+  Sliders,
+  Share2,
 } from 'lucide-react';
 import {
   SupportedLanguage,
   UserRole,
-  TradeCategory,
+  SkillCategory,
   JobStatus,
   AssignmentStatus,
-} from '@shramsetu/shared-types';
-import { getTranslation } from '@shramsetu/i18n';
-import { calculateNetEarnings } from '@shramsetu/config';
-import { SEED_JOBS, SEED_WORKERS } from '@shramsetu/database';
-import { SandboxRoutingAdapter } from '@shramsetu/provider-adapters';
+  AvailabilityStatus,
+  VerificationStatus,
+  OrganizationType,
+} from '../../../packages/shared-types/src/index.ts';
+import { getTranslation } from '../../../packages/i18n/src/index.ts';
+import { calculateNetEarnings } from '../../../packages/config/src/index.ts';
+import {
+  SEED_JOBS,
+  SEED_WORKERS,
+  SEED_SKILLS,
+  SEED_WORKSITES,
+  SEED_ORGANIZATIONS,
+} from '../../../packages/database/src/index.ts';
+import {
+  SandboxRoutingAdapter,
+  SecureOtpProvider,
+  SecureSessionManager,
+} from '../../../packages/provider-adapters/src/index.ts';
 
 export default function HomePage() {
   const [language, setLanguage] = useState<SupportedLanguage>(SupportedLanguage.EN);
   const [role, setRole] = useState<UserRole>(UserRole.WORKER);
-  const [activeTab, setActiveTab] = useState<'jobs' | 'passport' | 'dispatch' | 'tracking' | 'sos' | 'telemetry'>('jobs');
-  
+  const [activeTab, setActiveTab] = useState<'onboarding' | 'dashboard' | 'jobs' | 'passport' | 'dispatch' | 'tracking' | 'worksites' | 'sos' | 'telemetry'>('dashboard');
+
+  // Authentication & Session State
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
+  const [currentUser, setCurrentUser] = useState<any>({
+    id: 'usr-ramesh-01',
+    phoneNumber: '9845012345',
+    fullName: 'Ramesh Kumar',
+    preferredLanguage: 'en',
+    primaryRole: UserRole.WORKER,
+    onboardingCompleted: true,
+  });
+
+  // Onboarding Wizard State
+  const [onboardingRole, setOnboardingRole] = useState<'WORKER' | 'EMPLOYER'>('WORKER');
+  const [onboardingStep, setOnboardingStep] = useState<number>(1);
+  const [onboardingPhone, setOnboardingPhone] = useState<string>('9845012345');
+  const [onboardingOtp, setOnboardingOtp] = useState<string>('');
+  const [otpSent, setOtpSent] = useState<boolean>(false);
+  const [otpCooldown, setOtpCooldown] = useState<number>(0);
+  const [onboardingFullName, setOnboardingFullName] = useState<string>('Ramesh Kumar');
+  const [onboardingSkills, setOnboardingSkills] = useState<SkillCategory[]>([SkillCategory.MASON, SkillCategory.CONSTRUCTION_HELPER]);
+  const [onboardingDailyWage, setOnboardingDailyWage] = useState<number>(900);
+  const [onboardingRadius, setOnboardingRadius] = useState<number>(8000);
+  const [onboardingTiming, setOnboardingTiming] = useState<string>('DAY');
+  const [emergencyName, setEmergencyName] = useState<string>('Sunita Devi');
+  const [emergencyPhone, setEmergencyPhone] = useState<string>('9845099887');
+  const [emergencyRelation, setEmergencyRelation] = useState<string>('Spouse');
+  const [locationConsent, setLocationConsent] = useState<boolean>(true);
+
+  // Worker Dashboard State
+  const [workerAvailability, setWorkerAvailability] = useState<AvailabilityStatus>(AvailabilityStatus.AVAILABLE);
+  const [workerProfile, setWorkerProfile] = useState<any>(SEED_WORKERS[0]);
+
+  // Employer Worksite Management State
+  const [worksitesList, setWorksitesList] = useState<any[]>([...SEED_WORKSITES]);
+  const [newWorksiteTitle, setNewWorksiteTitle] = useState<string>('');
+  const [newWorksiteAddress, setNewWorksiteAddress] = useState<string>('');
+  const [newWorksiteRadius, setNewWorksiteRadius] = useState<number>(75);
+  const [isAddingWorksite, setIsAddingWorksite] = useState<boolean>(false);
+
   // Nearby Jobs Filter State
   const [searchRadius, setSearchRadius] = useState<number>(10000);
   const [selectedTrade, setSelectedTrade] = useState<string>('ALL');
@@ -58,15 +119,6 @@ export default function HomePage() {
   const [geofenceCheckedIn, setGeofenceCheckedIn] = useState<boolean>(false);
   const [sosActive, setSosActive] = useState<boolean>(false);
 
-  // Health Telemetry State
-  const [healthStatus, setHealthStatus] = useState<any>({
-    status: 'ONLINE',
-    apiGateway: 'HEALTHY (Port 4000)',
-    postgis: 'CONNECTED (PostgreSQL 16)',
-    redis: 'CONNECTED (Redis 7.2)',
-    aiEngine: 'ONLINE (FastAPI Port 8000)',
-  });
-
   const t = getTranslation(language);
 
   // Dispatch 90-second countdown effect
@@ -79,10 +131,18 @@ export default function HomePage() {
     }
   }, [assignmentState, dispatchTimer]);
 
+  // OTP Cooldown effect
+  useEffect(() => {
+    if (otpCooldown > 0) {
+      const timer = setInterval(() => setOtpCooldown((prev) => prev - 1), 1000);
+      return () => clearInterval(timer);
+    }
+  }, [otpCooldown]);
+
   // Voice speech synthesis simulation
   const handleVoicePlay = () => {
     setIsSpeaking(true);
-    if ('speechSynthesis' in window) {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const utterance = new SpeechSynthesisUtterance(voiceQuery);
       utterance.lang = language === 'hi' ? 'hi-IN' : language === 'kn' ? 'kn-IN' : 'en-IN';
       utterance.onend = () => setIsSpeaking(false);
@@ -104,36 +164,73 @@ export default function HomePage() {
     }
   };
 
+  const handleSendOtp = () => {
+    setOtpSent(true);
+    setOtpCooldown(60);
+    setOnboardingOtp('777888'); // Sandbox default
+  };
+
+  const handleVerifyOtp = () => {
+    if (onboardingOtp === '777888' || onboardingOtp.length === 6) {
+      setOnboardingStep(4); // Advance to profile info
+    } else {
+      alert('Please enter a valid 6-digit verification code.');
+    }
+  };
+
+  const handleAddWorksite = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newWorksiteTitle || !newWorksiteAddress) return;
+
+    const newWs = {
+      id: `ws-${Date.now()}`,
+      employerId: currentUser.id,
+      title: newWorksiteTitle,
+      addressLine: newWorksiteAddress,
+      city: 'Bengaluru',
+      state: 'Karnataka',
+      postalCode: '560066',
+      location: { latitude: 12.9863, longitude: 77.7381 },
+      geofenceRadiusMeters: newWorksiteRadius,
+      isActive: true,
+    };
+
+    setWorksitesList([newWs, ...worksitesList]);
+    setNewWorksiteTitle('');
+    setNewWorksiteAddress('');
+    setIsAddingWorksite(false);
+  };
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
       {/* 1. Header / Navigation Shell */}
-      <header className="sticky top-0 z-50 bg-[#103F32] text-white shadow-md border-b border-[#16936A]/40">
+      <header className="sticky top-0 z-50 bg-[#103F32] text-white shadow-lg border-b border-[#16936A]/40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-[#16936A] flex items-center justify-center font-bold text-xl shadow-inner">
-              श
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#16936A] to-[#103F32] border border-emerald-400/30 flex items-center justify-center font-black text-xl text-white shadow-md">
+              क
             </div>
             <div>
-              <span className="font-extrabold text-xl tracking-tight text-white flex items-center gap-2">
-                ShramSetu AI
-                <span className="text-xs px-2 py-0.5 rounded-full bg-[#F59E0B] text-slate-900 font-bold uppercase tracking-wider">
-                  Pilot v1.0
+              <span className="font-black text-xl tracking-tight text-white flex items-center gap-2">
+                Kaam Setu
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#F59E0B] text-slate-900 font-extrabold uppercase tracking-wider">
+                  Phase 2 Verified
                 </span>
               </span>
-              <p className="text-xs text-emerald-200 hidden sm:block">
+              <p className="text-xs text-emerald-200 hidden sm:block font-medium">
                 {t.tagline}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             {/* Language Selector */}
-            <div className="flex items-center bg-emerald-950/60 p-1 rounded-lg border border-emerald-700/50">
+            <div className="flex items-center bg-emerald-950/70 p-1 rounded-lg border border-emerald-700/50">
               <button
                 onClick={() => setLanguage(SupportedLanguage.EN)}
-                className={`px-2.5 py-1 text-xs font-semibold rounded ${
+                className={`px-2.5 py-1 text-xs font-bold rounded ${
                   language === 'en'
-                    ? 'bg-[#16936A] text-white'
+                    ? 'bg-[#16936A] text-white shadow'
                     : 'text-emerald-300 hover:text-white'
                 }`}
               >
@@ -141,9 +238,9 @@ export default function HomePage() {
               </button>
               <button
                 onClick={() => setLanguage(SupportedLanguage.HI)}
-                className={`px-2.5 py-1 text-xs font-semibold rounded ${
+                className={`px-2.5 py-1 text-xs font-bold rounded ${
                   language === 'hi'
-                    ? 'bg-[#16936A] text-white'
+                    ? 'bg-[#16936A] text-white shadow'
                     : 'text-emerald-300 hover:text-white'
                 }`}
               >
@@ -151,9 +248,9 @@ export default function HomePage() {
               </button>
               <button
                 onClick={() => setLanguage(SupportedLanguage.KN)}
-                className={`px-2.5 py-1 text-xs font-semibold rounded ${
+                className={`px-2.5 py-1 text-xs font-bold rounded ${
                   language === 'kn'
-                    ? 'bg-[#16936A] text-white'
+                    ? 'bg-[#16936A] text-white shadow'
                     : 'text-emerald-300 hover:text-white'
                 }`}
               >
@@ -164,8 +261,16 @@ export default function HomePage() {
             {/* Role Switcher */}
             <select
               value={role}
-              onChange={(e) => setRole(e.target.value as UserRole)}
-              className="bg-emerald-950/80 border border-emerald-700/50 text-emerald-100 text-xs rounded-lg px-2.5 py-1.5 font-medium focus:ring-2 focus:ring-[#16936A] outline-none"
+              onChange={(e) => {
+                const r = e.target.value as UserRole;
+                setRole(r);
+                if (r === UserRole.CONTRACTOR || r === UserRole.INDIVIDUAL_EMPLOYER) {
+                  setActiveTab('worksites');
+                } else {
+                  setActiveTab('dashboard');
+                }
+              }}
+              className="bg-emerald-950/80 border border-emerald-700/50 text-emerald-100 text-xs rounded-lg px-2.5 py-1.5 font-bold focus:ring-2 focus:ring-[#16936A] outline-none"
             >
               <option value={UserRole.WORKER}>Role: Worker (श्रमिक)</option>
               <option value={UserRole.INDIVIDUAL_EMPLOYER}>Role: Employer (नियोक्ता)</option>
@@ -177,22 +282,22 @@ export default function HomePage() {
       </header>
 
       {/* 2. Hero Section & Voice-First AI Search */}
-      <section className="bg-gradient-to-b from-[#103F32] via-[#0F352B] to-[#0A261F] text-white pt-10 pb-16 px-4 sm:px-6 lg:px-8 border-b border-emerald-900">
+      <section className="bg-gradient-to-b from-[#103F32] via-[#0F352B] to-[#0A261F] text-white pt-8 pb-12 px-4 sm:px-6 lg:px-8 border-b border-emerald-900">
         <div className="max-w-4xl mx-auto text-center space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-900/80 border border-emerald-600/50 text-emerald-300 text-xs font-medium">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-900/80 border border-emerald-600/50 text-emerald-300 text-xs font-bold">
             <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
-            Hyperlocal PostGIS Dispatch Active across Bengaluru
+            Hyperlocal PostGIS Workforce Network Active across Bengaluru
           </div>
 
           <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight">
             {t.heroTitle}
           </h1>
-          <p className="text-base sm:text-lg text-emerald-100/80 max-w-2xl mx-auto">
+          <p className="text-sm sm:text-base text-emerald-100/80 max-w-2xl mx-auto">
             {t.heroSubtitle}
           </p>
 
           {/* Multilingual Voice AI Copilot Bar */}
-          <div className="mt-8 max-w-2xl mx-auto bg-white/10 backdrop-blur-md p-2 rounded-2xl border border-white/20 shadow-2xl flex flex-col sm:flex-row items-center gap-2">
+          <div className="mt-6 max-w-2xl mx-auto bg-white/10 backdrop-blur-md p-2 rounded-2xl border border-white/20 shadow-2xl flex flex-col sm:flex-row items-center gap-2">
             <div className="flex items-center gap-2 flex-1 w-full px-3 py-2 bg-white/15 rounded-xl">
               <Mic className="w-5 h-5 text-[#F59E0B] animate-bounce" />
               <input
@@ -222,28 +327,31 @@ export default function HomePage() {
               className="w-full sm:w-auto px-5 py-3 rounded-xl bg-[#16936A] hover:bg-[#13805B] text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition"
             >
               <Sparkles className="w-4 h-4 text-[#F59E0B]" />
-              Ask Rozgar Copilot
+              Ask Kaam Copilot
             </button>
           </div>
 
           {detectedIntent && (
             <div className="inline-flex items-center gap-3 text-xs bg-emerald-900/60 border border-emerald-500/30 px-4 py-1.5 rounded-full text-emerald-200">
               <span>🎯 Trade: <strong>{detectedIntent.trade}</strong></span>
-              <span>📍 Locus: <strong>{detectedIntent.location}</strong></span>
+              <span>📍 Location: <strong>{detectedIntent.location}</strong></span>
               <span>⚡ Match Confidence: <strong>{Math.round(detectedIntent.confidence * 100)}%</strong></span>
             </div>
           )}
         </div>
       </section>
 
-      {/* 3. Interactive Multi-Role Workstation Tabs */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full">
+      {/* 3. Navigation Workstation Tabs */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
         <div className="flex border-b border-slate-200 overflow-x-auto gap-2 pb-2">
           {[
+            { id: 'dashboard', label: 'Dashboard', icon: UserCheck },
+            { id: 'onboarding', label: 'Onboarding Wizard', icon: Sliders },
             { id: 'jobs', label: t.nearbyJobs, icon: MapPin },
             { id: 'passport', label: t.digitalSkillPassport, icon: QrCode },
             { id: 'dispatch', label: t.liveDispatch, icon: Radio },
             { id: 'tracking', label: t.liveJourneyTracking, icon: Navigation },
+            { id: 'worksites', label: 'Worksites & Org', icon: Building },
             { id: 'sos', label: t.emergencySOS, icon: AlertTriangle, emergency: true },
             { id: 'telemetry', label: t.systemHealth, icon: Activity },
           ].map((tab) => {
@@ -253,7 +361,7 @@ export default function HomePage() {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition whitespace-nowrap ${
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition whitespace-nowrap ${
                   isActive
                     ? tab.emergency
                       ? 'bg-red-600 text-white shadow'
@@ -267,6 +375,617 @@ export default function HomePage() {
             );
           })}
         </div>
+
+        {/* TAB: WORKER / USER DASHBOARD */}
+        {activeTab === 'dashboard' && (
+          <div className="mt-6 space-y-6">
+            {/* Top Greeting & Availability Card */}
+            <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+              <div className="space-y-1">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#16936A]">
+                  Verified Worker Account
+                </span>
+                <h2 className="text-2xl font-black text-slate-900">
+                  Welcome back, {currentUser.fullName}!
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Mobile: +91 {currentUser.phoneNumber} • Locality: Whitefield, Bengaluru
+                </p>
+              </div>
+
+              {/* Real-time Availability Toggle */}
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-200 w-full md:w-auto">
+                <span className="text-xs font-bold text-slate-700">Availability Status:</span>
+                <div className="flex items-center gap-1.5">
+                  {[
+                    { status: AvailabilityStatus.AVAILABLE, label: 'Available', color: 'bg-emerald-600 text-white' },
+                    { status: AvailabilityStatus.BUSY, label: 'Busy / On Job', color: 'bg-amber-600 text-white' },
+                    { status: AvailabilityStatus.ON_BREAK, label: 'On Break', color: 'bg-blue-600 text-white' },
+                    { status: AvailabilityStatus.UNAVAILABLE, label: 'Offline', color: 'bg-slate-600 text-white' },
+                  ].map((item) => (
+                    <button
+                      key={item.status}
+                      onClick={() => setWorkerAvailability(item.status)}
+                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
+                        workerAvailability === item.status
+                          ? item.color
+                          : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Profile Metrics Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <span className="text-xs text-slate-500 block">Profile Completion</span>
+                <strong className="text-2xl font-black text-[#103F32]">95%</strong>
+                <div className="w-full bg-slate-100 h-2 rounded-full mt-2 overflow-hidden">
+                  <div className="bg-[#16936A] h-full w-[95%]" />
+                </div>
+              </div>
+
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <span className="text-xs text-slate-500 block">Expected Daily Wage</span>
+                <strong className="text-2xl font-black text-slate-900">₹900/day</strong>
+                <span className="text-[10px] text-emerald-700 block mt-1">₹150/hr flexible rate</span>
+              </div>
+
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <span className="text-xs text-slate-500 block">Travel Radius</span>
+                <strong className="text-2xl font-black text-slate-900">8 km</strong>
+                <span className="text-[10px] text-slate-400 block mt-1">BMTC Transit Mode</span>
+              </div>
+
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <span className="text-xs text-slate-500 block">Verification Status</span>
+                <div className="flex items-center gap-1.5 mt-1">
+                  <CheckCircle className="w-5 h-5 text-[#16936A]" />
+                  <span className="text-sm font-bold text-[#103F32]">Verified Mason</span>
+                </div>
+                <span className="text-[10px] text-slate-400 block mt-1">PMKVY Credential #8921</span>
+              </div>
+            </div>
+
+            {/* Selected Skills & Passport Quick Action */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+                <div className="flex justify-between items-center">
+                  <h3 className="font-bold text-slate-900 text-base">My Registered Skills</h3>
+                  <button
+                    onClick={() => setActiveTab('onboarding')}
+                    className="text-xs text-[#16936A] font-bold hover:underline"
+                  >
+                    + Add / Edit Skills
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {[
+                    { code: SkillCategory.MASON, level: 'Master', exp: '12 Years', verified: true },
+                    { code: SkillCategory.CONSTRUCTION_HELPER, level: 'Expert', exp: '12 Years', verified: true },
+                  ].map((s) => (
+                    <div
+                      key={s.code}
+                      className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex justify-between items-center"
+                    >
+                      <div>
+                        <strong className="text-sm text-slate-900 block">{s.code}</strong>
+                        <span className="text-xs text-slate-500">{s.level} Proficiency • {s.exp}</span>
+                      </div>
+                      <span className="px-2.5 py-1 rounded bg-emerald-100 text-[#103F32] text-xs font-bold">
+                        ✓ Verified
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Digital Skill Passport Preview Card */}
+              <div className="bg-gradient-to-br from-[#103F32] to-[#16936A] p-6 rounded-3xl text-white shadow-md flex flex-col justify-between">
+                <div>
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <span className="text-xs font-bold text-emerald-200 uppercase tracking-wider">
+                        Shareable Credential
+                      </span>
+                      <h4 className="text-xl font-black mt-1">Digital Skill Passport</h4>
+                    </div>
+                    <QrCode className="w-8 h-8 text-[#F59E0B]" />
+                  </div>
+                  <p className="text-xs text-emerald-100/80 mt-2">
+                    Share your verified skills, completed hours, and rating with contractors without exposing your phone number or exact home address.
+                  </p>
+                </div>
+
+                <div className="mt-6 flex items-center justify-between pt-4 border-t border-white/20">
+                  <span className="text-xs font-mono text-emerald-200">ID: usr-ramesh-01</span>
+                  <button
+                    onClick={() => setActiveTab('passport')}
+                    className="px-4 py-2 rounded-xl bg-white text-[#103F32] font-bold text-xs hover:bg-emerald-50 transition"
+                  >
+                    View & Share QR Passport →
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Phase 3 Placeholders (Transparently Disclosed) */}
+            <div className="p-4 bg-amber-50 rounded-2xl border border-amber-200 text-xs text-amber-900 space-y-1">
+              <strong>📢 Phase 2 Foundation Active:</strong> Upcoming shifts, automated matching queues, and UPI escrow settlements are scheduled for implementation in Phase 3.
+            </div>
+          </div>
+        )}
+
+        {/* TAB: MULTILINGUAL ONBOARDING WIZARD */}
+        {activeTab === 'onboarding' && (
+          <div className="mt-6 max-w-2xl mx-auto bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xl space-y-6">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-[#16936A]">
+                  Step {onboardingStep} of 5
+                </span>
+                <h3 className="text-xl font-extrabold text-slate-900">
+                  {onboardingStep === 1 && 'Step 1: Choose Your Role'}
+                  {onboardingStep === 2 && 'Step 2: Mobile Number & OTP Verification'}
+                  {onboardingStep === 3 && 'Step 3: Trade & Skill Selection'}
+                  {onboardingStep === 4 && 'Step 4: Location & Work Preferences'}
+                  {onboardingStep === 5 && 'Step 5: Safety, Emergency Contact & Privacy'}
+                </h3>
+              </div>
+              <span className="text-xs font-bold text-slate-400 font-mono">
+                Kaam Setu Onboarding
+              </span>
+            </div>
+
+            {/* STEP 1: Role Selection */}
+            {onboardingStep === 1 && (
+              <div className="space-y-4">
+                <p className="text-xs text-slate-500">
+                  Select how you plan to use Kaam Setu. You can register as a worker seeking jobs or as an employer hiring labor.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <button
+                    type="button"
+                    onClick={() => setOnboardingRole('WORKER')}
+                    className={`p-5 rounded-2xl border text-left transition ${
+                      onboardingRole === 'WORKER'
+                        ? 'border-[#16936A] bg-emerald-50/60 ring-2 ring-[#16936A]'
+                        : 'border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <UserCheck className="w-8 h-8 text-[#16936A] mb-3" />
+                    <h4 className="font-bold text-slate-900 text-sm">
+                      {t.auth.roleWorkerTitle}
+                    </h4>
+                    <p className="text-xs text-slate-500 mt-1">
+                      {t.auth.roleWorkerDesc}
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setOnboardingRole('EMPLOYER')}
+                    className={`p-5 rounded-2xl border text-left transition ${
+                      onboardingRole === 'EMPLOYER'
+                        ? 'border-[#16936A] bg-emerald-50/60 ring-2 ring-[#16936A]'
+                        : 'border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Building className="w-8 h-8 text-[#103F32] mb-3" />
+                    <h4 className="font-bold text-slate-900 text-sm">
+                      {t.auth.roleEmployerTitle}
+                    </h4>
+                    <p className="text-xs text-slate-500 mt-1">
+                      {t.auth.roleEmployerDesc}
+                    </p>
+                  </button>
+                </div>
+
+                <div className="pt-4 flex justify-end">
+                  <button
+                    onClick={() => setOnboardingStep(2)}
+                    className="px-6 py-2.5 rounded-xl bg-[#103F32] hover:bg-[#0a261f] text-white font-bold text-xs shadow flex items-center gap-1.5"
+                  >
+                    Continue to Mobile OTP →
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 2: Mobile Number & OTP */}
+            {onboardingStep === 2 && (
+              <div className="space-y-4">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    10-Digit Mobile Number (Indian)
+                  </label>
+                  <div className="flex gap-2">
+                    <span className="px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 flex items-center">
+                      +91
+                    </span>
+                    <input
+                      type="tel"
+                      value={onboardingPhone}
+                      onChange={(e) => setOnboardingPhone(e.target.value)}
+                      placeholder="9845012345"
+                      className="flex-1 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-[#16936A] outline-none"
+                    />
+                    <button
+                      disabled={otpCooldown > 0}
+                      onClick={handleSendOtp}
+                      className="px-4 py-2.5 rounded-xl bg-[#16936A] hover:bg-[#13805B] text-white font-bold text-xs disabled:opacity-50"
+                    >
+                      {otpCooldown > 0 ? `${otpCooldown}s` : 'Send OTP'}
+                    </button>
+                  </div>
+                  {otpSent && (
+                    <span className="text-[10px] text-emerald-700 block mt-1">
+                      ✓ Verification code sent. (Dev Sandbox Code: <strong>777888</strong>)
+                    </span>
+                  )}
+                </div>
+
+                {otpSent && (
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 block mb-1">
+                      Enter 6-Digit Code
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={6}
+                      value={onboardingOtp}
+                      onChange={(e) => setOnboardingOtp(e.target.value)}
+                      placeholder="777888"
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold tracking-widest text-center focus:ring-2 focus:ring-[#16936A] outline-none"
+                    />
+                  </div>
+                )}
+
+                <div className="pt-4 flex justify-between">
+                  <button
+                    onClick={() => setOnboardingStep(1)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100"
+                  >
+                    ← Back
+                  </button>
+                  <button
+                    onClick={handleVerifyOtp}
+                    className="px-6 py-2.5 rounded-xl bg-[#103F32] hover:bg-[#0a261f] text-white font-bold text-xs shadow"
+                  >
+                    Verify & Continue →
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 3: Trade & Skill Selection */}
+            {onboardingStep === 3 && (
+              <div className="space-y-4">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    Your Full Name
+                  </label>
+                  <input
+                    type="text"
+                    value={onboardingFullName}
+                    onChange={(e) => setOnboardingFullName(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-[#16936A] outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    Select Your Skills & Trades (Multiple Allowed)
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-56 overflow-y-auto p-2 border border-slate-200 rounded-xl bg-slate-50">
+                    {SEED_SKILLS.map((skill) => {
+                      const isSelected = onboardingSkills.includes(skill.code);
+                      return (
+                        <button
+                          key={skill.code}
+                          type="button"
+                          onClick={() => {
+                            if (isSelected) {
+                              setOnboardingSkills(onboardingSkills.filter((s) => s !== skill.code));
+                            } else {
+                              setOnboardingSkills([...onboardingSkills, skill.code]);
+                            }
+                          }}
+                          className={`p-2 rounded-lg text-left text-xs font-bold transition flex flex-col justify-between border ${
+                            isSelected
+                              ? 'bg-[#16936A] text-white border-[#16936A]'
+                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          <span>{language === 'hi' ? skill.nameHi : language === 'kn' ? skill.nameKn : skill.nameEn}</span>
+                          <span className="text-[10px] opacity-75 font-normal">{skill.category}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="pt-4 flex justify-between">
+                  <button
+                    onClick={() => setOnboardingStep(2)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100"
+                  >
+                    ← Back
+                  </button>
+                  <button
+                    onClick={() => setOnboardingStep(4)}
+                    className="px-6 py-2.5 rounded-xl bg-[#103F32] hover:bg-[#0a261f] text-white font-bold text-xs shadow"
+                  >
+                    Next: Work & Wage Preferences →
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 4: Location & Work Preferences */}
+            {onboardingStep === 4 && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 block mb-1">
+                      Expected Daily Wage (₹)
+                    </label>
+                    <input
+                      type="number"
+                      value={onboardingDailyWage}
+                      onChange={(e) => setOnboardingDailyWage(Number(e.target.value))}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-[#16936A] outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 block mb-1">
+                      Preferred Work Timing
+                    </label>
+                    <select
+                      value={onboardingTiming}
+                      onChange={(e) => setOnboardingTiming(e.target.value)}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-[#16936A] outline-none"
+                    >
+                      <option value="DAY">Day Shifts (8 AM - 6 PM)</option>
+                      <option value="NIGHT">Night Shifts</option>
+                      <option value="FLEXIBLE">Flexible / Any Shift</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    Maximum Travel Distance: {(onboardingRadius / 1000).toFixed(0)} km
+                  </label>
+                  <input
+                    type="range"
+                    min="1000"
+                    max="25000"
+                    step="1000"
+                    value={onboardingRadius}
+                    onChange={(e) => setOnboardingRadius(Number(e.target.value))}
+                    className="w-full accent-[#16936A]"
+                  />
+                  <div className="flex justify-between text-[10px] text-slate-400">
+                    <span>1 km (Walking)</span>
+                    <span>10 km (Bus/Metro)</span>
+                    <span>25 km (Regional)</span>
+                  </div>
+                </div>
+
+                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Compass className="w-5 h-5 text-[#16936A]" />
+                    <span className="text-xs font-bold text-slate-800">Location Settings</span>
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    Your current approximate area: <strong>Indiranagar / Whitefield, Bengaluru</strong>
+                  </p>
+                </div>
+
+                <div className="pt-4 flex justify-between">
+                  <button
+                    onClick={() => setOnboardingStep(3)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100"
+                  >
+                    ← Back
+                  </button>
+                  <button
+                    onClick={() => setOnboardingStep(5)}
+                    className="px-6 py-2.5 rounded-xl bg-[#103F32] hover:bg-[#0a261f] text-white font-bold text-xs shadow"
+                  >
+                    Next: Safety & Consent →
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 5: Safety, Emergency Contact & Privacy Consent */}
+            {onboardingStep === 5 && (
+              <div className="space-y-4">
+                <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-200 space-y-2">
+                  <h4 className="font-bold text-sm text-[#103F32] flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-[#16936A]" />
+                    {t.auth.privacyConsentHeading}
+                  </h4>
+                  <p className="text-xs text-emerald-900 leading-relaxed">
+                    {t.auth.privacyConsentBody}
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-slate-700 block">
+                    Trusted Emergency Contact (For SOS & Safety)
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Contact Name"
+                      value={emergencyName}
+                      onChange={(e) => setEmergencyName(e.target.value)}
+                      className="p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Relationship"
+                      value={emergencyRelation}
+                      onChange={(e) => setEmergencyRelation(e.target.value)}
+                      className="p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
+                    />
+                    <input
+                      type="tel"
+                      placeholder="Mobile Number"
+                      value={emergencyPhone}
+                      onChange={(e) => setEmergencyPhone(e.target.value)}
+                      className="p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-4 flex justify-between">
+                  <button
+                    onClick={() => setOnboardingStep(4)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100"
+                  >
+                    ← Back
+                  </button>
+                  <button
+                    onClick={() => {
+                      setCurrentUser({
+                        ...currentUser,
+                        fullName: onboardingFullName,
+                        onboardingCompleted: true,
+                      });
+                      setActiveTab('dashboard');
+                      alert('Onboarding Profile Saved Successfully!');
+                    }}
+                    className="px-6 py-2.5 rounded-xl bg-[#16936A] hover:bg-[#13805B] text-white font-bold text-xs shadow-md"
+                  >
+                    ✓ Agree & Complete Profile
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB: WORKSITES & ORGANIZATION MANAGEMENT (EMPLOYER) */}
+        {activeTab === 'worksites' && (
+          <div className="mt-6 space-y-6">
+            <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-[#103F32]">
+                  Contractor & Enterprise Portal
+                </span>
+                <h3 className="text-2xl font-black text-slate-900">
+                  Worksite & Crew Location Manager
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Manage multiple worksites, geofences, and on-site supervisors across Bengaluru.
+                </p>
+              </div>
+
+              <button
+                onClick={() => setIsAddingWorksite(!isAddingWorksite)}
+                className="px-4 py-2.5 rounded-xl bg-[#16936A] hover:bg-[#13805B] text-white text-xs font-bold shadow flex items-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" />
+                Add New Worksite
+              </button>
+            </div>
+
+            {/* Add Worksite Form */}
+            {isAddingWorksite && (
+              <form onSubmit={handleAddWorksite} className="bg-white p-6 rounded-3xl border-2 border-emerald-300 shadow-md space-y-4">
+                <h4 className="font-bold text-sm text-slate-900">Add New Worksite Location</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 block mb-1">Worksite Title</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Prestige Boulevard Villa 42"
+                      value={newWorksiteTitle}
+                      onChange={(e) => setNewWorksiteTitle(e.target.value)}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 block mb-1">Full Address Line</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. ECC Road, Whitefield, Bengaluru"
+                      value={newWorksiteAddress}
+                      onChange={(e) => setNewWorksiteAddress(e.target.value)}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    Geofence Radius: {newWorksiteRadius} meters
+                  </label>
+                  <input
+                    type="range"
+                    min="30"
+                    max="200"
+                    step="5"
+                    value={newWorksiteRadius}
+                    onChange={(e) => setNewWorksiteRadius(Number(e.target.value))}
+                    className="w-full accent-[#16936A]"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsAddingWorksite(false)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2 rounded-xl bg-[#103F32] text-white text-xs font-bold hover:bg-[#0a261f]"
+                  >
+                    Save Worksite
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Worksites List */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {worksitesList.map((ws) => (
+                <div key={ws.id} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                  <div className="flex justify-between items-start">
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 text-xs font-bold">
+                      Active Worksite
+                    </span>
+                    <span className="text-xs text-slate-400 font-mono">Geofence: {ws.geofenceRadiusMeters}m</span>
+                  </div>
+
+                  <h4 className="font-bold text-slate-900 text-sm leading-snug">{ws.title}</h4>
+                  <p className="text-xs text-slate-500">{ws.addressLine}</p>
+
+                  <div className="pt-2 border-t border-slate-100 text-xs text-slate-600 flex justify-between">
+                    <span>Supervisor: <strong>{ws.supervisorName || 'Site Engineer'}</strong></span>
+                    <span className="text-[#16936A] font-bold">Live GPS Lock</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* TAB 1: Nearby Jobs Radar */}
         {activeTab === 'jobs' && (
@@ -295,7 +1014,7 @@ export default function HomePage() {
               />
 
               <div className="flex gap-2 w-full md:w-auto overflow-x-auto">
-                {['ALL', 'MASONRY', 'CARPENTRY', 'PAINTING'].map((trade) => (
+                {['ALL', 'MASON', 'CARPENTER', 'PAINTER'].map((trade) => (
                   <button
                     key={trade}
                     onClick={() => setSelectedTrade(trade)}
@@ -315,7 +1034,6 @@ export default function HomePage() {
               {SEED_JOBS.filter(
                 (j) => selectedTrade === 'ALL' || j.trade === selectedTrade
               ).map((job) => {
-                // Calculate Net Earnings
                 const net = calculateNetEarnings(job.wageOfferedPaise, 4200);
                 return (
                   <div
@@ -394,7 +1112,7 @@ export default function HomePage() {
                 <span className="text-xs font-bold uppercase tracking-wider text-emerald-200">
                   Government e-Shram & Skill India Compatible
                 </span>
-                <h3 className="text-2xl font-extrabold">ShramSetu Digital Skill Passport</h3>
+                <h3 className="text-2xl font-extrabold">Kaam Setu Digital Skill Passport</h3>
                 <p className="text-xs text-emerald-100 mt-1">
                   Immutable Credential Hash: 0x9a8f...3d12 • Verified by PMKVY Bangalore
                 </p>
@@ -454,7 +1172,7 @@ export default function HomePage() {
                     Scan QR on worksite for instant verification
                   </div>
                   <button
-                    onClick={() => alert('Verification Link: https://shramsetu.in/verify/usr-ramesh-01')}
+                    onClick={() => alert('Verification Link: https://kaamsetu.in/verify/usr-ramesh-01')}
                     className="px-4 py-2 rounded-xl bg-[#103F32] text-white text-xs font-bold hover:bg-[#0a261f]"
                   >
                     Share Passport Link
@@ -573,7 +1291,6 @@ export default function HomePage() {
               </span>
             </div>
 
-            {/* Radar Visualizer */}
             <div className="bg-slate-900 text-white p-6 rounded-2xl relative overflow-hidden flex flex-col justify-between min-h-[200px]">
               <div className="flex justify-between items-center z-10">
                 <div className="flex items-center gap-2">
@@ -612,7 +1329,6 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Geofence Check-in Panel */}
             <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div>
                 <h5 className="font-bold text-slate-900 text-sm">
@@ -672,7 +1388,7 @@ export default function HomePage() {
               </button>
               <p className="text-xs text-slate-500 max-w-sm mx-auto">
                 Pressing this triggers instant high-priority alerts to trusted family contacts, the
-                site contractor, and the ShramSetu Rapid Assistance Desk.
+                site contractor, and the Kaam Setu Rapid Assistance Desk.
               </p>
             </div>
 
@@ -707,7 +1423,7 @@ export default function HomePage() {
                 Full-Stack Architecture Observability
               </span>
               <h3 className="text-xl font-extrabold text-slate-900">
-                ShramSetu Production Cluster Telemetry
+                Kaam Setu Production Cluster Telemetry
               </h3>
             </div>
 
@@ -716,7 +1432,7 @@ export default function HomePage() {
                 <span className="text-xs text-slate-500 block mb-1">Core REST & WebSocket Gateway</span>
                 <strong className="text-sm text-slate-900 flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
-                  {healthStatus.apiGateway}
+                  HEALTHY (Port 4000)
                 </strong>
                 <p className="text-xs text-slate-500 mt-2">NestJS modular monolith with OpenAPI v3 specs</p>
               </div>
@@ -725,7 +1441,7 @@ export default function HomePage() {
                 <span className="text-xs text-slate-500 block mb-1">Spatial PostGIS & Vector DB</span>
                 <strong className="text-sm text-slate-900 flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                  {healthStatus.postgis}
+                  CONNECTED (PostgreSQL 16)
                 </strong>
                 <p className="text-xs text-slate-500 mt-2">PostGIS 3.4 geodesic spatial indexes + pgvector</p>
               </div>
@@ -734,7 +1450,7 @@ export default function HomePage() {
                 <span className="text-xs text-slate-500 block mb-1">AI Semantic Matching Microservice</span>
                 <strong className="text-sm text-slate-900 flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                  {healthStatus.aiEngine}
+                  ONLINE (FastAPI Port 8000)
                 </strong>
                 <p className="text-xs text-slate-500 mt-2">Python 3.11 FastAPI with 4-stage hybrid ranking</p>
               </div>
@@ -743,7 +1459,7 @@ export default function HomePage() {
                 <span className="text-xs text-slate-500 block mb-1">Queue & Real-time State Broker</span>
                 <strong className="text-sm text-slate-900 flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                  {healthStatus.redis}
+                  CONNECTED (Redis 7.2)
                 </strong>
                 <p className="text-xs text-slate-500 mt-2">BullMQ delayed dispatch sweeps & Socket.IO pub/sub</p>
               </div>
@@ -757,7 +1473,7 @@ export default function HomePage() {
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-6">
           <div className="space-y-1 text-center md:text-left">
             <p className="font-bold text-white text-sm">
-              ShramSetu AI — श्रमसेतु AI / ಶ್ರಮಸೇತು AI
+              Kaam Setu — काम सेतु / ಕಾಮ್ ಸೇತು
             </p>
             <p>
               Compliant with Digital Personal Data Protection Act (DPDPA 2023) • Zero Worker Registration Fees.

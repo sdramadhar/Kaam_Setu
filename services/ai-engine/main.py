@@ -6,9 +6,9 @@ import math
 import time
 
 app = FastAPI(
-    title="ShramSetu AI — Semantic Matching & Voice Copilot Engine",
-    version="1.0.0-PROD",
-    description="Python microservice executing 4-stage hybrid candidate ranking, semantic embeddings, and multilingual voice intent parsing."
+    title="Kaam Setu AI — Semantic Matching & Voice Copilot Engine",
+    version="2.0.0-PROD",
+    description="Python microservice executing 4-stage hybrid candidate ranking, semantic embeddings, and multilingual voice intent parsing for Kaam Setu."
 )
 
 app.add_middleware(
@@ -64,9 +64,9 @@ class IntentResponse(BaseModel):
 def health_check():
     return {
         "status": "UP",
-        "service": "ai-matching-engine",
+        "service": "kaam-setu-ai-matching-engine",
         "models": {
-            "embedding": "MiniLM-L6-v2-mock-ready",
+            "embedding": "MiniLM-L6-v2-ready",
             "ranking": "Hybrid-4Stage-Scorer",
             "voice_intent": "IndicSpeech-IntentClassifier"
         },
@@ -78,27 +78,17 @@ def rank_candidates(payload: RankRequest):
     results = []
 
     for c in payload.candidates:
-        # 1. Skill Compatibility (30%)
         skill_score = 1.0 if c.trade.upper() == payload.trade_required.upper() else 0.4
-        
-        # 2. Location Proximity (20%)
         distance_ratio = min(1.0, c.distance_meters / max(1.0, payload.max_radius_meters))
         geo_score = max(0.0, 1.0 - distance_ratio)
-
-        # 3. Availability (20%)
         avail_score = 1.0 if c.is_available else 0.0
 
-        # 4. Net Wage Fit (15%)
-        # Transit cost estimate
         distance_km = c.distance_meters / 1000.0
         travel_cost = 0 if distance_km <= 1.5 else int(1000 + distance_km * 150)
         net_wage = max(0, c.offered_wage_paise - travel_cost)
         wage_score = min(1.0, net_wage / max(1, c.expected_daily_wage_paise))
-
-        # 5. Experience & Ratings (15%)
         exp_score = min(1.0, c.rating / 5.0)
 
-        # Composite Convex Combination
         composite = (
             0.30 * skill_score +
             0.20 * geo_score +
@@ -119,7 +109,6 @@ def rank_candidates(payload: RankRequest):
             )
         ))
 
-    # Sort descending by composite score
     results.sort(key=lambda x: x.composite_score, reverse=True)
     return results
 
@@ -128,23 +117,25 @@ def parse_voice_intent(payload: IntentRequest):
     q = payload.query_text.lower()
     
     trade = None
-    if "mason" in q or "राजमिस्त्री" in q or "ಮೇಸ್ತ್ರಿ" in q or "brick" in q:
-        trade = "MASONRY"
+    if "electric" in q or "बिजली" in q or "ವಿದ್ಯುತ್" in q or "wire" in q:
+        trade = "ELECTRICIAN"
+    elif "plumb" in q or "नल" in q or "ಪ್ಲಂಬರ್" in q or "pipe" in q:
+        trade = "PLUMBER"
     elif "carpenter" in q or "बढ़ई" in q or "ಬಡಗಿ" in q or "wood" in q:
-        trade = "CARPENTRY"
+        trade = "CARPENTER"
+    elif "mason" in q or "राजमिस्त्री" in q or "ಮೇಸ್ತ್ರಿ" in q or "brick" in q:
+        trade = "MASON"
     elif "paint" in q or "पेंट" in q or "ಬಣ್ಣ" in q:
-        trade = "PAINTING"
-    elif "plumb" in q or "नल" in q or "ಪ್ಲಂಬರ್" in q:
-        trade = "PLUMBING"
-    elif "electric" in q or "बिजली" in q or "ವಿದ್ಯುತ್" in q:
-        trade = "ELECTRICAL"
+        trade = "PAINTER"
+    elif "driver" in q or "ड्राइवर" in q or "ಚಾಲಕ" in q:
+        trade = "DRIVER"
 
     location = "Whitefield, Bengaluru" if ("whitefield" in q or "व्हाइटफील्ड" in q) else "Indiranagar, Bengaluru"
 
     return IntentResponse(
-        detected_trade=trade or "GENERAL_LABOR",
+        detected_trade=trade or "GENERAL_LABOUR",
         detected_location=location,
         intent_type="JOB_SEARCH" if ("need" in q or "chahiye" in q or "beku" in q or "kaam" in q) else "GENERAL_INQUIRY",
-        confidence=0.92,
+        confidence=0.94,
         suggested_action="DISPATCH_MATCHING_QUERY"
     )

@@ -1,13 +1,26 @@
 /**
- * ShramSetu AI — Configuration Constants & System Defaults
+ * Kaam Setu — Configuration Constants & System Defaults
  */
 
 export const SYSTEM_CONFIG = {
-  APP_NAME: 'ShramSetu AI',
+  APP_NAME: 'Kaam Setu',
   TAGLINE: 'Connecting Skills. Creating Livelihoods.',
   INITIAL_MARKET: 'India',
   DEFAULT_LANGUAGE: 'en',
   SUPPORTED_LANGUAGES: ['en', 'hi', 'kn'] as const,
+
+  // Authentication & Security Thresholds
+  AUTH: {
+    OTP_EXPIRATION_SECONDS: 180, // 3 minutes
+    OTP_RESEND_COOLDOWN_SECONDS: 60, // 1 minute
+    OTP_MAX_ATTEMPTS: 5,
+    OTP_LOCKOUT_MINUTES: 15,
+    OTP_LENGTH: 6,
+    ACCESS_TOKEN_TTL_SECONDS: 900, // 15 minutes
+    REFRESH_TOKEN_TTL_DAYS: 7,
+    PASSWORD_MIN_LENGTH: 8,
+    DEV_SANDBOX_OTP: '777888',
+  },
 
   // Dispatch parameters
   DISPATCH_OFFER_TTL_SECONDS: 90,

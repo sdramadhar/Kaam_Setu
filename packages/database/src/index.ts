@@ -1,18 +1,197 @@
 import {
   UserRole,
-  TradeCategory,
+  SkillCategory,
   WageType,
   JobStatus,
   AssignmentStatus,
-  SupportedLanguage,
+  AvailabilityStatus,
+  VerificationStatus,
+  OrganizationType,
+} from '../../shared-types/src/index.ts';
+import type {
   JobDto,
   WorkerProfileDto,
-} from '@shramsetu/shared-types';
+  SkillItemDto,
+  OrganizationDto,
+  WorksiteDto,
+} from '../../shared-types/src/index.ts';
 
-export const SEED_WORKSITES = [
+/**
+ * 18 Comprehensive Skill Categories with Multilingual Labels & Synonyms
+ */
+export const SEED_SKILLS: SkillItemDto[] = [
+  {
+    id: 'skill-01',
+    code: SkillCategory.ELECTRICIAN,
+    nameEn: 'Electrician / Wiring',
+    nameHi: 'इलेक्ट्रीशियन / बिजली मिस्त्री',
+    nameKn: 'ಎಲೆಕ್ಟ್ರಿಷಿಯನ್ / ವಿದ್ಯುತ್ ಕೆಲಸ',
+    category: 'ELECTRICAL',
+    synonyms: ['wireman', 'fuse', 'inverter', 'switchboard', 'lighting'],
+  },
+  {
+    id: 'skill-02',
+    code: SkillCategory.PLUMBER,
+    nameEn: 'Plumber / Pipefitting',
+    nameHi: 'प्लंबर / नलसाज',
+    nameKn: 'ಪ್ಲಂಬರ್ / ನಳ ದುರಸ್ತಿ',
+    category: 'PLUMBING',
+    synonyms: ['pipe', 'leakage', 'sanitary', 'drainage', 'tap repair'],
+  },
+  {
+    id: 'skill-03',
+    code: SkillCategory.CARPENTER,
+    nameEn: 'Carpenter / Woodwork',
+    nameHi: 'बढ़ई / कारपेंटर',
+    nameKn: 'ಬಡಗಿ / ವುಡ್‌ವರ್ಕ್',
+    category: 'WOODWORK',
+    synonyms: ['wood', 'furniture', 'door fitting', 'plywood', 'interior wood'],
+  },
+  {
+    id: 'skill-04',
+    code: SkillCategory.MASON,
+    nameEn: 'Mason / Brickwork & Plaster',
+    nameHi: 'राजमिस्त्री / चिनाई व प्लास्टर',
+    nameKn: 'ಮೇಸ್ತ್ರಿ / ಗಾರೆ ಮತ್ತು ಪ್ಲಾಸ್ಟರಿಂಗ್',
+    category: 'CONSTRUCTION',
+    synonyms: ['bricklayer', 'rajmistri', 'cement', 'tiling', 'flooring'],
+  },
+  {
+    id: 'skill-05',
+    code: SkillCategory.PAINTER,
+    nameEn: 'Painter / Whitewashing',
+    nameHi: 'पेंटर / रंगाई-पुताई',
+    nameKn: 'ಪೇಂಟರ್ / ಬಣ್ಣ ಬಳಿಯುವುದು',
+    category: 'FINISHING',
+    synonyms: ['distemper', 'emulsion', 'putty', 'wall paint', 'polish'],
+  },
+  {
+    id: 'skill-06',
+    code: SkillCategory.CONSTRUCTION_HELPER,
+    nameEn: 'Construction Helper / Beldar',
+    nameHi: 'निर्माण हेल्पर / बेलदार',
+    nameKn: 'ಕಟ್ಟಡ ನಿರ್ಮಾಣ ಕಾರ್ಮಿಕರು / ಹೆಲ್ಪರ್',
+    category: 'CONSTRUCTION',
+    synonyms: ['helper', 'beldar', 'mortar carrier', 'digging', 'shoveling'],
+  },
+  {
+    id: 'skill-07',
+    code: SkillCategory.WELDER,
+    nameEn: 'Welder / Metal Fabrication',
+    nameHi: 'वेल्डर / लोहारी',
+    nameKn: 'ವೆಲ್ಡರ್ / ಲೋಹದ ಕೆಲಸ',
+    category: 'FABRICATION',
+    synonyms: ['arc welding', 'grill fitting', 'iron gate', 'sheet metal'],
+  },
+  {
+    id: 'skill-08',
+    code: SkillCategory.MECHANIC,
+    nameEn: 'Auto / Equipment Mechanic',
+    nameHi: 'मैकेनिक / वाहन मिस्त्री',
+    nameKn: 'ಮೆಕ್ಯಾನಿಕ್ / ವಾಹನ ದುರಸ್ತಿ',
+    category: 'AUTOMOTIVE',
+    synonyms: ['two wheeler repair', 'diesel generator', 'tractor', 'engine'],
+  },
+  {
+    id: 'skill-09',
+    code: SkillCategory.DRIVER,
+    nameEn: 'Driver (Car / LCV / Heavy)',
+    nameHi: 'ड्राइवर (कार / पिकअप / भारी वाहन)',
+    nameKn: 'ಚಾಲಕ (ಕಾರು / ಲಘು ವಾಹನ / ಲಾರಿ)',
+    category: 'TRANSPORT',
+    synonyms: ['chauffeur', 'tempo driver', 'van driver', 'commercial license'],
+  },
+  {
+    id: 'skill-10',
+    code: SkillCategory.HOUSEKEEPING,
+    nameEn: 'Housekeeping / Cleaning',
+    nameHi: 'सफाई कर्मचारी / हाउसकीपिंग',
+    nameKn: 'ಸ್ವಚ್ಛತಾ ಕೆಲಸ / ಮನೆಕೆಲಸ',
+    category: 'SERVICES',
+    synonyms: ['floor cleaning', 'office cleaner', 'deep cleaning', 'maid'],
+  },
+  {
+    id: 'skill-11',
+    code: SkillCategory.GARDENER,
+    nameEn: 'Gardener / Landscaping',
+    nameHi: 'माली / बागवानी',
+    nameKn: 'ತೋಟಗಾರಿಕೆ / ಮಾಲಿ',
+    category: 'OUTDOOR',
+    synonyms: ['pruning', 'lawn mowing', 'plantation', 'horticulture'],
+  },
+  {
+    id: 'skill-12',
+    code: SkillCategory.SECURITY_WORKER,
+    nameEn: 'Security Guard / Chowkidar',
+    nameHi: 'सुरक्षा गार्ड / चौकीदार',
+    nameKn: 'ಸೆಕ್ಯುರಿಟಿ ಗಾರ್ಡ್ / ಕಾವಲುಗಾರ',
+    category: 'SECURITY',
+    synonyms: ['gatekeeper', 'night guard', 'premises security', 'watchman'],
+  },
+  {
+    id: 'skill-13',
+    code: SkillCategory.DELIVERY_WORKER,
+    nameEn: 'Delivery Partner / Courier',
+    nameHi: 'डिलीवरी बॉय / कूरियर',
+    nameKn: 'ಡೆಲಿವರಿ ಬಾಯ್ / ಕೊರಿಯರ್',
+    category: 'LOGISTICS',
+    synonyms: ['package delivery', 'food delivery', 'parcel', 'two-wheeler rider'],
+  },
+  {
+    id: 'skill-14',
+    code: SkillCategory.COOK,
+    nameEn: 'Cook / Food Preparation',
+    nameHi: 'रसोइया / बावर्ची',
+    nameKn: 'ಅಡುಗೆಯವರು / ಬಾಣಸಿಗ',
+    category: 'HOSPITALITY',
+    synonyms: ['catering', 'canteen cook', 'household cook', 'halwai'],
+  },
+  {
+    id: 'skill-15',
+    code: SkillCategory.AGRICULTURAL_WORKER,
+    nameEn: 'Agricultural / Farm Labor',
+    nameHi: 'खेतिहर मजदूर / कृषि कार्य',
+    nameKn: 'ಕೃಷಿ ಕಾರ್ಮಿಕರು / ಕೃಷಿ ಕೆಲಸ',
+    category: 'AGRICULTURE',
+    synonyms: ['harvesting', 'tilling', 'sowing', 'irrigation', 'dairy farm'],
+  },
+  {
+    id: 'skill-16',
+    code: SkillCategory.WAREHOUSE_WORKER,
+    nameEn: 'Warehouse / Loader',
+    nameHi: 'गोदाम मजदूर / लोडर',
+    nameKn: 'ಗೋದಾಮು ಕಾರ್ಮಿಕರು / ಲೋಡರ್',
+    category: 'LOGISTICS',
+    synonyms: ['stacking', 'unloading', 'inventory handler', 'packing'],
+  },
+  {
+    id: 'skill-17',
+    code: SkillCategory.GENERAL_LABOUR,
+    nameEn: 'General Daily Wage Labor',
+    nameHi: 'सामान्य दिहाड़ी मजदूर',
+    nameKn: 'ಸಾಮಾನ್ಯ ದಿನಗೂಲಿ ಕಾರ್ಮಿಕರು',
+    category: 'GENERAL',
+    synonyms: ['labor', 'coolie', 'shifting', 'loading', 'material handling'],
+  },
+  {
+    id: 'skill-18',
+    code: SkillCategory.TECHNICIAN,
+    nameEn: 'Appliance / HVAC Technician',
+    nameHi: 'तकनीशियन / उपकरण मरम्मत',
+    nameKn: 'ತಂತ್ರಜ್ಞರು / ಉಪಕರಣ ರಿಪೇರಿ',
+    category: 'TECHNICAL',
+    synonyms: ['ac repair', 'washing machine', 'refrigerator', 'ro water purifier'],
+  },
+];
+
+/**
+ * Seed Worksites in Bangalore
+ */
+export const SEED_WORKSITES: WorksiteDto[] = [
   {
     id: 'ws-blr-whitefield-01',
     employerId: 'emp-vikram-01',
+    organizationId: 'org-vikram-const-01',
     title: 'Prestige Boulevard Villa Renovation',
     addressLine: 'Villa 42, Prestige Boulevard, ECC Road, Whitefield',
     landmark: 'Near ITPL Back Gate',
@@ -21,10 +200,14 @@ export const SEED_WORKSITES = [
     postalCode: '560066',
     location: { latitude: 12.9863, longitude: 77.7381 },
     geofenceRadiusMeters: 75,
+    supervisorName: 'Prakash Rao',
+    supervisorPhone: '9845011223',
+    isActive: true,
   },
   {
     id: 'ws-blr-indiranagar-02',
     employerId: 'emp-rajesh-02',
+    organizationId: 'org-rajesh-interiors-02',
     title: '100ft Road Cafe Interior Framing',
     addressLine: 'Plot 714, 100 Feet Road, HAL 2nd Stage, Indiranagar',
     landmark: 'Opposite Toit Brewpub',
@@ -33,6 +216,9 @@ export const SEED_WORKSITES = [
     postalCode: '560038',
     location: { latitude: 12.9716, longitude: 77.6412 },
     geofenceRadiusMeters: 60,
+    supervisorName: 'Anil Kumar',
+    supervisorPhone: '9845033445',
+    isActive: true,
   },
   {
     id: 'ws-blr-koramangala-03',
@@ -45,9 +231,193 @@ export const SEED_WORKSITES = [
     postalCode: '560034',
     location: { latitude: 12.9352, longitude: 77.6245 },
     geofenceRadiusMeters: 80,
+    supervisorName: 'Sneha Reddy',
+    supervisorPhone: '9845055667',
+    isActive: true,
   },
 ];
 
+/**
+ * Seed Organizations
+ */
+export const SEED_ORGANIZATIONS: OrganizationDto[] = [
+  {
+    id: 'org-vikram-const-01',
+    ownerId: 'emp-vikram-01',
+    name: 'Vikram Builders & Civil Contractors',
+    orgType: OrganizationType.CONTRACTOR,
+    industry: 'Civil Construction & Masonry',
+    description: 'General civil construction, residential framing, and structural concrete masonry across East Bangalore.',
+    contactEmail: 'contact@vikrambuilders.in',
+    contactPhone: '9845011223',
+    addressLine: 'Suite 204, ITPL Main Road, Whitefield',
+    city: 'Bengaluru',
+    state: 'Karnataka',
+    postalCode: '560066',
+    registrationNumber: 'GSTIN29AAACV1234F1Z5',
+    verificationStatus: VerificationStatus.VERIFIED,
+    worksitesCount: 3,
+    membersCount: 8,
+  },
+  {
+    id: 'org-rajesh-interiors-02',
+    ownerId: 'emp-rajesh-02',
+    name: 'Rajesh Interior Craft LLP',
+    orgType: OrganizationType.SMALL_BUSINESS,
+    industry: 'Commercial Interiors & Carpentry',
+    description: 'Acoustic woodwork, cafe renovations, modular furniture and electrical installations.',
+    contactEmail: 'rajesh@interiorcraft.in',
+    contactPhone: '9845033445',
+    addressLine: '48, CMH Road, Indiranagar',
+    city: 'Bengaluru',
+    state: 'Karnataka',
+    postalCode: '560038',
+    verificationStatus: VerificationStatus.VERIFIED,
+    worksitesCount: 2,
+    membersCount: 4,
+  },
+];
+
+/**
+ * Seed Verified Workers
+ */
+export const SEED_WORKERS: (WorkerProfileDto & { fullName: string; phoneNumber: string })[] = [
+  {
+    id: 'wp-ramesh-01',
+    userId: 'usr-ramesh-01',
+    fullName: 'Ramesh Kumar',
+    phoneNumber: '9845012345',
+    headline: 'Master Bricklayer & Plaster Specialist (12 yrs exp)',
+    primaryOccupation: SkillCategory.MASON,
+    skills: [
+      {
+        id: 'ws-01',
+        skillId: 'skill-04',
+        skillCode: SkillCategory.MASON,
+        name: 'Mason / Brickwork & Plaster',
+        proficiencyLevel: 'MASTER',
+        yearsExperience: 12,
+        isVerified: true,
+        verificationSource: 'PMKVY Certified',
+      },
+      {
+        id: 'ws-02',
+        skillId: 'skill-06',
+        skillCode: SkillCategory.CONSTRUCTION_HELPER,
+        name: 'Construction Helper / Beldar',
+        proficiencyLevel: 'EXPERT',
+        yearsExperience: 12,
+        isVerified: true,
+      },
+    ],
+    experienceYears: 12.0,
+    dailyRateExpectedPaise: 90000, // ₹900
+    hourlyRateExpectedPaise: 15000, // ₹150
+    preferredWorkTimings: 'DAY',
+    serviceRadiusMeters: 10000,
+    homeLocation: { latitude: 12.9815, longitude: 77.729 }, // Near Whitefield Naka
+    currentLocation: { latitude: 12.982, longitude: 77.731 },
+    lastLocationUpdateAt: new Date().toISOString(),
+    availabilityStatus: AvailabilityStatus.AVAILABLE,
+    isAvailableNow: true,
+    verificationStatus: VerificationStatus.VERIFIED,
+    verifiedBadge: true,
+    profileCompletionScore: 95,
+    averageRating: 4.88,
+    totalReviewsCount: 74,
+    completedJobsCount: 142,
+    emergencyContact: {
+      name: 'Sunita Devi',
+      relationship: 'Spouse',
+      phone: '9845099887',
+    },
+  },
+  {
+    id: 'wp-shankar-02',
+    userId: 'usr-shankar-02',
+    fullName: 'Shankar Gowda',
+    phoneNumber: '9845054321',
+    headline: 'Certified Woodworker & Modular Furniture Assembler',
+    primaryOccupation: SkillCategory.CARPENTER,
+    skills: [
+      {
+        id: 'ws-03',
+        skillId: 'skill-03',
+        skillCode: SkillCategory.CARPENTER,
+        name: 'Carpenter / Woodwork',
+        proficiencyLevel: 'EXPERT',
+        yearsExperience: 8.5,
+        isVerified: true,
+        verificationSource: 'ITI Certificate',
+      },
+    ],
+    experienceYears: 8.5,
+    dailyRateExpectedPaise: 105000, // ₹1,050
+    hourlyRateExpectedPaise: 18000,
+    preferredWorkTimings: 'DAY',
+    serviceRadiusMeters: 8000,
+    homeLocation: { latitude: 12.968, longitude: 77.635 }, // Domlur / Indiranagar
+    currentLocation: { latitude: 12.97, longitude: 77.638 },
+    lastLocationUpdateAt: new Date().toISOString(),
+    availabilityStatus: AvailabilityStatus.AVAILABLE,
+    isAvailableNow: true,
+    verificationStatus: VerificationStatus.VERIFIED,
+    verifiedBadge: true,
+    profileCompletionScore: 90,
+    averageRating: 4.92,
+    totalReviewsCount: 51,
+    completedJobsCount: 88,
+    emergencyContact: {
+      name: 'Manjunath Gowda',
+      relationship: 'Brother',
+      phone: '9845066778',
+    },
+  },
+  {
+    id: 'wp-lakshmi-03',
+    userId: 'usr-lakshmi-03',
+    fullName: 'Lakshmi Bai',
+    phoneNumber: '9845098765',
+    headline: 'Interior Surface Preparation & Emulsion Painting Specialist',
+    primaryOccupation: SkillCategory.PAINTER,
+    skills: [
+      {
+        id: 'ws-04',
+        skillId: 'skill-05',
+        skillCode: SkillCategory.PAINTER,
+        name: 'Painter / Whitewashing',
+        proficiencyLevel: 'EXPERT',
+        yearsExperience: 6,
+        isVerified: true,
+      },
+    ],
+    experienceYears: 6.0,
+    dailyRateExpectedPaise: 80000, // ₹800
+    hourlyRateExpectedPaise: 13000,
+    preferredWorkTimings: 'DAY',
+    serviceRadiusMeters: 6000,
+    homeLocation: { latitude: 12.931, longitude: 77.62 }, // Madiwala / Koramangala
+    currentLocation: { latitude: 12.933, longitude: 77.622 },
+    lastLocationUpdateAt: new Date().toISOString(),
+    availabilityStatus: AvailabilityStatus.AVAILABLE,
+    isAvailableNow: true,
+    verificationStatus: VerificationStatus.VERIFIED,
+    verifiedBadge: true,
+    profileCompletionScore: 85,
+    averageRating: 4.81,
+    totalReviewsCount: 39,
+    completedJobsCount: 65,
+    emergencyContact: {
+      name: 'Venkatesh Bai',
+      relationship: 'Spouse',
+      phone: '9845077889',
+    },
+  },
+];
+
+/**
+ * Seed Jobs
+ */
 export const SEED_JOBS: JobDto[] = [
   {
     id: 'job-blr-mason-01',
@@ -55,7 +425,7 @@ export const SEED_JOBS: JobDto[] = [
     worksiteId: 'ws-blr-whitefield-01',
     worksite: SEED_WORKSITES[0],
     title: 'Senior Brick Mason for Boundary Wall & Paver Laying',
-    trade: TradeCategory.MASONRY,
+    trade: SkillCategory.MASON,
     description:
       'Urgent requirement for skilled bricklayer to erect 25-meter boundary wall with cement plastering. Tools provided on site.',
     wageType: WageType.DAILY,
@@ -77,7 +447,7 @@ export const SEED_JOBS: JobDto[] = [
     worksiteId: 'ws-blr-indiranagar-02',
     worksite: SEED_WORKSITES[1],
     title: 'Finish Carpenter for Commercial Cafe Bar Counter',
-    trade: TradeCategory.CARPENTRY,
+    trade: SkillCategory.CARPENTER,
     description:
       'Teak wood counter framing, laminate application, and acoustic panel mounting. Precision work required.',
     wageType: WageType.DAILY,
@@ -99,7 +469,7 @@ export const SEED_JOBS: JobDto[] = [
     worksiteId: 'ws-blr-koramangala-03',
     worksite: SEED_WORKSITES[2],
     title: 'Interior Wall Painting & Primer Application',
-    trade: TradeCategory.PAINTING,
+    trade: SkillCategory.PAINTER,
     description:
       '3-BHK interior repainting, putty leveling, and 2 coats of emulsion. Rollers and ladders available at site.',
     wageType: WageType.DAILY,
@@ -114,65 +484,5 @@ export const SEED_JOBS: JobDto[] = [
     status: JobStatus.OPEN,
     location: { latitude: 12.9352, longitude: 77.6245 },
     createdAt: new Date().toISOString(),
-  },
-];
-
-export const SEED_WORKERS: (WorkerProfileDto & { fullName: string; phoneNumber: string })[] = [
-  {
-    id: 'wp-ramesh-01',
-    userId: 'usr-ramesh-01',
-    fullName: 'Ramesh Kumar',
-    phoneNumber: '9845012345',
-    headline: 'Master Bricklayer & Plaster Specialist (12 yrs exp)',
-    trades: [TradeCategory.MASONRY, TradeCategory.CONSTRUCTION_LABOR],
-    experienceYears: 12.0,
-    dailyRateExpectedPaise: 90000, // ₹900
-    serviceRadiusMeters: 10000,
-    homeLocation: { latitude: 12.9815, longitude: 77.729 }, // Near Whitefield Naka
-    currentLocation: { latitude: 12.982, longitude: 77.731 },
-    lastLocationUpdateAt: new Date().toISOString(),
-    isAvailableNow: true,
-    verifiedBadge: true,
-    averageRating: 4.88,
-    totalReviewsCount: 74,
-    completedJobsCount: 142,
-  },
-  {
-    id: 'wp-shankar-02',
-    userId: 'usr-shankar-02',
-    fullName: 'Shankar Gowda',
-    phoneNumber: '9845054321',
-    headline: 'Certified Woodworker & Modular Furniture Assembler',
-    trades: [TradeCategory.CARPENTRY],
-    experienceYears: 8.5,
-    dailyRateExpectedPaise: 105000, // ₹1,050
-    serviceRadiusMeters: 8000,
-    homeLocation: { latitude: 12.968, longitude: 77.635 }, // Domlur / Indiranagar
-    currentLocation: { latitude: 12.97, longitude: 77.638 },
-    lastLocationUpdateAt: new Date().toISOString(),
-    isAvailableNow: true,
-    verifiedBadge: true,
-    averageRating: 4.92,
-    totalReviewsCount: 51,
-    completedJobsCount: 88,
-  },
-  {
-    id: 'wp-lakshmi-03',
-    userId: 'usr-lakshmi-03',
-    fullName: 'Lakshmi Bai',
-    phoneNumber: '9845098765',
-    headline: 'Interior Surface Preparation & Emulsion Painting Specialist',
-    trades: [TradeCategory.PAINTING],
-    experienceYears: 6.0,
-    dailyRateExpectedPaise: 80000, // ₹800
-    serviceRadiusMeters: 6000,
-    homeLocation: { latitude: 12.931, longitude: 77.62 }, // Madiwala / Koramangala
-    currentLocation: { latitude: 12.933, longitude: 77.622 },
-    lastLocationUpdateAt: new Date().toISOString(),
-    isAvailableNow: true,
-    verifiedBadge: true,
-    averageRating: 4.81,
-    totalReviewsCount: 39,
-    completedJobsCount: 65,
   },
 ];
