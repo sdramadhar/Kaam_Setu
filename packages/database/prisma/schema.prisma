@@ -23,9 +23,10 @@ enum UserRole {
   TRAINING_PARTNER
   SUPPORT_AGENT
   VERIFICATION_OFFICER
-  SAFETY_MODERATOR
-  FINANCE_ADMIN
-  CITY_ADMINISTRATOR
+  DISPUTE_MEDIATOR
+  FINANCE_CONTROLLER
+  SYSTEM_ADMIN
+  SECURITY_AUDITOR
   SUPER_ADMIN
 }
 
@@ -78,20 +79,77 @@ enum OrganizationType {
 
 enum JobStatus {
   DRAFT
-  OPEN
-  MATCHING
-  DISPATCHED
+  PENDING_REVIEW
+  PUBLISHED
+  PAUSED
+  PARTIALLY_FILLED
+  FILLED
+  SCHEDULED
   IN_PROGRESS
   COMPLETED
   CANCELLED
   EXPIRED
+  DISPUTED
+  ARCHIVED
+}
+
+enum EmploymentType {
+  DAILY_WAGE
+  HOURLY
+  FIXED_PRICE
+  TEMPORARY
+  PART_TIME
+  FULL_TIME
+  CONTRACT
+  PROJECT_BASED
+  EMERGENCY
+  SAME_DAY
+  RECURRING
+}
+
+enum HiringUrgency {
+  LOW
+  NORMAL
+  URGENT
+  EMERGENCY
 }
 
 enum WageType {
   DAILY
   HOURLY
+  FIXED_PRICE
   PIECE_RATE
   CONTRACT
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  SHORTLISTED
+  OFFERED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+  EXPIRED
+  CANCELLED
+}
+
+enum BookingStatus {
+  REQUESTED
+  PENDING_WORKER_ACCEPTANCE
+  CONFIRMED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+enum WorkAgreementStatus {
+  DRAFT
+  PENDING_SIGNATURES
+  ACCEPTED
+  AMENDED
+  TERMINATED
+  FULFILLED
 }
 
 enum AssignmentStatus {
@@ -119,6 +177,21 @@ enum PaymentStatus {
   REFUNDED
 }
 
+enum NotificationType {
+  JOB_INVITATION
+  APPLICATION_RECEIVED
+  APPLICATION_SHORTLISTED
+  OFFER_RECEIVED
+  OFFER_ACCEPTED
+  OFFER_REJECTED
+  BOOKING_CONFIRMED
+  BOOKING_CANCELLED
+  JOB_UPDATED
+  JOB_FILLED
+  AGREEMENT_CREATED
+  PAYMENT_RECEIVED
+}
+
 model User {
   id                  String       @id @default(uuid())
   phoneNumber         String       @unique
@@ -139,7 +212,6 @@ model User {
 
   userRoles           UserRoleMapping[]
   authSessions        AuthSession[]
-  otpChallenges       OtpChallenge[]
   userConsents        UserConsent[]
   workerProfile       WorkerProfile?
   employerProfile     EmployerProfile?
@@ -147,6 +219,19 @@ model User {
   organizationsOwned  Organization[]       @relation("OrganizationOwner")
   worksites           Worksite[]           @relation("WorksiteOwner")
   jobsPosted          Job[]                @relation("EmployerJobs")
+  applications        JobApplication[]     @relation("WorkerApplications")
+  invitationsReceived JobInvitation[]      @relation("WorkerInvitations")
+  offersReceived      JobOffer[]           @relation("WorkerOffers")
+  offersSent          JobOffer[]           @relation("EmployerOffers")
+  bookingsAsWorker    Booking[]            @relation("WorkerBookings")
+  bookingsAsEmployer  Booking[]            @relation("EmployerBookings")
+  agreementsAsWorker  WorkAgreement[]      @relation("WorkerAgreements")
+  agreementsAsEmployer WorkAgreement[]     @relation("EmployerAgreements")
+  savedJobs           SavedJob[]
+  savedWorkers        SavedWorker[]        @relation("EmployerSavedWorkers")
+  savedAsWorker       SavedWorker[]        @relation("WorkerSavedBy")
+  shortlists          WorkerShortlist[]    @relation("EmployerShortlists")
+  shortlistedIn       WorkerShortlist[]    @relation("WorkerShortlisted")
   assignmentsWorker   Assignment[]         @relation("WorkerAssignments")
   assignmentsEmployer Assignment[]         @relation("EmployerAssignments")
   verificationRequests VerificationRequest[]
@@ -154,6 +239,7 @@ model User {
   userPreferences     UserPreference?
   emergencyContact    EmergencyContact?
   profileMedia        ProfileMedia[]
+  notifications       Notification[]       @relation("UserNotifications")
 }
 
 model Role {
@@ -199,10 +285,10 @@ model AuthSession {
   id               String   @id @default(uuid())
   userId           String
   user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  refreshTokenHash String   @unique
-  userAgent        String?
+  refreshTokenHash String
+  deviceInfo       Json?
   ipAddress        String?
-  deviceType       String?  @default("MOBILE")
+  userAgent        String?
   isValid          Boolean  @default(true)
   expiresAt        DateTime
   createdAt        DateTime @default(now())
@@ -213,81 +299,55 @@ model AuthSession {
 
 model OtpChallenge {
   id             String    @id @default(uuid())
-  userId         String?
-  user           User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
   phoneNumber    String
-  otpHash        String
+  challengeHash  String
+  salt           String
   purpose        String    @default("LOGIN")
   attemptsCount  Int       @default(0)
   maxAttempts    Int       @default(5)
-  isConsumed     Boolean   @default(false)
-  consumedAt     DateTime?
-  resendCooldown DateTime
+  isVerified     Boolean   @default(false)
   expiresAt      DateTime
-  ipAddress      String?
+  resendUnlockAt DateTime
   createdAt      DateTime  @default(now())
+  verifiedAt     DateTime?
 
-  @@index([phoneNumber, isConsumed, expiresAt])
+  @@index([phoneNumber, isVerified, expiresAt])
 }
 
 model UserConsent {
-  id             String    @id @default(uuid())
-  userId         String
-  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  consentType    String    // 'LOCATION_JOURNEY', 'TERMS_OF_SERVICE', 'DPDPA_DATA_USE'
-  version        String    @default("v1.0")
-  isGranted      Boolean   @default(true)
-  grantedAt      DateTime  @default(now())
-  withdrawnAt    DateTime?
-  ipAddress      String?
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose     String   // e.g., 'TERMS_OF_SERVICE', 'LOCATION_TRACKING', 'COMMUNICATION'
+  isGranted   Boolean  @default(true)
+  version     String   @default("1.0")
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+  withdrawnAt DateTime?
 
-  @@index([userId, consentType])
-}
-
-model Skill {
-  id           String             @id @default(uuid())
-  code         SkillCategory      @unique
-  category     String             @default("GENERAL")
-  translations SkillTranslation[]
-  workerSkills WorkerSkill[]
-  createdAt    DateTime           @default(now())
-}
-
-model SkillTranslation {
-  id        String   @id @default(uuid())
-  skillId   String
-  skill     Skill    @relation(fields: [skillId], references: [id], onDelete: Cascade)
-  language  String   // 'en', 'hi', 'kn'
-  name      String
-  synonyms  String[]
-  createdAt DateTime @default(now())
-
-  @@unique([skillId, language])
+  @@index([userId, purpose])
 }
 
 model WorkerProfile {
   id                     String             @id @default(uuid())
   userId                 String             @unique
   user                   User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  headline               String?
+  headline               String
   primaryOccupation      SkillCategory      @default(GENERAL_LABOUR)
-  experienceYears        Decimal            @default(0.0) @db.Decimal(4, 1)
-  dailyRateExpectedPaise Int                @default(70000)
+  experienceYears        Decimal            @default(1.0) @db.Decimal(3, 1)
+  dailyRateExpectedPaise Int                @default(60000) // ₹600 in paise
   hourlyRateExpectedPaise Int?
+  preferredWorkTimings   String?            @default("DAY")
   serviceRadiusMeters    Int                @default(5000)
-  homeLatitude           Float?
-  homeLongitude          Float?
-  currentLatitude        Float?
-  currentLongitude       Float?
-  lastLocationUpdateAt   DateTime?
+  latitude               Float?
+  longitude              Float?
   availabilityStatus     AvailabilityStatus @default(AVAILABLE)
   isAvailableNow         Boolean            @default(true)
-  preferredWorkTimings   String?            @default("DAY")
-  transportationMode     String?            @default("TRANSIT") // 'WALKING', 'BICYCLE', 'TRANSIT', 'TWO_WHEELER'
   verificationStatus     VerificationStatus @default(NOT_SUBMITTED)
   verifiedBadge          Boolean            @default(false)
   profileCompletionScore Int                @default(40)
-  averageRating          Decimal            @default(0.00) @db.Decimal(3, 2)
+  averageRating          Decimal            @default(5.0) @db.Decimal(3, 2)
   totalReviewsCount      Int                @default(0)
   completedJobsCount     Int                @default(0)
   createdAt              DateTime           @default(now())
@@ -296,21 +356,43 @@ model WorkerProfile {
   skills                 WorkerSkill[]
   experiences            WorkerExperience[]
   certificates           WorkerCertificate[]
-  availabilitySchedules  WorkerAvailability[]
+  availabilitySchedules  WorkerAvailabilitySchedule[]
   serviceAreas           WorkerServiceArea[]
 }
 
+model Skill {
+  id           String        @id @default(uuid())
+  code         SkillCategory @unique
+  categoryTag  String        // 'CONSTRUCTION', 'ELECTRICAL', 'MAINTENANCE'
+  minimumWageFloorPaise Int  @default(50000) // Regional statutory daily floor in paise
+  createdAt    DateTime      @default(now())
+
+  translations SkillTranslation[]
+  workerSkills WorkerSkill[]
+}
+
+model SkillTranslation {
+  id          String   @id @default(uuid())
+  skillId     String
+  skill       Skill    @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  locale      String   // 'en', 'hi', 'kn'
+  name        String
+  description String?
+
+  @@unique([skillId, locale])
+}
+
 model WorkerSkill {
-  id                String        @id @default(uuid())
-  workerProfileId   String
-  workerProfile     WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
-  skillId           String
-  skill             Skill         @relation(fields: [skillId], references: [id], onDelete: Cascade)
-  proficiencyLevel  String        @default("INTERMEDIATE") // 'BEGINNER', 'INTERMEDIATE', 'EXPERT', 'MASTER'
-  yearsExperience   Decimal       @default(1.0) @db.Decimal(4, 1)
-  isVerified        Boolean       @default(false)
-  verificationSource String?
-  createdAt         DateTime      @default(now())
+  id              String        @id @default(uuid())
+  workerProfileId String
+  workerProfile   WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+  skillId         String
+  skill           Skill         @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  proficiency     String        @default("INTERMEDIATE") // 'HELPER', 'BASIC', 'INTERMEDIATE', 'SKILLED', 'MASTER'
+  yearsExperience Decimal       @default(1.0) @db.Decimal(3, 1)
+  isPrimary       Boolean       @default(false)
+  isVerified      Boolean       @default(false)
+  createdAt       DateTime      @default(now())
 
   @@unique([workerProfileId, skillId])
 }
@@ -319,13 +401,11 @@ model WorkerExperience {
   id              String        @id @default(uuid())
   workerProfileId String
   workerProfile   WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
-  jobTitle        String
-  employerName    String?
-  city            String?
-  startDate       DateTime?
-  endDate         DateTime?
-  isCurrent       Boolean       @default(false)
+  projectTitle    String
+  contractorName  String?
+  durationMonths  Int           @default(1)
   description     String?
+  completionYear  Int           @default(2025)
   createdAt       DateTime      @default(now())
 }
 
@@ -333,20 +413,20 @@ model WorkerCertificate {
   id              String        @id @default(uuid())
   workerProfileId String
   workerProfile   WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
-  certificateName String
-  issuingOrg      String        // e.g. 'PMKVY', 'ITI', 'NSDC'
-  issueDate       DateTime?
-  expiryDate      DateTime?
-  credentialUrl   String?
+  title           String
+  issuingAuthority String
+  certificateNumber String?
+  certificateUrl  String?
   isVerified      Boolean       @default(false)
+  issuedDate      DateTime?
   createdAt       DateTime      @default(now())
 }
 
-model WorkerAvailability {
+model WorkerAvailabilitySchedule {
   id              String        @id @default(uuid())
   workerProfileId String
   workerProfile   WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
-  dayOfWeek       Int           // 0 = Sunday, 6 = Saturday
+  dayOfWeek       Int           // 0 = Sunday, 1 = Monday...
   startTime       String        @default("08:00")
   endTime         String        @default("18:00")
   isAvailable     Boolean       @default(true)
@@ -409,7 +489,7 @@ model OrganizationMember {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   userId         String
   user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  roleInOrg      String       @default("SUPERVISOR") // 'OWNER', 'MANAGER', 'SUPERVISOR'
+  roleInOrg      String       @default("SUPERVISOR")
   createdAt      DateTime     @default(now())
 
   @@unique([organizationId, userId])
@@ -439,6 +519,7 @@ model Worksite {
   jobs                 Job[]
 }
 
+// Phase 3: Marketplace Job Entity (28+ fields)
 model Job {
   id                     String           @id @default(uuid())
   employerId             String
@@ -448,22 +529,238 @@ model Job {
   title                  String
   trade                  SkillCategory    @default(GENERAL_LABOUR)
   description            String
+  employmentType         EmploymentType   @default(DAILY_WAGE)
+  urgency                HiringUrgency    @default(NORMAL)
   wageType               WageType         @default(DAILY)
-  wageOfferedPaise       Int
+  wageOfferedPaise       Int              // Stored strictly in integer paise
+  overtimePolicy         String?
+  paymentTerms           String           @default("SAME_DAY_UPI")
   headcountRequired      Int              @default(1)
   headcountFilled        Int              @default(0)
   startDate              DateTime
+  endDate                DateTime?
   startTime              String
   estimatedDurationHours Decimal          @default(8.0) @db.Decimal(4, 1)
+  transportProvided      Boolean          @default(false)
+  foodProvided           Boolean          @default(false)
+  accommodationProvided  Boolean          @default(false)
   safetyGearRequired     String[]
   toolsProvided          Boolean          @default(false)
-  status                 JobStatus        @default(OPEN)
+  physicalRequirements   String[]
+  cancellationNoticeHours Int             @default(4)
+  status                 JobStatus        @default(PUBLISHED)
+  addressLine            String           @default("")
+  landmark               String?
   latitude               Float
   longitude              Float
   createdAt              DateTime         @default(now())
   updatedAt              DateTime         @updatedAt
 
+  applications           JobApplication[]
+  invitations            JobInvitation[]
+  offers                 JobOffer[]
+  bookings               Booking[]
+  crewRequirements       CrewRequirement[]
+  agreements             WorkAgreement[]
+  savedByWorkers         SavedJob[]
   assignments            Assignment[]
+  activityLogs           JobActivityLog[]
+}
+
+model JobApplication {
+  id                String            @id @default(uuid())
+  jobId             String
+  job               Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  workerId          String
+  worker            User              @relation("WorkerApplications", fields: [workerId], references: [id], onDelete: Cascade)
+  status            ApplicationStatus @default(SUBMITTED)
+  expectedWagePaise Int?
+  workerNote        String?
+  appliedAt         DateTime          @default(now())
+  shortlistedAt     DateTime?
+  reviewedAt        DateTime?
+  rejectionReason   String?
+
+  @@unique([jobId, workerId])
+}
+
+model JobInvitation {
+  id         String   @id @default(uuid())
+  jobId      String
+  job        Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  workerId   String
+  worker     User     @relation("WorkerInvitations", fields: [workerId], references: [id], onDelete: Cascade)
+  status     String   @default("PENDING") // PENDING, ACCEPTED, DECLINED, EXPIRED
+  sentAt     DateTime @default(now())
+  expiresAt  DateTime
+
+  @@unique([jobId, workerId])
+}
+
+model JobOffer {
+  id                 String             @id @default(uuid())
+  jobId              String
+  job                Job                @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  workerId           String
+  worker             User               @relation("WorkerOffers", fields: [workerId], references: [id], onDelete: Cascade)
+  employerId         String
+  employer           User               @relation("EmployerOffers", fields: [employerId], references: [id], onDelete: Cascade)
+  offeredWagePaise   Int
+  counterWagePaise   Int?
+  lastNegotiatedBy   String             @default("EMPLOYER")
+  negotiationCount   Int                @default(1)
+  status             String             @default("PENDING") // PENDING, ACCEPTED, REJECTED, EXPIRED
+  note               String?
+  expiresAt          DateTime
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  negotiations       OfferNegotiation[]
+}
+
+model OfferNegotiation {
+  id         String   @id @default(uuid())
+  offerId    String
+  offer      JobOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  actorRole  String   // 'EMPLOYER' or 'WORKER'
+  wagePaise  Int
+  note       String?
+  createdAt  DateTime @default(now())
+}
+
+model Booking {
+  id                 String        @id @default(uuid())
+  jobId              String
+  job                Job           @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  workerId           String
+  worker             User          @relation("WorkerBookings", fields: [workerId], references: [id], onDelete: Restrict)
+  employerId         String
+  employer           User          @relation("EmployerBookings", fields: [employerId], references: [id], onDelete: Restrict)
+  status             BookingStatus @default(REQUESTED)
+  idempotencyKey     String        @unique
+  agreedWagePaise    Int
+  assignmentId       String?
+  slotStartTime      DateTime
+  slotEndTime        DateTime
+  expiresAt          DateTime
+  confirmedAt        DateTime?
+  cancelledAt        DateTime?
+  cancellationReason String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  agreement          WorkAgreement?
+}
+
+model WorkAgreement {
+  id                      String              @id @default(uuid())
+  bookingId               String              @unique
+  booking                 Booking             @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  jobId                   String
+  job                     Job                 @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  workerId                String
+  worker                  User                @relation("WorkerAgreements", fields: [workerId], references: [id], onDelete: Restrict)
+  employerId              String
+  employer                User                @relation("EmployerAgreements", fields: [employerId], references: [id], onDelete: Restrict)
+  workerName              String
+  employerName            String
+  jobTitle                String
+  worksiteAddress         String
+  agreedWagePaise         Int
+  wageType                WageType            @default(DAILY)
+  hoursPerDay             Int                 @default(8)
+  overtimeRatePaise       Int                 @default(0)
+  safetyEquipmentMandated String[]
+  toolsProvided           Boolean             @default(false)
+  transportProvided       Boolean             @default(false)
+  cancellationNoticeHours Int                 @default(4)
+  sha256Checksum          String
+  version                 Int                 @default(1)
+  status                  WorkAgreementStatus @default(ACCEPTED)
+  workerAcceptedAt        DateTime?
+  employerAcceptedAt      DateTime?
+  createdAt               DateTime            @default(now())
+}
+
+model CrewRequirement {
+  id              String        @id @default(uuid())
+  jobId           String
+  job             Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  trade           SkillCategory
+  headcountNeeded Int           @default(1)
+  headcountFilled Int           @default(0)
+  createdAt       DateTime      @default(now())
+
+  members         CrewMember[]
+}
+
+model CrewMember {
+  id                String          @id @default(uuid())
+  crewRequirementId String
+  crewRequirement   CrewRequirement @relation(fields: [crewRequirementId], references: [id], onDelete: Cascade)
+  workerId          String
+  assignedAt        DateTime        @default(now())
+}
+
+model SavedJob {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, jobId])
+}
+
+model SavedWorker {
+  id         String   @id @default(uuid())
+  employerId String
+  employer   User     @relation("EmployerSavedWorkers", fields: [employerId], references: [id], onDelete: Cascade)
+  workerId   String
+  worker     User     @relation("WorkerSavedBy", fields: [workerId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([employerId, workerId])
+}
+
+model WorkerShortlist {
+  id         String   @id @default(uuid())
+  employerId String
+  employer   User     @relation("EmployerShortlists", fields: [employerId], references: [id], onDelete: Cascade)
+  workerId   String
+  worker     User     @relation("WorkerShortlisted", fields: [workerId], references: [id], onDelete: Cascade)
+  notes      String?
+  createdAt  DateTime @default(now())
+
+  @@unique([employerId, workerId])
+}
+
+model Notification {
+  id          String           @id @default(uuid())
+  recipientId String
+  recipient   User             @relation("UserNotifications", fields: [recipientId], references: [id], onDelete: Cascade)
+  type        NotificationType
+  title       String
+  message     String
+  metadata    Json?
+  isRead      Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+
+  @@index([recipientId, isRead])
+}
+
+model JobActivityLog {
+  id        String   @id @default(uuid())
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  actorId   String
+  fromState JobStatus
+  toState   JobStatus
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@index([jobId, createdAt])
 }
 
 model Assignment {
@@ -534,15 +831,15 @@ model EmergencyContact {
 }
 
 model UserPreference {
-  id                  String   @id @default(uuid())
-  userId              String   @unique
-  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  enableSmsAlerts     Boolean  @default(true)
-  enableVoiceAlerts   Boolean  @default(true)
-  enableWhatsAppAlerts Boolean @default(true)
-  largeTextMode       Boolean  @default(false)
-  highContrastMode    Boolean  @default(false)
-  updatedAt           DateTime @updatedAt
+  id                   String   @id @default(uuid())
+  userId               String   @unique
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enableSmsAlerts      Boolean  @default(true)
+  enableVoiceAlerts    Boolean  @default(true)
+  enableWhatsAppAlerts Boolean  @default(true)
+  largeTextMode        Boolean  @default(false)
+  highContrastMode     Boolean  @default(false)
+  updatedAt            DateTime @updatedAt
 }
 
 model AuditLog {

@@ -2,11 +2,17 @@ import {
   UserRole,
   SkillCategory,
   WageType,
+  EmploymentType,
+  HiringUrgency,
   JobStatus,
+  ApplicationStatus,
+  BookingStatus,
+  WorkAgreementStatus,
   AssignmentStatus,
   AvailabilityStatus,
   VerificationStatus,
   OrganizationType,
+  NotificationType,
 } from '../../shared-types/src/index.ts';
 import type {
   JobDto,
@@ -14,6 +20,11 @@ import type {
   SkillItemDto,
   OrganizationDto,
   WorksiteDto,
+  JobApplicationDto,
+  JobOfferDto,
+  BookingDto,
+  WorkAgreementDto,
+  NotificationDto,
 } from '../../shared-types/src/index.ts';
 
 /**
@@ -416,7 +427,7 @@ export const SEED_WORKERS: (WorkerProfileDto & { fullName: string; phoneNumber: 
 ];
 
 /**
- * Seed Jobs
+ * Seed Jobs (with full 28+ marketplace fields)
  */
 export const SEED_JOBS: JobDto[] = [
   {
@@ -428,17 +439,32 @@ export const SEED_JOBS: JobDto[] = [
     trade: SkillCategory.MASON,
     description:
       'Urgent requirement for skilled bricklayer to erect 25-meter boundary wall with cement plastering. Tools provided on site.',
+    employmentType: EmploymentType.DAILY_WAGE,
+    urgency: HiringUrgency.URGENT,
+    requiredSkills: [SkillCategory.MASON, SkillCategory.CONSTRUCTION_HELPER],
+    preferredProficiency: 'SKILLED',
+    experienceYearsRequired: 3,
     wageType: WageType.DAILY,
     wageOfferedPaise: 95000, // ₹950/day
+    overtimePolicy: '₹150/hr beyond 8 hours',
+    paymentTerms: 'SAME_DAY_UPI',
     headcountRequired: 2,
     headcountFilled: 0,
     startDate: '2026-11-27',
+    endDate: '2026-11-30',
     startTime: '08:30',
     estimatedDurationHours: 8,
+    transportProvided: false,
+    foodProvided: true,
+    accommodationProvided: false,
     safetyGearRequired: ['HELMET', 'STEEL_TOE_BOOTS', 'HEAVY_GLOVES'],
     toolsProvided: true,
-    status: JobStatus.OPEN,
+    physicalRequirements: ['Ability to lift 25kg cement bags', 'Prolonged standing'],
+    cancellationNoticeHours: 4,
+    status: JobStatus.PUBLISHED,
     location: { latitude: 12.9863, longitude: 77.7381 },
+    addressLine: 'Plot 42, EPIP Zone, Whitefield',
+    landmark: 'Near ITPL Main Gate',
     createdAt: new Date().toISOString(),
   },
   {
@@ -450,17 +476,32 @@ export const SEED_JOBS: JobDto[] = [
     trade: SkillCategory.CARPENTER,
     description:
       'Teak wood counter framing, laminate application, and acoustic panel mounting. Precision work required.',
+    employmentType: EmploymentType.CONTRACT,
+    urgency: HiringUrgency.NORMAL,
+    requiredSkills: [SkillCategory.CARPENTER],
+    preferredProficiency: 'MASTER',
+    experienceYearsRequired: 5,
     wageType: WageType.DAILY,
     wageOfferedPaise: 110000, // ₹1,100/day
+    overtimePolicy: 'Standard hourly pro-rata',
+    paymentTerms: 'WEEKLY_NEFT',
     headcountRequired: 1,
     headcountFilled: 0,
     startDate: '2026-11-27',
+    endDate: '2026-12-05',
     startTime: '09:00',
     estimatedDurationHours: 8,
+    transportProvided: false,
+    foodProvided: false,
+    accommodationProvided: false,
     safetyGearRequired: ['SAFETY_GOGGLES', 'DUST_MASK'],
     toolsProvided: false,
-    status: JobStatus.OPEN,
+    physicalRequirements: ['Precision measuring', 'Heavy timber handling'],
+    cancellationNoticeHours: 12,
+    status: JobStatus.PUBLISHED,
     location: { latitude: 12.9716, longitude: 77.6412 },
+    addressLine: '100ft Road, HAL 2nd Stage, Indiranagar',
+    landmark: 'Opposite Metro Pillar 84',
     createdAt: new Date().toISOString(),
   },
   {
@@ -472,17 +513,123 @@ export const SEED_JOBS: JobDto[] = [
     trade: SkillCategory.PAINTER,
     description:
       '3-BHK interior repainting, putty leveling, and 2 coats of emulsion. Rollers and ladders available at site.',
+    employmentType: EmploymentType.DAILY_WAGE,
+    urgency: HiringUrgency.NORMAL,
+    requiredSkills: [SkillCategory.PAINTER],
+    preferredProficiency: 'SKILLED',
+    experienceYearsRequired: 2,
     wageType: WageType.DAILY,
     wageOfferedPaise: 85000, // ₹850/day
+    overtimePolicy: 'No overtime permitted',
+    paymentTerms: 'SAME_DAY_UPI',
     headcountRequired: 3,
     headcountFilled: 1,
     startDate: '2026-11-28',
+    endDate: '2026-11-29',
     startTime: '09:00',
     estimatedDurationHours: 8,
+    transportProvided: false,
+    foodProvided: true,
+    accommodationProvided: false,
     safetyGearRequired: ['MASK', 'GLOVES'],
     toolsProvided: true,
-    status: JobStatus.OPEN,
+    physicalRequirements: ['Working at ladder heights up to 10 feet'],
+    cancellationNoticeHours: 6,
+    status: JobStatus.PUBLISHED,
     location: { latitude: 12.9352, longitude: 77.6245 },
+    addressLine: '80 Feet Road, 4th Block, Koramangala',
+    landmark: 'Behind Sony World Signal',
+    createdAt: new Date().toISOString(),
+  },
+];
+
+export const SEED_APPLICATIONS: JobApplicationDto[] = [
+  {
+    id: 'app-01',
+    jobId: 'job-blr-mason-01',
+    workerId: 'usr-ramesh-01',
+    workerName: 'Ramesh Kumar',
+    workerPhone: '9845012345',
+    workerOccupation: SkillCategory.MASON,
+    status: ApplicationStatus.SUBMITTED,
+    expectedWagePaise: 95000,
+    workerNote: 'Over 8 years experience in brickwork & plastering across Bengaluru.',
+    appliedAt: new Date(Date.now() - 3600000).toISOString(),
+  },
+];
+
+export const SEED_OFFERS: JobOfferDto[] = [
+  {
+    id: 'offer-01',
+    jobId: 'job-blr-mason-01',
+    workerId: 'usr-ramesh-01',
+    employerId: 'emp-vikram-01',
+    offeredWagePaise: 95000,
+    counterWagePaise: undefined,
+    lastNegotiatedBy: 'EMPLOYER',
+    negotiationCount: 1,
+    status: 'PENDING',
+    note: 'Welcome to join our Whitefield project. Immediate payment after shift completion.',
+    expiresAt: new Date(Date.now() + 86400000).toISOString(),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+];
+
+export const SEED_BOOKINGS: BookingDto[] = [
+  {
+    id: 'book-01',
+    jobId: 'job-blr-painter-03',
+    workerId: 'usr-venkatesh-04',
+    employerId: 'emp-sneha-03',
+    status: BookingStatus.CONFIRMED,
+    idempotencyKey: 'idemp_seed_book_01',
+    agreedWagePaise: 85000,
+    slotStartTime: '2026-11-28T09:00:00Z',
+    slotEndTime: '2026-11-28T17:00:00Z',
+    expiresAt: '2026-11-28T09:00:00Z',
+    confirmedAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+  },
+];
+
+export const SEED_AGREEMENTS: WorkAgreementDto[] = [
+  {
+    id: 'agr-01',
+    bookingId: 'book-01',
+    jobId: 'job-blr-painter-03',
+    workerId: 'usr-venkatesh-04',
+    employerId: 'emp-sneha-03',
+    workerName: 'Venkatesh Rao',
+    employerName: 'Sneha Reddy',
+    jobTitle: 'Interior Wall Painting & Primer Application',
+    worksiteAddress: '80 Feet Road, 4th Block, Koramangala',
+    agreedWagePaise: 85000,
+    wageType: WageType.DAILY,
+    hoursPerDay: 8,
+    overtimeRatePaise: 0,
+    safetyEquipmentMandated: ['MASK', 'GLOVES'],
+    toolsProvided: true,
+    transportProvided: false,
+    cancellationNoticeHours: 6,
+    sha256Checksum: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+    version: 1,
+    status: WorkAgreementStatus.ACCEPTED,
+    workerAcceptedAt: new Date().toISOString(),
+    employerAcceptedAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+  },
+];
+
+export const SEED_NOTIFICATIONS: NotificationDto[] = [
+  {
+    id: 'notif-01',
+    recipientId: 'usr-ramesh-01',
+    type: NotificationType.JOB_INVITATION,
+    title: 'New Job Invitation: Senior Brick Mason',
+    message: 'Vikram Builders invited you to apply for their project in Whitefield offering ₹950/day.',
+    metadata: { jobId: 'job-blr-mason-01' },
+    isRead: false,
     createdAt: new Date().toISOString(),
   },
 ];

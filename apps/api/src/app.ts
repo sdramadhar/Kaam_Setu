@@ -1,6 +1,7 @@
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
+import crypto from 'crypto';
 import {
   RequestOtpSchema,
   VerifyOtpSchema,
@@ -10,7 +11,17 @@ import {
   WorkerAvailabilityUpdateSchema,
   CreateWorksiteSchema,
   CreateJobSchema,
+  UpdateJobSchema,
+  JobStateTransitionSchema,
+  JobApplicationSchema,
+  CreateJobOfferSchema,
+  OfferCounterSchema,
+  CreateBookingRequestSchema,
+  AcceptWorkAgreementSchema,
+  JobDiscoveryQuerySchema,
+  WorkerDiscoveryQuerySchema,
   WorksiteAttendanceCheckInSchema,
+  CreatePaymentOrderSchema,
 } from '../../../packages/validation/src/index.ts';
 import {
   SecureOtpProvider,
@@ -24,17 +35,41 @@ import {
   SEED_SKILLS,
   SEED_ORGANIZATIONS,
   SEED_WORKSITES,
+  SEED_APPLICATIONS,
+  SEED_OFFERS,
+  SEED_BOOKINGS,
+  SEED_AGREEMENTS,
+  SEED_NOTIFICATIONS,
 } from '../../../packages/database/src/index.ts';
 import {
   AssignmentStatus,
   JobStatus,
+  EmploymentType,
+  HiringUrgency,
+  ApplicationStatus,
+  BookingStatus,
+  WorkAgreementStatus,
   PaymentStatus,
   UserRole,
   SkillCategory,
   AvailabilityStatus,
   VerificationStatus,
   OrganizationType,
+  NotificationType,
+  canTransitionJob,
+  canTransitionApplication,
+  canTransitionBooking,
   canTransitionAssignment,
+} from '../../../packages/shared-types/src/index.ts';
+import type {
+  JobDto,
+  WorkerProfileDto,
+  JobApplicationDto,
+  JobOfferDto,
+  BookingDto,
+  WorkAgreementDto,
+  NotificationDto,
+  ExplainableRecommendationDto,
 } from '../../../packages/shared-types/src/index.ts';
 import { calculateNetEarnings } from '../../../packages/config/src/index.ts';
 
@@ -47,7 +82,7 @@ export function createApp() {
   const otpProvider = new SecureOtpProvider();
   const sessionManager = new SecureSessionManager();
 
-  // In-Memory Database Store for Phase 2
+  // In-Memory Database Store
   let users: any[] = [
     {
       id: 'usr-ramesh-01',
@@ -74,6 +109,18 @@ export function createApp() {
       updatedAt: new Date().toISOString(),
     },
     {
+      id: 'emp-sneha-03',
+      phoneNumber: '9845033445',
+      fullName: 'Sneha Reddy',
+      preferredLanguage: 'kn',
+      primaryRole: UserRole.INDIVIDUAL_EMPLOYER,
+      isActive: true,
+      isSuspended: false,
+      onboardingCompleted: true,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    },
+    {
       id: 'admin-01',
       phoneNumber: '9845099999',
       fullName: 'Super Administrator',
@@ -87,7 +134,7 @@ export function createApp() {
     },
   ];
 
-  let workerProfiles = [...SEED_WORKERS];
+  let workerProfiles: WorkerProfileDto[] = [...SEED_WORKERS];
   let employerProfiles: any[] = [
     {
       id: 'ep-vikram-01',
@@ -98,29 +145,42 @@ export function createApp() {
       verificationStatus: VerificationStatus.VERIFIED,
       totalHiresCount: 18,
     },
+    {
+      id: 'ep-sneha-03',
+      userId: 'emp-sneha-03',
+      employerType: 'INDIVIDUAL',
+      businessName: 'Sneha Household Services',
+      industry: 'Residential Renovation',
+      verificationStatus: VerificationStatus.VERIFIED,
+      totalHiresCount: 5,
+    },
   ];
 
   let organizations = [...SEED_ORGANIZATIONS];
   let worksites = [...SEED_WORKSITES];
-  let jobs = [...SEED_JOBS];
+  let jobs: JobDto[] = [...SEED_JOBS];
+  let applications: JobApplicationDto[] = [...SEED_APPLICATIONS];
+  let jobOffers: JobOfferDto[] = [...SEED_OFFERS];
+  let bookings: BookingDto[] = [...SEED_BOOKINGS];
+  let workAgreements: WorkAgreementDto[] = [...SEED_AGREEMENTS];
+  let notifications: NotificationDto[] = [...SEED_NOTIFICATIONS];
   let verificationRequests: any[] = [];
   let userConsents: any[] = [];
   let assignments: any[] = [];
-  let pendingOffers: any[] = [
-    {
-      id: 'offer-auto-01',
-      jobId: 'job-blr-mason-01',
-      workerId: 'usr-ramesh-01',
-      jobTitle: 'Senior Brick Mason for Boundary Wall & Paver Laying',
-      trade: SkillCategory.MASON,
-      offeredWagePaise: 95000,
-      netEstimatedEarningsPaise: 93500,
-      distanceMeters: 1800,
-      estimatedTransitCostPaise: 1500,
-      expiresAt: new Date(Date.now() + 90 * 1000).toISOString(),
-      status: 'PENDING',
-    },
-  ];
+  let savedJobs: { userId: string; jobId: string; createdAt: string }[] = [];
+  let savedWorkers: { employerId: string; workerId: string; createdAt: string }[] = [];
+  let shortlists: { employerId: string; workerId: string; notes?: string }[] = [];
+  let crewRequirements: any[] = [];
+  let jobActivityLogs: {
+    id: string;
+    jobId: string;
+    actorId: string;
+    fromState: JobStatus;
+    toState: JobStatus;
+    reason?: string;
+    timestamp: string;
+  }[] = [];
+  const processedIdempotencyKeys = new Set<string>();
 
   // Authentication & RBAC Guard Middleware
   const authenticate = async (req: Request, res: Response, next: NextFunction) => {
@@ -145,92 +205,67 @@ export function createApp() {
     next();
   };
 
-  const requireRole = (allowedRoles: UserRole[]) => {
-    return (req: Request, res: Response, next: NextFunction) => {
-      const user = (req as any).user;
-      if (!user) {
-        return res.status(401).json({ error: 'Unauthorized' });
+  const optionalAuth = async (req: Request, _res: Response, next: NextFunction) => {
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.split(' ')[1];
+      const validated = await sessionManager.validateAccessToken(token);
+      if (validated) {
+        const user = users.find((u) => u.id === validated.userId);
+        if (user && !user.isSuspended) {
+          (req as any).user = user;
+          (req as any).tokenRole = validated.role;
+        }
       }
-      if (user.primaryRole === UserRole.SUPER_ADMIN || allowedRoles.includes(user.primaryRole)) {
-        return next();
-      }
-      return res.status(403).json({
-        error: `Access denied. Requires one of roles: [${allowedRoles.join(', ')}]`,
-      });
-    };
+    }
+    next();
   };
 
-  // 1. System Health & Telemetry
+  // 1. Health & Status
   app.get('/api/v1/health', (_req: Request, res: Response) => {
-    res.json({
+    return res.json({
       status: 'UP',
-      productName: 'Kaam Setu',
-      uptime: process.uptime(),
+      service: 'kaam-setu-core-api',
+      phase: 'Phase 3 — Hyperlocal Job Marketplace, Discovery & Concurrency-Safe Booking',
+      version: '3.0.0-PROD',
       timestamp: new Date().toISOString(),
-      version: '2.0.0-PROD',
-      services: {
-        apiGateway: 'HEALTHY',
-        databasePostgis: 'CONNECTED (PostgreSQL 16 + PostGIS 3.4)',
-        redisQueue: 'CONNECTED (Redis 7.2)',
-        aiMatchingEngine: 'READY (Python FastAPI)',
-        identityProvider: 'ACTIVE (SecureOtp & SessionManager)',
-      },
     });
   });
 
-  // 2. Authentication: OTP Request
+  // 2. Authentication Endpoints
   app.post('/api/v1/auth/otp/request', async (req: Request, res: Response) => {
     const parse = RequestOtpSchema.safeParse(req.body);
     if (!parse.success) {
       return res.status(400).json({ error: parse.error.format() });
     }
-
-    try {
-      const result = await otpProvider.generateAndSendOtp(parse.data.phoneNumber, parse.data.purpose);
-      return res.json({
-        success: true,
-        challengeId: result.challengeId,
-        expiresAt: result.expiresAt,
-        resendAvailableAt: result.resendAvailableAt,
-        message: `Verification code generated for ${parse.data.phoneNumber}.`,
-      });
-    } catch (err: any) {
-      return res.status(429).json({ error: err.message });
-    }
+    const challenge = await otpProvider.generateAndSendOtp(parse.data.phoneNumber, parse.data.purpose);
+    return res.status(200).json({
+      success: true,
+      message: 'OTP challenge generated successfully',
+      challengeId: challenge.challengeId,
+      expiresInSeconds: 180,
+      resendCooldownSeconds: 60,
+    });
   });
 
-  // Backward-compatible alias
-  app.post('/api/v1/auth/request-otp', async (req: Request, res: Response) => {
-    const parse = RequestOtpSchema.safeParse(req.body);
-    if (!parse.success) {
-      return res.status(400).json({ error: parse.error.format() });
-    }
-    const result = await otpProvider.generateAndSendOtp(parse.data.phoneNumber);
-    return res.json({ success: true, challengeId: result.challengeId, message: 'OTP sent' });
-  });
-
-  // 3. Authentication: OTP Verification & Session Issuance
   app.post('/api/v1/auth/otp/verify', async (req: Request, res: Response) => {
     const parse = VerifyOtpSchema.safeParse(req.body);
     if (!parse.success) {
       return res.status(400).json({ error: parse.error.format() });
     }
-
-    const { phoneNumber, otpCode, challengeId } = parse.data;
-    const cid = challengeId || `otp_auto_${phoneNumber}`;
-
-    const check = await otpProvider.verifyOtp(cid, phoneNumber, otpCode);
-    if (!check.success) {
-      return res.status(401).json({ error: check.message || 'Invalid or expired OTP code' });
+    const verified = await otpProvider.verifyOtp(
+      parse.data.challengeId || '',
+      parse.data.phoneNumber,
+      parse.data.otpCode
+    );
+    if (!verified.success) {
+      return res.status(401).json({ error: verified.message });
     }
-
-    let user = users.find((u) => u.phoneNumber === phoneNumber);
-    let isNewUser = false;
+    let user = users.find((u) => u.phoneNumber === parse.data.phoneNumber);
     if (!user) {
-      isNewUser = true;
       user = {
-        id: `usr-${phoneNumber}`,
-        phoneNumber,
+        id: `usr-${Date.now()}`,
+        phoneNumber: parse.data.phoneNumber,
         fullName: 'New User',
         preferredLanguage: 'en',
         primaryRole: UserRole.WORKER,
@@ -243,348 +278,129 @@ export function createApp() {
       };
       users.push(user);
     }
-
     const session = await sessionManager.createSession(
       user.id,
-      user.primaryRole,
-      req.headers['user-agent'],
+      req.headers['user-agent'] as string,
       req.ip
     );
-
-    return res.json({
+    return res.status(200).json({
       success: true,
-      isNewUser,
       user,
-      accessToken: session.accessToken,
-      refreshToken: session.refreshToken,
-      sessionId: session.sessionId,
-      expiresAt: session.expiresAt,
+      tokens: {
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+        expiresIn: 900,
+      },
     });
   });
 
-  // Backward-compatible alias
-  app.post('/api/v1/auth/verify-otp', async (req: Request, res: Response) => {
-    const parse = VerifyOtpSchema.safeParse(req.body);
-    if (!parse.success) {
-      return res.status(400).json({ error: parse.error.format() });
-    }
-    let user = users.find((u) => u.phoneNumber === parse.data.phoneNumber);
-    if (!user) {
-      user = {
-        id: `usr-${parse.data.phoneNumber}`,
-        phoneNumber: parse.data.phoneNumber,
-        fullName: 'New User',
-        preferredLanguage: 'en',
-        primaryRole: UserRole.WORKER,
-        isActive: true,
-        isSuspended: false,
-        onboardingCompleted: false,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-      users.push(user);
-    }
-    const session = await sessionManager.createSession(user.id, user.primaryRole);
-    return res.json({
-      success: true,
-      token: session.accessToken,
-      user,
-    });
-  });
-
-  // 4. Authentication: Refresh Token Rotation
   app.post('/api/v1/auth/refresh', async (req: Request, res: Response) => {
     const parse = RefreshTokenSchema.safeParse(req.body);
     if (!parse.success) {
       return res.status(400).json({ error: parse.error.format() });
     }
-
     try {
-      const result = await sessionManager.refreshSession(parse.data.refreshToken);
-      return res.json(result);
+      const refreshed = await sessionManager.refreshSession(parse.data.refreshToken);
+      return res.json({
+        success: true,
+        accessToken: refreshed.accessToken,
+        refreshToken: refreshed.refreshToken,
+        expiresIn: 900,
+      });
     } catch (err: any) {
-      return res.status(401).json({ error: err.message });
+      return res.status(401).json({ error: err.message || 'Session refresh rejected' });
     }
   });
 
-  // 5. Authentication: Logout & Session Revocation
-  app.post('/api/v1/auth/logout', authenticate, async (req: Request, res: Response) => {
-    const sessionId = (req.body && req.body.sessionId) || '';
-    if (sessionId) {
-      await sessionManager.revokeSession(sessionId);
-    }
-    return res.json({ success: true, message: 'Logged out successfully' });
-  });
-
-  app.post('/api/v1/auth/logout-all', authenticate, async (req: Request, res: Response) => {
-    const user = (req as any).user;
-    await sessionManager.revokeAllUserSessions(user.id);
-    return res.json({ success: true, message: 'Revoked all active sessions across devices' });
-  });
-
-  // 6. User Profile Me & Sessions
   app.get('/api/v1/auth/me', authenticate, (req: Request, res: Response) => {
     const user = (req as any).user;
     const workerProfile = workerProfiles.find((w) => w.userId === user.id);
     const employerProfile = employerProfiles.find((e) => e.userId === user.id);
-
     return res.json({
-      ...user,
-      workerProfile,
-      employerProfile,
+      user,
+      workerProfile: workerProfile || null,
+      employerProfile: employerProfile || null,
     });
   });
 
-  app.get('/api/v1/auth/sessions', authenticate, async (req: Request, res: Response) => {
-    const user = (req as any).user;
-    const activeSessions = await sessionManager.getUserSessions(user.id);
-    return res.json(activeSessions);
-  });
-
-  // 7. Onboarding: Worker Profile Onboarding
-  app.post('/api/v1/onboarding/worker', authenticate, (req: Request, res: Response) => {
-    const parse = WorkerOnboardingSchema.safeParse(req.body);
-    if (!parse.success) {
-      return res.status(400).json({ error: parse.error.format() });
-    }
-
-    const user = (req as any).user;
-    user.fullName = parse.data.fullName;
-    user.primaryRole = UserRole.WORKER;
-    user.onboardingCompleted = true;
-    user.onboardingStep = 'COMPLETED';
-
-    const existingIndex = workerProfiles.findIndex((w) => w.userId === user.id);
-    const profileData: any = {
-      id: existingIndex !== -1 ? workerProfiles[existingIndex].id : `wp-${user.id}`,
-      userId: user.id,
-      fullName: user.fullName,
-      phoneNumber: user.phoneNumber,
-      headline: `${parse.data.primaryOccupation} Specialist (${parse.data.experienceYears} yrs)`,
-      primaryOccupation: parse.data.primaryOccupation,
-      skills: parse.data.skills.map((s, idx) => ({
-        id: `ws-${idx}`,
-        skillId: `skill-${s.skillCode}`,
-        skillCode: s.skillCode,
-        name: s.skillCode,
-        proficiencyLevel: s.proficiencyLevel,
-        yearsExperience: s.yearsExperience,
-        isVerified: false,
-      })),
-      experienceYears: parse.data.experienceYears,
-      dailyRateExpectedPaise: parse.data.dailyRateExpectedPaise,
-      hourlyRateExpectedPaise: parse.data.hourlyRateExpectedPaise || Math.round(parse.data.dailyRateExpectedPaise / 8),
-      preferredWorkTimings: parse.data.preferredWorkTimings,
-      serviceRadiusMeters: parse.data.serviceRadiusMeters,
-      homeLocation: parse.data.homeLocation || { latitude: 12.9716, longitude: 77.6412 },
-      currentLocation: parse.data.homeLocation || { latitude: 12.9716, longitude: 77.6412 },
-      lastLocationUpdateAt: new Date().toISOString(),
-      availabilityStatus: AvailabilityStatus.AVAILABLE,
-      isAvailableNow: true,
-      verificationStatus: VerificationStatus.PENDING_REVIEW,
-      verifiedBadge: false,
-      profileCompletionScore: 85,
-      averageRating: 0.0,
-      totalReviewsCount: 0,
-      completedJobsCount: 0,
-      emergencyContact: parse.data.emergencyContact,
-    };
-
-    if (existingIndex !== -1) {
-      workerProfiles[existingIndex] = profileData;
-    } else {
-      workerProfiles.push(profileData);
-    }
-
-    return res.status(201).json({ success: true, user, workerProfile: profileData });
-  });
-
-  // 8. Onboarding: Employer Profile Onboarding
-  app.post('/api/v1/onboarding/employer', authenticate, (req: Request, res: Response) => {
-    const parse = EmployerOnboardingSchema.safeParse(req.body);
-    if (!parse.success) {
-      return res.status(400).json({ error: parse.error.format() });
-    }
-
-    const user = (req as any).user;
-    user.fullName = parse.data.fullName;
-    user.primaryRole = parse.data.employerType === 'CONTRACTOR' ? UserRole.CONTRACTOR : UserRole.INDIVIDUAL_EMPLOYER;
-    user.onboardingCompleted = true;
-    user.onboardingStep = 'COMPLETED';
-
-    const empProfile: any = {
-      id: `ep-${user.id}`,
-      userId: user.id,
-      employerType: parse.data.employerType,
-      businessName: parse.data.organizationName || `${parse.data.fullName}'s Residence`,
-      industry: parse.data.industry || 'Residential & Commercial',
-      verificationStatus: VerificationStatus.PENDING_REVIEW,
-      totalHiresCount: 0,
-    };
-    employerProfiles.push(empProfile);
-
-    // Create initial worksite
-    const worksite: any = {
-      id: `ws-${Date.now()}`,
-      employerId: user.id,
-      title: parse.data.worksiteTitle,
-      addressLine: parse.data.worksiteAddress,
-      city: parse.data.worksiteCity,
-      state: 'Karnataka',
-      postalCode: '560001',
-      location: parse.data.worksiteLocation,
-      geofenceRadiusMeters: parse.data.geofenceRadiusMeters,
-      isActive: true,
-    };
-    worksites.push(worksite);
-
-    return res.status(201).json({ success: true, user, employerProfile: empProfile, initialWorksite: worksite });
-  });
-
-  // 9. Worker Profile & Availability Management
-  app.get('/api/v1/workers/me', authenticate, (req: Request, res: Response) => {
-    const user = (req as any).user;
-    const profile = workerProfiles.find((w) => w.userId === user.id);
-    if (!profile) {
-      return res.status(404).json({ error: 'Worker profile not initialized' });
-    }
-    return res.json(profile);
-  });
-
-  app.patch('/api/v1/workers/me/availability', authenticate, (req: Request, res: Response) => {
-    const parse = WorkerAvailabilityUpdateSchema.safeParse(req.body);
-    if (!parse.success) {
-      return res.status(400).json({ error: parse.error.format() });
-    }
-
-    const user = (req as any).user;
-    const profile = workerProfiles.find((w) => w.userId === user.id);
-    if (!profile) {
-      return res.status(404).json({ error: 'Worker profile not found' });
-    }
-
-    profile.availabilityStatus = parse.data.status;
-    profile.isAvailableNow = parse.data.status === AvailabilityStatus.AVAILABLE;
-    profile.lastLocationUpdateAt = new Date().toISOString();
-
-    return res.json(profile);
-  });
-
-  app.get('/api/v1/workers/me/skill-passport', authenticate, (req: Request, res: Response) => {
-    const user = (req as any).user;
-    const profile = workerProfiles.find((w) => w.userId === user.id) || workerProfiles[0];
-
-    return res.json({
-      workerId: profile.userId,
-      fullName: profile.fullName || user.fullName,
-      headline: profile.headline,
-      primaryOccupation: profile.primaryOccupation,
-      verificationStatus: profile.verificationStatus,
-      verifiedBadge: profile.verifiedBadge,
-      averageRating: profile.averageRating,
-      completedJobsCount: profile.completedJobsCount,
-      skills: profile.skills,
-      qrVerificationUrl: `https://kaamsetu.in/verify/${profile.userId}`,
-      credentialChecksum: `sha256_${profile.userId}_verified`,
-    });
-  });
-
-  // 10. Employer & Worksite Management
-  app.get('/api/v1/employers/me', authenticate, (req: Request, res: Response) => {
-    const user = (req as any).user;
-    const profile = employerProfiles.find((e) => e.userId === user.id);
-    const userWorksites = worksites.filter((w) => w.employerId === user.id);
-
-    return res.json({
-      profile: profile || null,
-      worksites: userWorksites,
-    });
-  });
-
-  app.post('/api/v1/organizations/:id/worksites', authenticate, (req: Request, res: Response) => {
-    const parse = CreateWorksiteSchema.safeParse(req.body);
-    if (!parse.success) {
-      return res.status(400).json({ error: parse.error.format() });
-    }
-
-    const user = (req as any).user;
-    const newWorksite: any = {
-      id: `ws-${Date.now()}`,
-      organizationId: req.params.id,
-      employerId: user.id,
-      title: parse.data.title,
-      addressLine: parse.data.addressLine,
-      landmark: parse.data.landmark,
-      city: parse.data.city,
-      state: parse.data.state,
-      postalCode: parse.data.postalCode,
-      location: parse.data.location,
-      geofenceRadiusMeters: parse.data.geofenceRadiusMeters,
-      supervisorName: parse.data.supervisorName,
-      supervisorPhone: parse.data.supervisorPhone,
-      isActive: true,
-    };
-
-    worksites.push(newWorksite);
-    return res.status(201).json(newWorksite);
-  });
-
-  app.get('/api/v1/organizations/:id/worksites', authenticate, (req: Request, res: Response) => {
-    const orgWorksites = worksites.filter((w) => w.organizationId === req.params.id);
-    return res.json(orgWorksites);
-  });
-
-  // 11. Taxonomy: Skills Directory
+  // 3. Skills API
   app.get('/api/v1/skills', (_req: Request, res: Response) => {
     return res.json(SEED_SKILLS);
   });
 
-  // 12. Verification & Safety Requests
-  app.post('/api/v1/verification/request', authenticate, (req: Request, res: Response) => {
-    const user = (req as any).user;
-    const { requestType, documentType, fileUrl } = req.body;
+  // ==========================================
+  // CHECKPOINT 3A: MARKETPLACE JOB MANAGEMENT
+  // ==========================================
 
-    const request = {
-      id: `vreq-${Date.now()}`,
-      userId: user.id,
-      requestType: requestType || 'IDENTITY',
-      status: VerificationStatus.PENDING_REVIEW,
-      documents: [{ documentType, fileUrl, isVerified: false }],
-      createdAt: new Date().toISOString(),
-    };
+  // List Jobs with Filters, Search & Pagination
+  app.get('/api/v1/jobs', optionalAuth, (req: Request, res: Response) => {
+    const {
+      trade,
+      employmentType,
+      minWagePaise,
+      maxWagePaise,
+      urgency,
+      status,
+      sortBy = 'relevance',
+      page = 1,
+      limit = 20,
+    } = req.query;
 
-    verificationRequests.push(request);
-    return res.status(201).json(request);
-  });
+    let filtered = jobs.filter((j) => {
+      if (status) {
+        return j.status === status;
+      }
+      return j.status === JobStatus.PUBLISHED || j.status === JobStatus.OPEN;
+    });
 
-  // 13. Jobs & Hyperlocal Discovery
-  app.get('/api/v1/jobs', (req: Request, res: Response) => {
-    const radiusMeters = req.query.radiusMeters
-      ? parseInt(req.query.radiusMeters as string, 10)
-      : 10000;
-    const trade = req.query.trade as string | undefined;
-
-    let filtered = jobs.filter((j) => j.status === JobStatus.OPEN);
     if (trade && trade !== 'ALL') {
       filtered = filtered.filter((j) => j.trade === trade);
     }
+    if (employmentType && employmentType !== 'ALL') {
+      filtered = filtered.filter((j) => j.employmentType === employmentType);
+    }
+    if (urgency && urgency !== 'ALL') {
+      filtered = filtered.filter((j) => j.urgency === urgency);
+    }
+    if (minWagePaise) {
+      filtered = filtered.filter((j) => j.wageOfferedPaise >= Number(minWagePaise));
+    }
+    if (maxWagePaise) {
+      filtered = filtered.filter((j) => j.wageOfferedPaise <= Number(maxWagePaise));
+    }
 
-    const annotated = filtered.map((j) => {
-      const userLoc = { latitude: 12.9716, longitude: 77.6412 };
-      const dist = SandboxRoutingAdapter.calculateHaversineDistanceMeters(userLoc, j.location);
-      const net = calculateNetEarnings(j.wageOfferedPaise, dist);
-      return {
-        ...j,
-        distanceMeters: dist,
-        netEarningsPaise: net.netEarningsPaise,
-        estimatedTravelCostPaise: net.travelCostPaise,
-        commuteDurationMinutes: net.commuteMinutes,
-      };
+    if (sortBy === 'wage') {
+      filtered.sort((a, b) => b.wageOfferedPaise - a.wageOfferedPaise);
+    } else if (sortBy === 'newest') {
+      filtered.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    }
+
+    const total = filtered.length;
+    const p = Math.max(1, Number(page));
+    const l = Math.min(100, Math.max(1, Number(limit)));
+    const paginated = filtered.slice((p - 1) * l, p * l);
+
+    return res.json({
+      jobs: paginated,
+      pagination: {
+        page: p,
+        limit: l,
+        total,
+        totalPages: Math.ceil(total / l),
+      },
     });
-
-    return res.json(annotated.filter((j) => j.distanceMeters <= radiusMeters));
   });
 
+  // Get Job By ID
+  app.get('/api/v1/jobs/:id', (req: Request, res: Response) => {
+    const job = jobs.find((j) => j.id === req.params.id);
+    if (!job) {
+      return res.status(404).json({ error: 'Job not found' });
+    }
+    return res.json(job);
+  });
+
+  // Create Job (Supports Draft & Published)
   app.post('/api/v1/jobs', authenticate, (req: Request, res: Response) => {
     const parse = CreateJobSchema.safeParse(req.body);
     if (!parse.success) {
@@ -592,138 +408,1163 @@ export function createApp() {
     }
 
     const user = (req as any).user;
-    const newJob: any = {
+    const worksiteId = parse.data.worksiteId || `ws-${Date.now()}`;
+    const newJob: JobDto = {
       id: `job-${Date.now()}`,
       employerId: user.id,
-      worksiteId: `ws-${Date.now()}`,
+      worksiteId,
       worksite: {
-        id: `ws-${Date.now()}`,
+        id: worksiteId,
         employerId: user.id,
         title: parse.data.title,
         addressLine: parse.data.worksiteAddress,
+        landmark: parse.data.landmark,
         city: 'Bengaluru',
         state: 'Karnataka',
         postalCode: '560001',
         location: parse.data.worksiteLocation,
         geofenceRadiusMeters: 75,
+        isActive: true,
       },
       title: parse.data.title,
       trade: parse.data.trade,
       description: parse.data.description,
+      employmentType: parse.data.employmentType,
+      urgency: parse.data.urgency,
+      requiredSkills: parse.data.requiredSkills.length > 0 ? parse.data.requiredSkills : [parse.data.trade],
+      preferredProficiency: parse.data.preferredProficiency,
+      experienceYearsRequired: parse.data.experienceYearsRequired,
       wageType: parse.data.wageType,
       wageOfferedPaise: parse.data.wageOfferedPaise,
+      overtimePolicy: parse.data.overtimePolicy,
+      paymentTerms: parse.data.paymentTerms,
       headcountRequired: parse.data.headcountRequired,
       headcountFilled: 0,
       startDate: parse.data.startDate,
+      endDate: parse.data.endDate,
       startTime: parse.data.startTime,
       estimatedDurationHours: parse.data.estimatedDurationHours,
+      transportProvided: parse.data.transportProvided,
+      foodProvided: parse.data.foodProvided,
+      accommodationProvided: parse.data.accommodationProvided,
       safetyGearRequired: parse.data.safetyGearRequired,
       toolsProvided: parse.data.toolsProvided,
-      status: JobStatus.OPEN,
+      physicalRequirements: parse.data.physicalRequirements,
+      cancellationNoticeHours: parse.data.cancellationNoticeHours,
+      status: parse.data.status || JobStatus.PUBLISHED,
       location: parse.data.worksiteLocation,
+      addressLine: parse.data.worksiteAddress,
+      landmark: parse.data.landmark,
       createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
 
     jobs.unshift(newJob);
+    jobActivityLogs.push({
+      id: `log-${Date.now()}`,
+      jobId: newJob.id,
+      actorId: user.id,
+      fromState: JobStatus.DRAFT,
+      toState: newJob.status,
+      reason: 'Job created',
+      timestamp: new Date().toISOString(),
+    });
+
     return res.status(201).json(newJob);
   });
 
-  // 14. Workers Discovery
-  app.get('/api/v1/workers', (_req: Request, res: Response) => {
-    return res.json(workerProfiles);
-  });
-
-  // 15. Dispatch Engine & State Machine
-  app.get('/api/v1/dispatch/offers', authenticate, (_req: Request, res: Response) => {
-    return res.json(pendingOffers.filter((o) => o.status === 'PENDING'));
-  });
-
-  app.post('/api/v1/dispatch/offers/:id/accept', authenticate, (req: Request, res: Response) => {
+  // Edit Job Fields
+  app.patch('/api/v1/jobs/:id', authenticate, (req: Request, res: Response) => {
+    const job = jobs.find((j) => j.id === req.params.id);
+    if (!job) {
+      return res.status(404).json({ error: 'Job not found' });
+    }
     const user = (req as any).user;
-    const offerIndex = pendingOffers.findIndex((o) => o.id === req.params.id);
-    if (offerIndex === -1) {
-      return res.status(404).json({ error: 'Offer not found or already expired' });
+    if (job.employerId !== user.id && user.primaryRole !== UserRole.SUPER_ADMIN) {
+      return res.status(403).json({ error: 'Forbidden: You do not own this job' });
+    }
+    if (job.status === JobStatus.IN_PROGRESS || job.status === JobStatus.COMPLETED) {
+      return res.status(400).json({ error: `Cannot edit job in ${job.status} status` });
     }
 
-    const offer = pendingOffers[offerIndex];
-    offer.status = 'ACCEPTED';
-
-    const newAssignment = {
-      id: `assign-${Date.now()}`,
-      jobId: offer.jobId,
-      workerId: user.id,
-      employerId: 'emp-vikram-01',
-      status: AssignmentStatus.ACCEPTED,
-      agreedWagePaise: offer.offeredWagePaise,
-      trackingConsentGranted: true,
-      startedAt: new Date().toISOString(),
-      createdAt: new Date().toISOString(),
-    };
-
-    assignments.push(newAssignment);
-    return res.json(newAssignment);
-  });
-
-  // 16. Journey State Transition
-  app.patch('/api/v1/dispatch/assignments/:id/transition', authenticate, (req: Request, res: Response) => {
-    const { targetStatus } = req.body;
-    const assignment = assignments.find((a) => a.id === req.params.id);
-
-    if (!assignment) {
-      return res.status(404).json({ error: 'Assignment not found' });
-    }
-
-    const isAllowed = canTransitionAssignment(assignment.status, targetStatus);
-    if (!isAllowed) {
-      return res.status(400).json({
-        error: `Invalid transition from ${assignment.status} to ${targetStatus}`,
-      });
-    }
-
-    assignment.status = targetStatus;
-    if (targetStatus === AssignmentStatus.ARRIVED) {
-      assignment.arrivedAt = new Date().toISOString();
-    }
-    if (targetStatus === AssignmentStatus.COMPLETED) {
-      assignment.completedAt = new Date().toISOString();
-    }
-
-    return res.json(assignment);
-  });
-
-  // 17. Geofenced Attendance Punch
-  app.post('/api/v1/attendance/check-in', authenticate, (req: Request, res: Response) => {
-    const parse = WorksiteAttendanceCheckInSchema.safeParse(req.body);
+    const parse = UpdateJobSchema.safeParse(req.body);
     if (!parse.success) {
       return res.status(400).json({ error: parse.error.format() });
     }
 
+    Object.assign(job, parse.data, { updatedAt: new Date().toISOString() });
+    return res.json(job);
+  });
+
+  // Publish Job
+  app.post('/api/v1/jobs/:id/publish', authenticate, (req: Request, res: Response) => {
+    const job = jobs.find((j) => j.id === req.params.id);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+    if (!canTransitionJob(job.status, JobStatus.PUBLISHED)) {
+      return res.status(400).json({ error: `Cannot transition from ${job.status} to PUBLISHED` });
+    }
+    const previous = job.status;
+    job.status = JobStatus.PUBLISHED;
+    job.updatedAt = new Date().toISOString();
+    jobActivityLogs.push({
+      id: `log-${Date.now()}`,
+      jobId: job.id,
+      actorId: (req as any).user.id,
+      fromState: previous,
+      toState: JobStatus.PUBLISHED,
+      reason: 'Published by employer',
+      timestamp: new Date().toISOString(),
+    });
+    return res.json(job);
+  });
+
+  // Pause Job
+  app.post('/api/v1/jobs/:id/pause', authenticate, (req: Request, res: Response) => {
+    const job = jobs.find((j) => j.id === req.params.id);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+    if (!canTransitionJob(job.status, JobStatus.PAUSED)) {
+      return res.status(400).json({ error: `Cannot transition from ${job.status} to PAUSED` });
+    }
+    const previous = job.status;
+    job.status = JobStatus.PAUSED;
+    job.updatedAt = new Date().toISOString();
+    jobActivityLogs.push({
+      id: `log-${Date.now()}`,
+      jobId: job.id,
+      actorId: (req as any).user.id,
+      fromState: previous,
+      toState: JobStatus.PAUSED,
+      reason: 'Paused by employer',
+      timestamp: new Date().toISOString(),
+    });
+    return res.json(job);
+  });
+
+  // Cancel Job (with Reason & Capacity Release)
+  app.post('/api/v1/jobs/:id/cancel', authenticate, (req: Request, res: Response) => {
+    const job = jobs.find((j) => j.id === req.params.id);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+    if (!canTransitionJob(job.status, JobStatus.CANCELLED)) {
+      return res.status(400).json({ error: `Cannot transition from ${job.status} to CANCELLED` });
+    }
+    const { reason = 'Cancelled by employer' } = req.body;
+    const previous = job.status;
+    job.status = JobStatus.CANCELLED;
+    job.updatedAt = new Date().toISOString();
+    jobActivityLogs.push({
+      id: `log-${Date.now()}`,
+      jobId: job.id,
+      actorId: (req as any).user.id,
+      fromState: previous,
+      toState: JobStatus.CANCELLED,
+      reason,
+      timestamp: new Date().toISOString(),
+    });
+    return res.json({ success: true, message: 'Job cancelled successfully', job });
+  });
+
+  // Duplicate Job
+  app.post('/api/v1/jobs/:id/duplicate', authenticate, (req: Request, res: Response) => {
+    const source = jobs.find((j) => j.id === req.params.id);
+    if (!source) return res.status(404).json({ error: 'Source job not found' });
+    const user = (req as any).user;
+    const duplicate: JobDto = {
+      ...source,
+      id: `job-dup-${Date.now()}`,
+      employerId: user.id,
+      title: `${source.title} (Copy)`,
+      headcountFilled: 0,
+      status: JobStatus.DRAFT,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    jobs.unshift(duplicate);
+    return res.status(201).json(duplicate);
+  });
+
+  // ==========================================
+  // CHECKPOINT 3B: HYPERLOCAL JOB DISCOVERY
+  // ==========================================
+
+  // Nearby Jobs (Spatial Query with Straight-Line vs Road distance distinction and Net Earnings)
+  app.get('/api/v1/jobs/nearby', (req: Request, res: Response) => {
+    const parse = JobDiscoveryQuerySchema.safeParse(req.query);
+    if (!parse.success) {
+      return res.status(400).json({ error: parse.error.format() });
+    }
+
+    const {
+      latitude = 12.9716,
+      longitude = 77.6412,
+      radiusMeters = 10000,
+      trade,
+      employmentType,
+      minWagePaise,
+      maxWagePaise,
+      urgency,
+      sortBy,
+      page = 1,
+      limit = 20,
+    } = parse.data;
+
+    const userPoint = { latitude, longitude };
+
+    let candidateJobs = jobs.filter((j) => j.status === JobStatus.PUBLISHED || j.status === JobStatus.OPEN);
+
+    if (trade && trade !== 'ALL') {
+      candidateJobs = candidateJobs.filter((j) => j.trade === trade);
+    }
+    if (employmentType && employmentType !== 'ALL') {
+      candidateJobs = candidateJobs.filter((j) => j.employmentType === employmentType);
+    }
+    if (urgency && urgency !== 'ALL') {
+      candidateJobs = candidateJobs.filter((j) => j.urgency === urgency);
+    }
+    if (minWagePaise) {
+      candidateJobs = candidateJobs.filter((j) => j.wageOfferedPaise >= minWagePaise);
+    }
+    if (maxWagePaise) {
+      candidateJobs = candidateJobs.filter((j) => j.wageOfferedPaise <= maxWagePaise);
+    }
+
+    // Spatial calculation with explicit Straight-Line Haversine labeling
+    const results = candidateJobs
+      .map((j) => {
+        const straightLineDist = SandboxRoutingAdapter.calculateHaversineDistanceMeters(userPoint, j.location);
+        const net = calculateNetEarnings(j.wageOfferedPaise, straightLineDist);
+        return {
+          ...j,
+          distanceMeters: straightLineDist,
+          distanceType: 'STRAIGHT_LINE_HAVERSINE',
+          netEarningsPaise: net.netEarningsPaise,
+          estimatedTravelCostPaise: net.travelCostPaise,
+          commuteDurationMinutes: net.commuteMinutes,
+        };
+      })
+      .filter((j) => j.distanceMeters <= radiusMeters);
+
+    if (sortBy === 'distance') {
+      results.sort((a, b) => a.distanceMeters - b.distanceMeters);
+    } else if (sortBy === 'wage') {
+      results.sort((a, b) => b.wageOfferedPaise - a.wageOfferedPaise);
+    } else if (sortBy === 'newest') {
+      results.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    } else {
+      // Relevance: combines wage floor satisfaction and proximity
+      results.sort((a, b) => {
+        const scoreA = (a.wageOfferedPaise / 100000) * 0.5 - (a.distanceMeters / 10000) * 0.5;
+        const scoreB = (b.wageOfferedPaise / 100000) * 0.5 - (b.distanceMeters / 10000) * 0.5;
+        return scoreB - scoreA;
+      });
+    }
+
+    const total = results.length;
+    const paginated = results.slice((page - 1) * limit, page * limit);
+
+    return res.json({
+      jobs: paginated,
+      metadata: {
+        searchedCenter: userPoint,
+        searchRadiusMeters: radiusMeters,
+        distanceMeasurement: 'Straight-line spatial metric. Road distance may vary by traffic.',
+        total,
+        page,
+        limit,
+      },
+    });
+  });
+
+  // Saved Jobs
+  app.post('/api/v1/jobs/:id/save', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const jobId = req.params.id;
+    const exists = savedJobs.some((s) => s.userId === user.id && s.jobId === jobId);
+    if (exists) {
+      savedJobs = savedJobs.filter((s) => !(s.userId === user.id && s.jobId === jobId));
+      return res.json({ saved: false, message: 'Job removed from saved list' });
+    }
+    savedJobs.push({ userId: user.id, jobId, createdAt: new Date().toISOString() });
+    return res.json({ saved: true, message: 'Job saved successfully' });
+  });
+
+  app.get('/api/v1/jobs/saved/me', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const userSaved = savedJobs.filter((s) => s.userId === user.id).map((s) => s.jobId);
+    const matchedJobs = jobs.filter((j) => userSaved.includes(j.id));
+    return res.json(matchedJobs);
+  });
+
+  // ==========================================
+  // CHECKPOINT 3C: WORKER DISCOVERY & AI MATCHING
+  // ==========================================
+
+  // Employer Worker Search (with 300m-500m privacy jitter on coordinates)
+  app.get('/api/v1/workers/discover', (req: Request, res: Response) => {
+    const parse = WorkerDiscoveryQuerySchema.safeParse(req.query);
+    if (!parse.success) {
+      return res.status(400).json({ error: parse.error.format() });
+    }
+
+    const { trade, experienceYearsMin, maxWagePaise, availabilityOnly, verifiedOnly, page = 1, limit = 20 } = parse.data;
+
+    let candidates = [...workerProfiles];
+    if (trade && trade !== 'ALL') {
+      candidates = candidates.filter((w) => w.primaryOccupation === trade || w.skills.some((s) => s.skillCode === trade));
+    }
+    if (experienceYearsMin) {
+      candidates = candidates.filter((w) => w.experienceYears >= experienceYearsMin);
+    }
+    if (maxWagePaise) {
+      candidates = candidates.filter((w) => w.dailyRateExpectedPaise <= maxWagePaise);
+    }
+    if (availabilityOnly) {
+      candidates = candidates.filter((w) => w.availabilityStatus === AvailabilityStatus.AVAILABLE);
+    }
+    if (verifiedOnly) {
+      candidates = candidates.filter((w) => w.verificationStatus === VerificationStatus.VERIFIED);
+    }
+
+    // Apply 350-meter privacy jitter on home/current coordinates for worker protection
+    const sanitized = candidates.map((w) => {
+      const latJitter = 0.0031; // approx 350m
+      const lonJitter = 0.0031;
+      return {
+        id: w.id,
+        userId: w.userId,
+        headline: w.headline,
+        primaryOccupation: w.primaryOccupation,
+        skills: w.skills,
+        experienceYears: w.experienceYears,
+        dailyRateExpectedPaise: w.dailyRateExpectedPaise,
+        hourlyRateExpectedPaise: w.hourlyRateExpectedPaise,
+        serviceRadiusMeters: w.serviceRadiusMeters,
+        approximateLocation: w.currentLocation
+          ? {
+              latitude: Number((w.currentLocation.latitude + latJitter).toFixed(4)),
+              longitude: Number((w.currentLocation.longitude + lonJitter).toFixed(4)),
+              privacyJitterMeters: 350,
+            }
+          : undefined,
+        availabilityStatus: w.availabilityStatus,
+        verificationStatus: w.verificationStatus,
+        averageRating: w.averageRating,
+        totalReviewsCount: w.totalReviewsCount,
+        completedJobsCount: w.completedJobsCount,
+      };
+    });
+
+    const total = sanitized.length;
+    const paginated = sanitized.slice((page - 1) * limit, page * limit);
+
+    return res.json({
+      workers: paginated,
+      pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    });
+  });
+
+  // Recommended Workers for a Specific Job (6-Factor Deterministic Matching Engine)
+  app.get('/api/v1/jobs/:id/recommended-workers', (req: Request, res: Response) => {
+    const job = jobs.find((j) => j.id === req.params.id);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+
+    const ranked: ExplainableRecommendationDto[] = workerProfiles.map((worker) => {
+      // 1. Skill compatibility (30%)
+      const hasSkill =
+        worker.primaryOccupation === job.trade ||
+        worker.skills.some((s) => s.skillCode === job.trade);
+      const skillScore = hasSkill ? 1.0 : 0.2;
+
+      // 2. Distance compatibility (20%)
+      const workerLoc = worker.currentLocation || worker.homeLocation || { latitude: 12.9716, longitude: 77.5946 };
+      const distMeters = SandboxRoutingAdapter.calculateHaversineDistanceMeters(workerLoc, job.location);
+      const maxServiceRadius = Math.max(worker.serviceRadiusMeters, 10000);
+      const distanceScore = Math.max(0, 1 - distMeters / maxServiceRadius);
+
+      // 3. Availability compatibility (20%)
+      const availabilityScore = worker.availabilityStatus === AvailabilityStatus.AVAILABLE ? 1.0 : 0.0;
+
+      // 4. Net wage compatibility (15%)
+      const net = calculateNetEarnings(job.wageOfferedPaise, distMeters);
+      const wageScore = Math.min(1.0, net.netEarningsPaise / Math.max(1, worker.dailyRateExpectedPaise));
+
+      // 5. Worker preferences (10%)
+      const preferenceScore = 0.85;
+
+      // 6. Relevant experience (5%)
+      const expScore = Math.min(1.0, worker.experienceYears / Math.max(1, job.experienceYearsRequired));
+
+      const compositeScore = Number(
+        (
+          0.3 * skillScore +
+          0.2 * distanceScore +
+          0.2 * availabilityScore +
+          0.15 * wageScore +
+          0.1 * preferenceScore +
+          0.05 * expScore
+        ).toFixed(3)
+      );
+
+      const explanations = {
+        en: [
+          hasSkill ? `Matches required skill: ${job.trade}` : `General trade candidate`,
+          distMeters <= 5000 ? `Within close 5km radius (${(distMeters / 1000).toFixed(1)} km)` : `${(distMeters / 1000).toFixed(1)} km away`,
+          worker.availabilityStatus === AvailabilityStatus.AVAILABLE ? 'Available for work today' : 'Currently busy or scheduled',
+          net.netEarningsPaise >= worker.dailyRateExpectedPaise ? `Meets expected daily rate of ₹${worker.dailyRateExpectedPaise / 100}` : `Below requested daily rate`,
+        ],
+        hi: [
+          hasSkill ? `आवश्यक ट्रेड मेल खाता है: ${job.trade}` : `सामान्य ट्रेड उम्मीदवार`,
+          `${(distMeters / 1000).toFixed(1)} किमी की दूरी पर`,
+          worker.availabilityStatus === AvailabilityStatus.AVAILABLE ? 'आज काम के लिए उपलब्ध' : 'वर्तमान में व्यस्त',
+          `अनुमानित कमाई ₹${net.netEarningsPaise / 100}`,
+        ],
+        kn: [
+          hasSkill ? `ಅಗತ್ಯ ಕೌಶಲ್ಯ ಹೊಂದಾಣಿಕೆಯಾಗಿದೆ: ${job.trade}` : `ಸಾಮಾನ್ಯ ವ್ಯಾಪಾರ ಅಭ್ಯರ್ಥಿ`,
+          `${(distMeters / 1000).toFixed(1)} ಕಿಮೀ ದೂರದಲ್ಲಿದ್ದಾರೆ`,
+          worker.availabilityStatus === AvailabilityStatus.AVAILABLE ? 'ಇಂದು ಕೆಲಸಕ್ಕೆ ಲಭ್ಯವಿದ್ದಾರೆ' : 'ಪ್ರಸ್ತುತ ಕಾರ್ಯನಿರತ',
+          `ಅಂದಾಜು ಗಳಿಕೆ ₹${net.netEarningsPaise / 100}`,
+        ],
+      };
+
+      return {
+        workerId: worker.id,
+        compositeScore,
+        breakdown: {
+          skillScore,
+          distanceScore,
+          availabilityScore,
+          wageScore,
+          preferenceScore,
+          experienceScore: expScore,
+        },
+        explanations,
+        netEarnings: {
+          grossWagePaise: job.wageOfferedPaise,
+          travelDistanceMeters: distMeters,
+          estimatedTransitCostPaise: net.travelCostPaise,
+          otherExpensesPaise: 0,
+          netEarningsPaise: net.netEarningsPaise,
+          effectiveHourlyRatePaise: Math.round(net.netEarningsPaise / Math.max(1, Number(job.estimatedDurationHours))),
+        },
+      };
+    });
+
+    ranked.sort((a, b) => b.compositeScore - a.compositeScore);
+    return res.json(ranked);
+  });
+
+  // Recommended Jobs for Current Worker
+  app.get('/api/v1/jobs/recommended', optionalAuth, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const worker = workerProfiles.find((w) => w.userId === user?.id) || workerProfiles[0];
+    const workerLoc = worker.currentLocation || worker.homeLocation || { latitude: 12.9716, longitude: 77.5946 };
+
+    const activeJobs = jobs.filter((j) => j.status === JobStatus.PUBLISHED || j.status === JobStatus.OPEN);
+
+    const recommendations = activeJobs.map((j) => {
+      const hasSkill = worker.primaryOccupation === j.trade || worker.skills.some((s) => s.skillCode === j.trade);
+      const skillScore = hasSkill ? 1.0 : 0.3;
+
+      const distMeters = SandboxRoutingAdapter.calculateHaversineDistanceMeters(workerLoc, j.location);
+      const distanceScore = Math.max(0, 1 - distMeters / Math.max(worker.serviceRadiusMeters, 10000));
+      const availScore = worker.availabilityStatus === AvailabilityStatus.AVAILABLE ? 1.0 : 0.2;
+
+      const net = calculateNetEarnings(j.wageOfferedPaise, distMeters);
+      const wageScore = Math.min(1.0, net.netEarningsPaise / Math.max(1, worker.dailyRateExpectedPaise));
+      const expScore = Math.min(1.0, worker.experienceYears / Math.max(1, j.experienceYearsRequired));
+
+      const compositeScore = Number(
+        (0.3 * skillScore + 0.2 * distanceScore + 0.2 * availScore + 0.15 * wageScore + 0.1 * 0.9 + 0.05 * expScore).toFixed(3)
+      );
+
+      return {
+        job: j,
+        compositeScore,
+        breakdown: {
+          skillScore,
+          distanceScore,
+          availabilityScore: availScore,
+          wageScore,
+          preferenceScore: 0.9,
+          experienceScore: expScore,
+        },
+        explanations: {
+          en: [
+            hasSkill ? `Matches your primary skill: ${j.trade}` : `Alternative skill category`,
+            `Job is ${(distMeters / 1000).toFixed(1)} km from your current area`,
+            `Offered rate: ₹${j.wageOfferedPaise / 100}/day (Net ~₹${net.netEarningsPaise / 100})`,
+          ],
+          hi: [
+            hasSkill ? `आपके ट्रेड के अनुसार: ${j.trade}` : `वैकल्पिक ट्रेड`,
+            `आपके स्थान से ${(distMeters / 1000).toFixed(1)} किमी दूर`,
+            `दैनिक वेतन: ₹${j.wageOfferedPaise / 100} (शुद्ध ~₹${net.netEarningsPaise / 100})`,
+          ],
+          kn: [
+            hasSkill ? `ನಿಮ್ಮ ಕೌಶಲ್ಯಕ್ಕೆ ಸೂಕ್ತವಾಗಿದೆ: ${j.trade}` : `ಪರ್ಯಾಯ ಕೌಶಲ್ಯ ವರ್ಗ`,
+            `ನಿಮ್ಮ ಪ್ರದೇಶದಿಂದ ${(distMeters / 1000).toFixed(1)} ಕಿಮೀ ದೂರ`,
+            `ವೇತನ: ₹${j.wageOfferedPaise / 100} (ನಿವ್ವಳ ~₹${net.netEarningsPaise / 100})`,
+          ],
+        },
+        netEarnings: {
+          grossWagePaise: j.wageOfferedPaise,
+          travelDistanceMeters: distMeters,
+          estimatedTransitCostPaise: net.travelCostPaise,
+          otherExpensesPaise: 0,
+          netEarningsPaise: net.netEarningsPaise,
+          effectiveHourlyRatePaise: Math.round(net.netEarningsPaise / Math.max(1, Number(j.estimatedDurationHours))),
+        },
+      };
+    });
+
+    recommendations.sort((a, b) => b.compositeScore - a.compositeScore);
+    return res.json(recommendations);
+  });
+
+  // ==========================================
+  // CHECKPOINT 3D: APPLICATIONS, INVITATIONS & OFFERS
+  // ==========================================
+
+  // Submit Job Application
+  app.post('/api/v1/jobs/:id/applications', authenticate, (req: Request, res: Response) => {
+    const job = jobs.find((j) => j.id === req.params.id);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+    if (job.status !== JobStatus.PUBLISHED && job.status !== JobStatus.OPEN) {
+      return res.status(400).json({ error: `Job is not accepting applications (status: ${job.status})` });
+    }
+
+    const user = (req as any).user;
+    const existing = applications.find((a) => a.jobId === job.id && a.workerId === user.id);
+    if (existing) {
+      return res.status(409).json({ error: 'You have already submitted an application for this job' });
+    }
+
+    const parse = JobApplicationSchema.safeParse(req.body);
+    if (!parse.success) {
+      return res.status(400).json({ error: parse.error.format() });
+    }
+
+    const workerProfile = workerProfiles.find((w) => w.userId === user.id);
+    const newApp: JobApplicationDto = {
+      id: `app-${Date.now()}`,
+      jobId: job.id,
+      workerId: user.id,
+      workerName: user.fullName,
+      workerPhone: user.phoneNumber,
+      workerOccupation: workerProfile?.primaryOccupation,
+      status: ApplicationStatus.SUBMITTED,
+      expectedWagePaise: parse.data.expectedWagePaise || job.wageOfferedPaise,
+      workerNote: parse.data.workerNote,
+      appliedAt: new Date().toISOString(),
+    };
+
+    applications.push(newApp);
+
+    notifications.push({
+      id: `notif-${Date.now()}`,
+      recipientId: job.employerId,
+      type: NotificationType.APPLICATION_RECEIVED,
+      title: `New Applicant for ${job.title}`,
+      message: `${user.fullName} applied for ${job.title}.`,
+      metadata: { applicationId: newApp.id, jobId: job.id },
+      isRead: false,
+      createdAt: new Date().toISOString(),
+    });
+
+    return res.status(201).json(newApp);
+  });
+
+  // Worker: View My Applications
+  app.get('/api/v1/applications/me', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const userApps = applications
+      .filter((a) => a.workerId === user.id)
+      .map((a) => {
+        const job = jobs.find((j) => j.id === a.jobId);
+        return { ...a, job };
+      });
+    return res.json(userApps);
+  });
+
+  // Employer: Review Applicants for a Job
+  app.get('/api/v1/jobs/:id/applications', authenticate, (req: Request, res: Response) => {
+    const job = jobs.find((j) => j.id === req.params.id);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+    const user = (req as any).user;
+    if (job.employerId !== user.id && user.primaryRole !== UserRole.SUPER_ADMIN) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    const jobApps = applications.filter((a) => a.jobId === job.id);
+    return res.json(jobApps);
+  });
+
+  // Shortlist Applicant
+  app.post('/api/v1/applications/:id/shortlist', authenticate, (req: Request, res: Response) => {
+    const appItem = applications.find((a) => a.id === req.params.id);
+    if (!appItem) return res.status(404).json({ error: 'Application not found' });
+    if (!canTransitionApplication(appItem.status, ApplicationStatus.SHORTLISTED)) {
+      return res.status(400).json({ error: `Cannot transition from ${appItem.status} to SHORTLISTED` });
+    }
+    appItem.status = ApplicationStatus.SHORTLISTED;
+    appItem.shortlistedAt = new Date().toISOString();
+
+    notifications.push({
+      id: `notif-${Date.now()}`,
+      recipientId: appItem.workerId,
+      type: NotificationType.APPLICATION_SHORTLISTED,
+      title: 'Application Shortlisted!',
+      message: `Your application has been shortlisted for job #${appItem.jobId}.`,
+      metadata: { applicationId: appItem.id },
+      isRead: false,
+      createdAt: new Date().toISOString(),
+    });
+
+    return res.json(appItem);
+  });
+
+  // Withdraw Application
+  app.post('/api/v1/applications/:id/withdraw', authenticate, (req: Request, res: Response) => {
+    const appItem = applications.find((a) => a.id === req.params.id);
+    if (!appItem) return res.status(404).json({ error: 'Application not found' });
+    const user = (req as any).user;
+    if (appItem.workerId !== user.id) return res.status(403).json({ error: 'Forbidden' });
+    if (!canTransitionApplication(appItem.status, ApplicationStatus.WITHDRAWN)) {
+      return res.status(400).json({ error: `Cannot withdraw in status ${appItem.status}` });
+    }
+    appItem.status = ApplicationStatus.WITHDRAWN;
+    return res.json({ success: true, message: 'Application withdrawn', application: appItem });
+  });
+
+  // Reject Application
+  app.post('/api/v1/applications/:id/reject', authenticate, (req: Request, res: Response) => {
+    const appItem = applications.find((a) => a.id === req.params.id);
+    if (!appItem) return res.status(404).json({ error: 'Application not found' });
+    if (!canTransitionApplication(appItem.status, ApplicationStatus.REJECTED)) {
+      return res.status(400).json({ error: `Cannot reject in status ${appItem.status}` });
+    }
+    appItem.status = ApplicationStatus.REJECTED;
+    appItem.rejectionReason = req.body.reason || 'Candidate criteria not met';
+    return res.json(appItem);
+  });
+
+  // Send Job Invitation to Worker
+  app.post('/api/v1/jobs/:id/invitations', authenticate, (req: Request, res: Response) => {
+    const job = jobs.find((j) => j.id === req.params.id);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+    const { workerId } = req.body;
+    if (!workerId) return res.status(400).json({ error: 'workerId is required' });
+
+    const newInvitation = {
+      id: `inv-${Date.now()}`,
+      jobId: job.id,
+      workerId,
+      employerId: (req as any).user.id,
+      status: 'PENDING',
+      sentAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 86400000).toISOString(),
+    };
+
+    notifications.push({
+      id: `notif-${Date.now()}`,
+      recipientId: workerId,
+      type: NotificationType.JOB_INVITATION,
+      title: `Job Invitation: ${job.title}`,
+      message: `You were invited to apply for ${job.title} at ₹${job.wageOfferedPaise / 100}/day.`,
+      metadata: { jobId: job.id },
+      isRead: false,
+      createdAt: new Date().toISOString(),
+    });
+
+    return res.status(201).json(newInvitation);
+  });
+
+  // Wage Offer & Negotiation
+  app.post('/api/v1/offers', authenticate, (req: Request, res: Response) => {
+    const parse = CreateJobOfferSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const job = jobs.find((j) => j.id === parse.data.jobId);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+
+    const newOffer: JobOfferDto = {
+      id: `offer-${Date.now()}`,
+      jobId: job.id,
+      workerId: parse.data.workerId,
+      employerId: (req as any).user.id,
+      offeredWagePaise: parse.data.offeredWagePaise,
+      lastNegotiatedBy: 'EMPLOYER',
+      negotiationCount: 1,
+      status: 'PENDING',
+      note: parse.data.note,
+      expiresAt: new Date(Date.now() + parse.data.expiresInMinutes * 60000).toISOString(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    jobOffers.push(newOffer);
+
+    notifications.push({
+      id: `notif-${Date.now()}`,
+      recipientId: parse.data.workerId,
+      type: NotificationType.OFFER_RECEIVED,
+      title: `Job Offer for ${job.title}`,
+      message: `You have received an offer of ₹${parse.data.offeredWagePaise / 100} for ${job.title}.`,
+      metadata: { offerId: newOffer.id, jobId: job.id },
+      isRead: false,
+      createdAt: new Date().toISOString(),
+    });
+
+    return res.status(201).json(newOffer);
+  });
+
+  app.get('/api/v1/offers/me', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const userOffers = jobOffers.filter((o) => o.workerId === user.id || o.employerId === user.id);
+    return res.json(userOffers);
+  });
+
+  app.post('/api/v1/offers/:id/counter', authenticate, (req: Request, res: Response) => {
+    const offer = jobOffers.find((o) => o.id === req.params.id);
+    if (!offer) return res.status(404).json({ error: 'Offer not found' });
+    if (offer.status !== 'PENDING') {
+      return res.status(400).json({ error: `Cannot negotiate offer with status ${offer.status}` });
+    }
+
+    const parse = OfferCounterSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const user = (req as any).user;
+    const isWorker = offer.workerId === user.id;
+    offer.counterWagePaise = parse.data.counterWagePaise;
+    offer.lastNegotiatedBy = isWorker ? 'WORKER' : 'EMPLOYER';
+    offer.negotiationCount += 1;
+    offer.note = parse.data.note;
+    offer.updatedAt = new Date().toISOString();
+
+    const recipientId = isWorker ? offer.employerId : offer.workerId;
+    notifications.push({
+      id: `notif-${Date.now()}`,
+      recipientId,
+      type: NotificationType.OFFER_RECEIVED,
+      title: 'Counteroffer Received',
+      message: `A counteroffer of ₹${parse.data.counterWagePaise / 100} was proposed.`,
+      metadata: { offerId: offer.id },
+      isRead: false,
+      createdAt: new Date().toISOString(),
+    });
+
+    return res.json(offer);
+  });
+
+  app.post('/api/v1/offers/:id/accept', authenticate, (req: Request, res: Response) => {
+    const offer = jobOffers.find((o) => o.id === req.params.id);
+    if (!offer) return res.status(404).json({ error: 'Offer not found' });
+    if (offer.status !== 'PENDING') {
+      return res.status(400).json({ error: `Offer is already ${offer.status}` });
+    }
+
+    const agreedWagePaise = offer.counterWagePaise || offer.offeredWagePaise;
+    offer.status = 'ACCEPTED';
+    offer.updatedAt = new Date().toISOString();
+
+    const job = jobs.find((j) => j.id === offer.jobId);
+    if (job) {
+      job.headcountFilled = Math.min(job.headcountRequired, job.headcountFilled + 1);
+      if (job.headcountFilled >= job.headcountRequired) {
+        job.status = JobStatus.FILLED;
+      } else {
+        job.status = JobStatus.PARTIALLY_FILLED;
+      }
+    }
+
+    // Auto-create booking & immutable digital work agreement
+    const bookingId = `book-${Date.now()}`;
+    const newBooking: BookingDto = {
+      id: bookingId,
+      jobId: offer.jobId,
+      workerId: offer.workerId,
+      employerId: offer.employerId,
+      status: BookingStatus.CONFIRMED,
+      idempotencyKey: `idemp_offer_${offer.id}`,
+      agreedWagePaise,
+      slotStartTime: job?.startDate ? `${job.startDate}T${job.startTime}:00Z` : new Date().toISOString(),
+      slotEndTime: new Date(Date.now() + 8 * 3600000).toISOString(),
+      expiresAt: new Date(Date.now() + 86400000).toISOString(),
+      confirmedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+    };
+    bookings.push(newBooking);
+
+    const workerUser = users.find((u) => u.id === offer.workerId);
+    const employerUser = users.find((u) => u.id === offer.employerId);
+
+    const agreementText = `${bookingId}|${offer.jobId}|${offer.workerId}|${agreedWagePaise}|${Date.now()}`;
+    const checksum = crypto.createHash('sha256').update(agreementText).digest('hex');
+
+    const newAgreement: WorkAgreementDto = {
+      id: `agr-${Date.now()}`,
+      bookingId,
+      jobId: offer.jobId,
+      workerId: offer.workerId,
+      employerId: offer.employerId,
+      workerName: workerUser?.fullName || 'Worker',
+      employerName: employerUser?.fullName || 'Employer',
+      jobTitle: job?.title || 'Contracted Trade',
+      worksiteAddress: job?.addressLine || 'Designated Worksite',
+      agreedWagePaise,
+      wageType: job?.wageType || WageType.DAILY,
+      hoursPerDay: Number(job?.estimatedDurationHours) || 8,
+      overtimeRatePaise: 0,
+      safetyEquipmentMandated: job?.safetyGearRequired || [],
+      toolsProvided: job?.toolsProvided ?? false,
+      transportProvided: job?.transportProvided ?? false,
+      cancellationNoticeHours: job?.cancellationNoticeHours || 4,
+      sha256Checksum: checksum,
+      version: 1,
+      status: WorkAgreementStatus.ACCEPTED,
+      workerAcceptedAt: new Date().toISOString(),
+      employerAcceptedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+    };
+    workAgreements.push(newAgreement);
+
+    return res.json({
+      success: true,
+      message: 'Offer accepted, booking confirmed and digital work agreement established.',
+      offer,
+      booking: newBooking,
+      agreement: newAgreement,
+    });
+  });
+
+  app.post('/api/v1/offers/:id/reject', authenticate, (req: Request, res: Response) => {
+    const offer = jobOffers.find((o) => o.id === req.params.id);
+    if (!offer) return res.status(404).json({ error: 'Offer not found' });
+    offer.status = 'REJECTED';
+    offer.updatedAt = new Date().toISOString();
+    return res.json(offer);
+  });
+
+  // ==========================================
+  // CHECKPOINT 3E: CONCURRENCY-SAFE BOOKING
+  // ==========================================
+
+  // Transactional Booking Creation with Pessimistic Capacity Lock & Idempotency
+  app.post('/api/v1/bookings', authenticate, (req: Request, res: Response) => {
+    const parse = CreateBookingRequestSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const { jobId, workerId, agreedWagePaise, slotStartTime, slotEndTime, idempotencyKey } = parse.data;
+
+    // 1. Idempotency Check
+    if (processedIdempotencyKeys.has(idempotencyKey)) {
+      const existing = bookings.find((b) => b.idempotencyKey === idempotencyKey);
+      if (existing) {
+        return res.status(200).json({ ...existing, idempotentReplay: true });
+      }
+    }
+
+    // 2. Job Capacity Lock Check
+    const job = jobs.find((j) => j.id === jobId);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+
+    if (job.headcountFilled >= job.headcountRequired) {
+      return res.status(409).json({
+        error: `Job capacity reached. Required: ${job.headcountRequired}, Filled: ${job.headcountFilled}`,
+      });
+    }
+
+    // 3. Overlapping Shift Check for Worker
+    const overlap = bookings.find(
+      (b) =>
+        b.workerId === workerId &&
+        b.status === BookingStatus.CONFIRMED &&
+        ((slotStartTime >= b.slotStartTime && slotStartTime < b.slotEndTime) ||
+          (slotEndTime > b.slotStartTime && slotEndTime <= b.slotEndTime))
+    );
+    if (overlap) {
+      return res.status(409).json({
+        error: 'Worker has a conflicting confirmed booking during this work shift.',
+      });
+    }
+
+    // Register idempotency
+    processedIdempotencyKeys.add(idempotencyKey);
+
+    const newBooking: BookingDto = {
+      id: `book-${Date.now()}`,
+      jobId,
+      workerId,
+      employerId: (req as any).user.id,
+      status: BookingStatus.PENDING_WORKER_ACCEPTANCE,
+      idempotencyKey,
+      agreedWagePaise,
+      slotStartTime,
+      slotEndTime,
+      expiresAt: new Date(Date.now() + 15 * 60000).toISOString(), // 15-minute hold
+      createdAt: new Date().toISOString(),
+    };
+
+    bookings.push(newBooking);
+
+    notifications.push({
+      id: `notif-${Date.now()}`,
+      recipientId: workerId,
+      type: NotificationType.BOOKING_CONFIRMED,
+      title: 'Direct Booking Request',
+      message: `You received a booking request for ${job.title} at ₹${agreedWagePaise / 100}.`,
+      metadata: { bookingId: newBooking.id },
+      isRead: false,
+      createdAt: new Date().toISOString(),
+    });
+
+    return res.status(201).json(newBooking);
+  });
+
+  // Worker Accepts Booking -> Confirms Slot & Increments Filled Headcount
+  app.post('/api/v1/bookings/:id/accept', authenticate, (req: Request, res: Response) => {
+    const booking = bookings.find((b) => b.id === req.params.id);
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    if (!canTransitionBooking(booking.status, BookingStatus.CONFIRMED)) {
+      return res.status(400).json({ error: `Cannot confirm booking in state ${booking.status}` });
+    }
+
+    const job = jobs.find((j) => j.id === booking.jobId);
+    if (!job) return res.status(404).json({ error: 'Associated job not found' });
+
+    if (job.headcountFilled >= job.headcountRequired) {
+      booking.status = BookingStatus.REJECTED;
+      return res.status(409).json({ error: 'Booking could not be confirmed: Job capacity already fulfilled.' });
+    }
+
+    booking.status = BookingStatus.CONFIRMED;
+    booking.confirmedAt = new Date().toISOString();
+
+    // Increment filled capacity
+    job.headcountFilled += 1;
+    if (job.headcountFilled >= job.headcountRequired) {
+      job.status = JobStatus.FILLED;
+    } else {
+      job.status = JobStatus.PARTIALLY_FILLED;
+    }
+
+    // Auto-establish Digital Agreement
+    const checksum = crypto.createHash('sha256').update(`${booking.id}|${Date.now()}`).digest('hex');
+    const agreement: WorkAgreementDto = {
+      id: `agr-${Date.now()}`,
+      bookingId: booking.id,
+      jobId: job.id,
+      workerId: booking.workerId,
+      employerId: booking.employerId,
+      workerName: 'Confirmed Worker',
+      employerName: 'Employer',
+      jobTitle: job.title,
+      worksiteAddress: job.addressLine,
+      agreedWagePaise: booking.agreedWagePaise,
+      wageType: job.wageType,
+      hoursPerDay: Number(job.estimatedDurationHours),
+      overtimeRatePaise: 0,
+      safetyEquipmentMandated: job.safetyGearRequired,
+      toolsProvided: job.toolsProvided,
+      transportProvided: job.transportProvided,
+      cancellationNoticeHours: job.cancellationNoticeHours,
+      sha256Checksum: checksum,
+      version: 1,
+      status: WorkAgreementStatus.ACCEPTED,
+      workerAcceptedAt: new Date().toISOString(),
+      employerAcceptedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+    };
+    workAgreements.push(agreement);
+
+    return res.json({
+      success: true,
+      message: 'Booking confirmed and agreement established',
+      booking,
+      agreement,
+    });
+  });
+
+  // Decline Booking
+  app.post('/api/v1/bookings/:id/decline', authenticate, (req: Request, res: Response) => {
+    const booking = bookings.find((b) => b.id === req.params.id);
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    booking.status = BookingStatus.REJECTED;
+    return res.json(booking);
+  });
+
+  // Cancel Booking (with Job Rescue Engine triggering)
+  app.post('/api/v1/bookings/:id/cancel', authenticate, (req: Request, res: Response) => {
+    const booking = bookings.find((b) => b.id === req.params.id);
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    if (!canTransitionBooking(booking.status, BookingStatus.CANCELLED)) {
+      return res.status(400).json({ error: `Cannot cancel booking from ${booking.status}` });
+    }
+
+    const { reason = 'Cancelled by party' } = req.body;
+    booking.status = BookingStatus.CANCELLED;
+    booking.cancelledAt = new Date().toISOString();
+    booking.cancellationReason = reason;
+
+    // Job Rescue Engine: Reopen job capacity transactionally
+    const job = jobs.find((j) => j.id === booking.jobId);
+    let replacementCandidates: any[] = [];
+    if (job) {
+      job.headcountFilled = Math.max(0, job.headcountFilled - 1);
+      if (job.status === JobStatus.FILLED) {
+        job.status = JobStatus.PARTIALLY_FILLED;
+      }
+      // Suggest top replacement workers
+      replacementCandidates = workerProfiles
+        .filter((w) => w.primaryOccupation === job.trade && w.availabilityStatus === AvailabilityStatus.AVAILABLE)
+        .slice(0, 3);
+    }
+
+    return res.json({
+      success: true,
+      message: 'Booking cancelled. Capacity reopened.',
+      booking,
+      jobRescue: {
+        capacityReopened: true,
+        remainingVacancies: job ? job.headcountRequired - job.headcountFilled : 0,
+        suggestedReplacements: replacementCandidates,
+      },
+    });
+  });
+
+  app.get('/api/v1/bookings/me', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const userBookings = bookings.filter((b) => b.workerId === user.id || b.employerId === user.id);
+    return res.json(userBookings);
+  });
+
+  app.get('/api/v1/bookings/:id', authenticate, (req: Request, res: Response) => {
+    const booking = bookings.find((b) => b.id === req.params.id);
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    return res.json(booking);
+  });
+
+  // ==========================================
+  // CHECKPOINT 3F: WORK AGREEMENTS & NOTIFICATIONS
+  // ==========================================
+
+  // View Work Agreement
+  app.get('/api/v1/agreements/:id', authenticate, (req: Request, res: Response) => {
+    const agreement = workAgreements.find((a) => a.id === req.params.id);
+    if (!agreement) return res.status(404).json({ error: 'Agreement not found' });
+    return res.json(agreement);
+  });
+
+  // Notifications
+  app.get('/api/v1/notifications', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const userNotifs = notifications
+      .filter((n) => n.recipientId === user.id)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return res.json(userNotifs);
+  });
+
+  app.patch('/api/v1/notifications/:id/read', authenticate, (req: Request, res: Response) => {
+    const notif = notifications.find((n) => n.id === req.params.id);
+    if (notif) notif.isRead = true;
+    return res.json({ success: true, notification: notif });
+  });
+
+  app.patch('/api/v1/notifications/read-all', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    notifications.filter((n) => n.recipientId === user.id).forEach((n) => (n.isRead = true));
+    return res.json({ success: true });
+  });
+
+  // Shortlist Worker
+  app.post('/api/v1/workers/:id/shortlist', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const workerId = req.params.id;
+    const { notes } = req.body;
+    const existingIndex = shortlists.findIndex((s) => s.employerId === user.id && s.workerId === workerId);
+    if (existingIndex !== -1) {
+      shortlists.splice(existingIndex, 1);
+      return res.json({ shortlisted: false, message: 'Removed from shortlist' });
+    }
+    shortlists.push({ employerId: user.id, workerId, notes });
+    return res.json({ shortlisted: true, message: 'Worker added to shortlist' });
+  });
+
+  app.get('/api/v1/workers/shortlists', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const list = shortlists.filter((s) => s.employerId === user.id);
+    return res.json(list);
+  });
+
+  // Crew Management
+  app.post('/api/v1/jobs/:id/crew', authenticate, (req: Request, res: Response) => {
+    const job = jobs.find((j) => j.id === req.params.id);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+    const { trade, headcountNeeded } = req.body;
+    const crewReq = {
+      id: `crew-${Date.now()}`,
+      jobId: job.id,
+      trade,
+      headcountNeeded: Number(headcountNeeded) || 1,
+      headcountFilled: 0,
+      assignedWorkers: [],
+    };
+    crewRequirements.push(crewReq);
+    return res.status(201).json(crewReq);
+  });
+
+  app.get('/api/v1/jobs/:id/crew', authenticate, (req: Request, res: Response) => {
+    const list = crewRequirements.filter((c) => c.jobId === req.params.id);
+    return res.json(list);
+  });
+
+  // Verification Requests & Documents
+  app.post('/api/v1/verifications/submit', authenticate, (req: Request, res: Response) => {
+    const { documentType, fileUrl, requestType } = req.body;
+    const user = (req as any).user;
+    const request = {
+      id: `vr-${Date.now()}`,
+      userId: user.id,
+      requestType: requestType || 'IDENTITY',
+      status: VerificationStatus.PENDING_REVIEW,
+      documents: [{ documentType, fileUrl, isVerified: false }],
+      createdAt: new Date().toISOString(),
+    };
+    verificationRequests.push(request);
+    return res.status(201).json(request);
+  });
+
+  // Journey Transition & Geofenced Attendance Punch
+  app.patch('/api/v1/dispatch/assignments/:id/transition', authenticate, (req: Request, res: Response) => {
+    const { targetStatus } = req.body;
+    const assignment = assignments.find((a) => a.id === req.params.id);
+    if (!assignment) return res.status(404).json({ error: 'Assignment not found' });
+
+    const isAllowed = canTransitionAssignment(assignment.status, targetStatus);
+    if (!isAllowed) {
+      return res.status(400).json({ error: `Invalid transition from ${assignment.status} to ${targetStatus}` });
+    }
+    assignment.status = targetStatus;
+    return res.json(assignment);
+  });
+
+  app.post('/api/v1/attendance/check-in', authenticate, (req: Request, res: Response) => {
+    const parse = WorksiteAttendanceCheckInSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
     const worksiteLoc = { latitude: 12.9863, longitude: 77.7381 };
     const check = SandboxRoutingAdapter.isInsideGeofence(parse.data.location, worksiteLoc, 75);
-
     if (!check.isInside) {
       return res.status(400).json({
         verified: false,
         error: `Outside worksite geofence perimeter. Distance: ${check.distanceToCenterMeters}m (Max allowed: 75m)`,
       });
     }
-
-    return res.json({
-      verified: true,
-      checkedInAt: new Date().toISOString(),
-      distanceMeters: check.distanceToCenterMeters,
-    });
+    return res.json({ verified: true, checkedInAt: new Date().toISOString(), distanceMeters: check.distanceToCenterMeters });
   });
 
-  // 18. Payment Settlement & Digital Receipt
+  // Payments
   app.post('/api/v1/payments/authorize', authenticate, (req: Request, res: Response) => {
     const { assignmentId, amountPaise, idempotencyKey } = req.body;
-    const order = SandboxPaymentAdapter.createPaymentOrder(
-      assignmentId,
-      amountPaise,
-      idempotencyKey
-    );
-
+    const order = SandboxPaymentAdapter.createPaymentOrder(assignmentId, amountPaise, idempotencyKey);
     return res.json({
       receiptId: `rcpt_${Date.now()}`,
       assignmentId,

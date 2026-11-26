@@ -1,6 +1,6 @@
 /**
- * Kaam Setu — Shared TypeScript Domain Types, Enums & Provider Interfaces
- * (Using 'as const' standard object dictionaries for 100% native runtime compatibility)
+ * Kaam Setu (काम सेतु / ಕಾಮ್ ಸೇತು) — Canonical Shared Types & Domain Interfaces
+ * Hyperlocal Workforce Operating System
  */
 
 export const UserRole = {
@@ -17,9 +17,10 @@ export const UserRole = {
   TRAINING_PARTNER: 'TRAINING_PARTNER',
   SUPPORT_AGENT: 'SUPPORT_AGENT',
   VERIFICATION_OFFICER: 'VERIFICATION_OFFICER',
-  SAFETY_MODERATOR: 'SAFETY_MODERATOR',
-  FINANCE_ADMIN: 'FINANCE_ADMIN',
-  CITY_ADMINISTRATOR: 'CITY_ADMINISTRATOR',
+  DISPUTE_MEDIATOR: 'DISPUTE_MEDIATOR',
+  FINANCE_CONTROLLER: 'FINANCE_CONTROLLER',
+  SYSTEM_ADMIN: 'SYSTEM_ADMIN',
+  SECURITY_AUDITOR: 'SECURITY_AUDITOR',
   SUPER_ADMIN: 'SUPER_ADMIN',
 } as const;
 export type UserRole = (typeof UserRole)[keyof typeof UserRole];
@@ -45,10 +46,8 @@ export const SkillCategory = {
   TECHNICIAN: 'TECHNICIAN',
 } as const;
 export type SkillCategory = (typeof SkillCategory)[keyof typeof SkillCategory];
-
-// Backward-compatible alias for existing imports
 export const TradeCategory = SkillCategory;
-export type TradeCategory = SkillCategory;
+export type TradeCategory = (typeof TradeCategory)[keyof typeof TradeCategory];
 
 export const AvailabilityStatus = {
   AVAILABLE: 'AVAILABLE',
@@ -79,25 +78,92 @@ export const OrganizationType = {
 } as const;
 export type OrganizationType = (typeof OrganizationType)[keyof typeof OrganizationType];
 
+/**
+ * Job Lifecycle States (Section 6)
+ */
 export const JobStatus = {
   DRAFT: 'DRAFT',
-  OPEN: 'OPEN',
-  MATCHING: 'MATCHING',
-  DISPATCHED: 'DISPATCHED',
+  PENDING_REVIEW: 'PENDING_REVIEW',
+  PUBLISHED: 'PUBLISHED',
+  PAUSED: 'PAUSED',
+  PARTIALLY_FILLED: 'PARTIALLY_FILLED',
+  FILLED: 'FILLED',
+  SCHEDULED: 'SCHEDULED',
   IN_PROGRESS: 'IN_PROGRESS',
   COMPLETED: 'COMPLETED',
   CANCELLED: 'CANCELLED',
   EXPIRED: 'EXPIRED',
+  DISPUTED: 'DISPUTED',
+  ARCHIVED: 'ARCHIVED',
+  // Backward compatibility alias:
+  OPEN: 'PUBLISHED',
 } as const;
 export type JobStatus = (typeof JobStatus)[keyof typeof JobStatus];
+
+export const EmploymentType = {
+  DAILY_WAGE: 'DAILY_WAGE',
+  HOURLY: 'HOURLY',
+  FIXED_PRICE: 'FIXED_PRICE',
+  TEMPORARY: 'TEMPORARY',
+  PART_TIME: 'PART_TIME',
+  FULL_TIME: 'FULL_TIME',
+  CONTRACT: 'CONTRACT',
+  PROJECT_BASED: 'PROJECT_BASED',
+  EMERGENCY: 'EMERGENCY',
+  SAME_DAY: 'SAME_DAY',
+  RECURRING: 'RECURRING',
+} as const;
+export type EmploymentType = (typeof EmploymentType)[keyof typeof EmploymentType];
+
+export const HiringUrgency = {
+  LOW: 'LOW',
+  NORMAL: 'NORMAL',
+  URGENT: 'URGENT',
+  EMERGENCY: 'EMERGENCY',
+} as const;
+export type HiringUrgency = (typeof HiringUrgency)[keyof typeof HiringUrgency];
 
 export const WageType = {
   DAILY: 'DAILY',
   HOURLY: 'HOURLY',
+  FIXED_PRICE: 'FIXED_PRICE',
   PIECE_RATE: 'PIECE_RATE',
   CONTRACT: 'CONTRACT',
 } as const;
 export type WageType = (typeof WageType)[keyof typeof WageType];
+
+export const ApplicationStatus = {
+  SUBMITTED: 'SUBMITTED',
+  UNDER_REVIEW: 'UNDER_REVIEW',
+  SHORTLISTED: 'SHORTLISTED',
+  OFFERED: 'OFFERED',
+  ACCEPTED: 'ACCEPTED',
+  REJECTED: 'REJECTED',
+  WITHDRAWN: 'WITHDRAWN',
+  EXPIRED: 'EXPIRED',
+  CANCELLED: 'CANCELLED',
+} as const;
+export type ApplicationStatus = (typeof ApplicationStatus)[keyof typeof ApplicationStatus];
+
+export const BookingStatus = {
+  REQUESTED: 'REQUESTED',
+  PENDING_WORKER_ACCEPTANCE: 'PENDING_WORKER_ACCEPTANCE',
+  CONFIRMED: 'CONFIRMED',
+  REJECTED: 'REJECTED',
+  EXPIRED: 'EXPIRED',
+  CANCELLED: 'CANCELLED',
+} as const;
+export type BookingStatus = (typeof BookingStatus)[keyof typeof BookingStatus];
+
+export const WorkAgreementStatus = {
+  DRAFT: 'DRAFT',
+  PENDING_SIGNATURES: 'PENDING_SIGNATURES',
+  ACCEPTED: 'ACCEPTED',
+  AMENDED: 'AMENDED',
+  TERMINATED: 'TERMINATED',
+  FULFILLED: 'FULFILLED',
+} as const;
+export type WorkAgreementStatus = (typeof WorkAgreementStatus)[keyof typeof WorkAgreementStatus];
 
 export const AssignmentStatus = {
   REQUESTED: 'REQUESTED',
@@ -132,6 +198,22 @@ export const SupportedLanguage = {
   KN: 'kn',
 } as const;
 export type SupportedLanguage = (typeof SupportedLanguage)[keyof typeof SupportedLanguage];
+
+export const NotificationType = {
+  JOB_INVITATION: 'JOB_INVITATION',
+  APPLICATION_RECEIVED: 'APPLICATION_RECEIVED',
+  APPLICATION_SHORTLISTED: 'APPLICATION_SHORTLISTED',
+  OFFER_RECEIVED: 'OFFER_RECEIVED',
+  OFFER_ACCEPTED: 'OFFER_ACCEPTED',
+  OFFER_REJECTED: 'OFFER_REJECTED',
+  BOOKING_CONFIRMED: 'BOOKING_CONFIRMED',
+  BOOKING_CANCELLED: 'BOOKING_CANCELLED',
+  JOB_UPDATED: 'JOB_UPDATED',
+  JOB_FILLED: 'JOB_FILLED',
+  AGREEMENT_CREATED: 'AGREEMENT_CREATED',
+  PAYMENT_RECEIVED: 'PAYMENT_RECEIVED',
+} as const;
+export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];
 
 export interface GeoPoint {
   latitude: number;
@@ -181,7 +263,7 @@ export interface WorkerSkillDto {
   skillId: string;
   skillCode: SkillCategory;
   name: string;
-  proficiencyLevel: 'BEGINNER' | 'INTERMEDIATE' | 'EXPERT' | 'MASTER';
+  proficiencyLevel: 'HELPER' | 'BASIC' | 'INTERMEDIATE' | 'SKILLED' | 'MASTER';
   yearsExperience: number;
   isVerified: boolean;
   verificationSource?: string;
@@ -209,6 +291,7 @@ export interface WorkerProfileDto {
   averageRating: number;
   totalReviewsCount: number;
   completedJobsCount: number;
+  verifiedBadge?: boolean;
   emergencyContact?: {
     name: string;
     relationship: string;
@@ -259,19 +342,170 @@ export interface JobDto {
   worksiteId: string;
   worksite?: WorksiteDto;
   title: string;
-  trade: TradeCategory;
+  trade: SkillCategory;
   description: string;
+  employmentType: EmploymentType;
+  urgency: HiringUrgency;
+  requiredSkills: SkillCategory[];
+  preferredProficiency?: 'HELPER' | 'BASIC' | 'INTERMEDIATE' | 'SKILLED' | 'MASTER';
+  experienceYearsRequired: number;
   wageType: WageType;
-  wageOfferedPaise: number;
+  wageOfferedPaise: number; // Strictly in integer paise
+  overtimePolicy?: string;
+  paymentTerms?: string;
   headcountRequired: number;
   headcountFilled: number;
   startDate: string;
+  endDate?: string;
   startTime: string;
   estimatedDurationHours: number;
+  transportProvided: boolean;
+  foodProvided: boolean;
+  accommodationProvided: boolean;
   safetyGearRequired: string[];
   toolsProvided: boolean;
+  physicalRequirements?: string[];
+  cancellationNoticeHours: number;
   status: JobStatus;
   location: GeoPoint;
+  addressLine: string;
+  landmark?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface JobApplicationDto {
+  id: string;
+  jobId: string;
+  workerId: string;
+  workerName?: string;
+  workerPhone?: string;
+  workerOccupation?: SkillCategory;
+  status: ApplicationStatus;
+  expectedWagePaise?: number;
+  workerNote?: string;
+  appliedAt: string;
+  shortlistedAt?: string;
+  reviewedAt?: string;
+  rejectionReason?: string;
+}
+
+export interface JobInvitationDto {
+  id: string;
+  jobId: string;
+  workerId: string;
+  employerId: string;
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED';
+  sentAt: string;
+  expiresAt: string;
+}
+
+export interface JobOfferDto {
+  id: string;
+  jobId: string;
+  workerId: string;
+  employerId: string;
+  offeredWagePaise: number;
+  counterWagePaise?: number;
+  lastNegotiatedBy?: 'EMPLOYER' | 'WORKER';
+  negotiationCount: number;
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED';
+  note?: string;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BookingDto {
+  id: string;
+  jobId: string;
+  workerId: string;
+  employerId: string;
+  status: BookingStatus;
+  idempotencyKey: string;
+  agreedWagePaise: number;
+  assignmentId?: string;
+  slotStartTime: string;
+  slotEndTime: string;
+  expiresAt: string;
+  confirmedAt?: string;
+  cancelledAt?: string;
+  cancellationReason?: string;
+  createdAt: string;
+}
+
+export interface WorkAgreementDto {
+  id: string;
+  bookingId: string;
+  jobId: string;
+  workerId: string;
+  employerId: string;
+  workerName: string;
+  employerName: string;
+  jobTitle: string;
+  worksiteAddress: string;
+  agreedWagePaise: number;
+  wageType: WageType;
+  hoursPerDay: number;
+  overtimeRatePaise: number;
+  safetyEquipmentMandated: string[];
+  toolsProvided: boolean;
+  transportProvided: boolean;
+  cancellationNoticeHours: number;
+  sha256Checksum: string;
+  version: number;
+  status: WorkAgreementStatus;
+  workerAcceptedAt?: string;
+  employerAcceptedAt?: string;
+  createdAt: string;
+}
+
+export interface CrewRequirementDto {
+  id: string;
+  jobId: string;
+  trade: SkillCategory;
+  headcountNeeded: number;
+  headcountFilled: number;
+  assignedWorkers: string[];
+}
+
+export interface MatchingBreakdownDto {
+  skillScore: number;       // 30%
+  distanceScore: number;    // 20%
+  availabilityScore: number;// 20%
+  wageScore: number;        // 15%
+  preferenceScore: number;  // 10%
+  experienceScore: number;  // 5%
+}
+
+export interface ExplainableRecommendationDto {
+  jobId?: string;
+  workerId?: string;
+  compositeScore: number;   // 0.0 to 1.0
+  breakdown: MatchingBreakdownDto;
+  explanations: {
+    en: string[];
+    hi: string[];
+    kn: string[];
+  };
+  netEarnings?: {
+    grossWagePaise: number;
+    travelDistanceMeters: number;
+    estimatedTransitCostPaise: number;
+    otherExpensesPaise: number;
+    netEarningsPaise: number;
+    effectiveHourlyRatePaise: number;
+  };
+}
+
+export interface NotificationDto {
+  id: string;
+  recipientId: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  metadata?: Record<string, any>;
+  isRead: boolean;
   createdAt: string;
 }
 
@@ -302,24 +536,6 @@ export interface AssignmentDto {
   checkedInAt?: string;
   completedAt?: string;
   createdAt: string;
-}
-
-export interface WorkAgreementDto {
-  id: string;
-  assignmentId: string;
-  terms: {
-    workerName: string;
-    employerName: string;
-    jobTitle: string;
-    wagePaise: number;
-    hoursPerDay: number;
-    overtimeRatePaise: number;
-    safetyEquipmentMandated: string[];
-    cancellationPolicyNoticeHours: number;
-  };
-  sha256Checksum: string;
-  workerAcceptedAt: string;
-  employerAcceptedAt: string;
 }
 
 export interface PaymentReceiptDto {
@@ -362,6 +578,113 @@ export interface ISessionManager {
 export interface IVerificationProvider {
   submitRequest(userId: string, documentType: string, documentUrl: string): Promise<string>;
   checkStatus(requestId: string): Promise<VerificationStatus>;
+}
+
+/**
+ * Validates state transitions in the Job Lifecycle State Machine (Section 6)
+ */
+export function canTransitionJob(current: JobStatus, target: JobStatus): boolean {
+  const transitions: Record<JobStatus, JobStatus[]> = {
+    [JobStatus.DRAFT]: [JobStatus.PENDING_REVIEW, JobStatus.PUBLISHED, JobStatus.CANCELLED, JobStatus.ARCHIVED],
+    [JobStatus.PENDING_REVIEW]: [JobStatus.PUBLISHED, JobStatus.DRAFT, JobStatus.CANCELLED],
+    [JobStatus.PUBLISHED]: [
+      JobStatus.PAUSED,
+      JobStatus.PARTIALLY_FILLED,
+      JobStatus.FILLED,
+      JobStatus.SCHEDULED,
+      JobStatus.CANCELLED,
+      JobStatus.EXPIRED,
+    ],
+    [JobStatus.PAUSED]: [JobStatus.PUBLISHED, JobStatus.CANCELLED, JobStatus.EXPIRED, JobStatus.ARCHIVED],
+    [JobStatus.PARTIALLY_FILLED]: [
+      JobStatus.FILLED,
+      JobStatus.PAUSED,
+      JobStatus.SCHEDULED,
+      JobStatus.IN_PROGRESS,
+      JobStatus.CANCELLED,
+    ],
+    [JobStatus.FILLED]: [JobStatus.SCHEDULED, JobStatus.IN_PROGRESS, JobStatus.CANCELLED],
+    [JobStatus.SCHEDULED]: [JobStatus.IN_PROGRESS, JobStatus.CANCELLED, JobStatus.PARTIALLY_FILLED],
+    [JobStatus.IN_PROGRESS]: [JobStatus.COMPLETED, JobStatus.DISPUTED, JobStatus.CANCELLED],
+    [JobStatus.COMPLETED]: [JobStatus.ARCHIVED],
+    [JobStatus.CANCELLED]: [JobStatus.ARCHIVED],
+    [JobStatus.EXPIRED]: [JobStatus.PUBLISHED, JobStatus.ARCHIVED],
+    [JobStatus.DISPUTED]: [JobStatus.COMPLETED, JobStatus.CANCELLED, JobStatus.ARCHIVED],
+    [JobStatus.ARCHIVED]: [],
+  };
+
+  return transitions[current]?.includes(target) ?? false;
+}
+
+/**
+ * Validates state transitions in the Application Lifecycle (Section 13)
+ */
+export function canTransitionApplication(
+  current: ApplicationStatus,
+  target: ApplicationStatus
+): boolean {
+  const transitions: Record<ApplicationStatus, ApplicationStatus[]> = {
+    [ApplicationStatus.SUBMITTED]: [
+      ApplicationStatus.UNDER_REVIEW,
+      ApplicationStatus.SHORTLISTED,
+      ApplicationStatus.REJECTED,
+      ApplicationStatus.WITHDRAWN,
+    ],
+    [ApplicationStatus.UNDER_REVIEW]: [
+      ApplicationStatus.SHORTLISTED,
+      ApplicationStatus.OFFERED,
+      ApplicationStatus.REJECTED,
+      ApplicationStatus.WITHDRAWN,
+    ],
+    [ApplicationStatus.SHORTLISTED]: [
+      ApplicationStatus.OFFERED,
+      ApplicationStatus.REJECTED,
+      ApplicationStatus.WITHDRAWN,
+    ],
+    [ApplicationStatus.OFFERED]: [
+      ApplicationStatus.ACCEPTED,
+      ApplicationStatus.REJECTED,
+      ApplicationStatus.EXPIRED,
+      ApplicationStatus.CANCELLED,
+    ],
+    [ApplicationStatus.ACCEPTED]: [ApplicationStatus.CANCELLED],
+    [ApplicationStatus.REJECTED]: [],
+    [ApplicationStatus.WITHDRAWN]: [],
+    [ApplicationStatus.EXPIRED]: [],
+    [ApplicationStatus.CANCELLED]: [],
+  };
+
+  return transitions[current]?.includes(target) ?? false;
+}
+
+/**
+ * Validates state transitions in the Booking Lifecycle (Section 14 & 15)
+ */
+export function canTransitionBooking(
+  current: BookingStatus,
+  target: BookingStatus
+): boolean {
+  const transitions: Record<BookingStatus, BookingStatus[]> = {
+    [BookingStatus.REQUESTED]: [
+      BookingStatus.PENDING_WORKER_ACCEPTANCE,
+      BookingStatus.CONFIRMED,
+      BookingStatus.REJECTED,
+      BookingStatus.EXPIRED,
+      BookingStatus.CANCELLED,
+    ],
+    [BookingStatus.PENDING_WORKER_ACCEPTANCE]: [
+      BookingStatus.CONFIRMED,
+      BookingStatus.REJECTED,
+      BookingStatus.EXPIRED,
+      BookingStatus.CANCELLED,
+    ],
+    [BookingStatus.CONFIRMED]: [BookingStatus.CANCELLED],
+    [BookingStatus.REJECTED]: [],
+    [BookingStatus.EXPIRED]: [],
+    [BookingStatus.CANCELLED]: [],
+  };
+
+  return transitions[current]?.includes(target) ?? false;
 }
 
 /**

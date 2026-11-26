@@ -3,6 +3,11 @@ import {
   UserRole,
   SkillCategory,
   WageType,
+  EmploymentType,
+  HiringUrgency,
+  JobStatus,
+  ApplicationStatus,
+  BookingStatus,
   AvailabilityStatus,
   OrganizationType,
 } from '../../shared-types/src/index.ts';
@@ -54,7 +59,7 @@ export const EmergencyContactSchema = z.object({
 
 export const WorkerSkillInputSchema = z.object({
   skillCode: z.nativeEnum(SkillCategory),
-  proficiencyLevel: z.enum(['BEGINNER', 'INTERMEDIATE', 'EXPERT', 'MASTER']).default('INTERMEDIATE'),
+  proficiencyLevel: z.enum(['HELPER', 'BEGINNER', 'BASIC', 'INTERMEDIATE', 'SKILLED', 'EXPERT', 'MASTER']).default('INTERMEDIATE'),
   yearsExperience: z.number().min(0).max(50).default(1),
 });
 
@@ -92,7 +97,7 @@ export const WorkerAvailabilityUpdateSchema = z.object({
 });
 
 export const CreateWorksiteSchema = z.object({
-  organizationId: z.string().uuid().optional(),
+  organizationId: z.string().optional(),
   title: z.string().min(3).max(128),
   addressLine: z.string().min(5).max(255),
   landmark: z.string().max(160).optional(),
@@ -105,45 +110,130 @@ export const CreateWorksiteSchema = z.object({
   supervisorPhone: PhoneNumberSchema.optional(),
 });
 
+/**
+ * Phase 3: Comprehensive Marketplace Job Posting Schema (28+ fields)
+ */
 export const CreateJobSchema = z.object({
   title: z.string().min(5).max(160),
   description: z.string().min(10).max(2000),
   trade: z.nativeEnum(SkillCategory),
+  requiredSkills: z.array(z.nativeEnum(SkillCategory)).default([]),
+  preferredProficiency: z.enum(['HELPER', 'BASIC', 'INTERMEDIATE', 'SKILLED', 'MASTER']).default('SKILLED'),
+  experienceYearsRequired: z.number().min(0).max(40).default(1),
+  employmentType: z.nativeEnum(EmploymentType).default(EmploymentType.DAILY_WAGE),
+  urgency: z.nativeEnum(HiringUrgency).default(HiringUrgency.NORMAL),
   wageType: z.nativeEnum(WageType).default(WageType.DAILY),
-  wageOfferedPaise: z.number().int().min(50000).max(1000000), // ₹500 to ₹10,000
-  headcountRequired: z.number().int().min(1).max(50).default(1),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  startTime: z.string().regex(/^\d{2}:\d{2}$/),
+  wageOfferedPaise: z.number().int().min(40000).max(2000000), // ₹400 to ₹20,000 (strictly in integer paise)
+  overtimePolicy: z.string().max(255).optional(),
+  paymentTerms: z.string().max(255).default('SAME_DAY_UPI'),
+  headcountRequired: z.number().int().min(1).max(100).default(1),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD required'),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  startTime: z.string().regex(/^\d{2}:\d{2}$/, 'HH:MM required'),
   estimatedDurationHours: z.number().min(1).max(24).default(8),
+  worksiteId: z.string().optional(),
   worksiteAddress: z.string().min(5).max(255),
   worksiteLocation: GeoPointSchema,
+  landmark: z.string().max(160).optional(),
+  transportProvided: z.boolean().default(false),
+  foodProvided: z.boolean().default(false),
+  accommodationProvided: z.boolean().default(false),
   safetyGearRequired: z.array(z.string()).default([]),
   toolsProvided: z.boolean().default(false),
+  physicalRequirements: z.array(z.string()).default([]),
+  cancellationNoticeHours: z.number().int().min(0).max(72).default(4),
+  status: z.nativeEnum(JobStatus).default(JobStatus.PUBLISHED),
+});
+
+export const UpdateJobSchema = CreateJobSchema.partial();
+
+export const JobStateTransitionSchema = z.object({
+  targetStatus: z.nativeEnum(JobStatus),
+  reason: z.string().max(500).optional(),
+});
+
+export const JobApplicationSchema = z.object({
+  expectedWagePaise: z.number().int().min(40000).max(2000000).optional(),
+  workerNote: z.string().max(500).optional(),
+});
+
+export const CreateJobOfferSchema = z.object({
+  jobId: z.string(),
+  workerId: z.string(),
+  offeredWagePaise: z.number().int().min(40000).max(2000000),
+  note: z.string().max(500).optional(),
+  expiresInMinutes: z.number().int().min(15).max(1440).default(120),
+});
+
+export const OfferCounterSchema = z.object({
+  counterWagePaise: z.number().int().min(40000).max(2000000),
+  note: z.string().max(500).optional(),
+});
+
+export const CreateBookingRequestSchema = z.object({
+  jobId: z.string(),
+  workerId: z.string(),
+  agreedWagePaise: z.number().int().min(40000).max(2000000),
+  slotStartTime: z.string().datetime().or(z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/)),
+  slotEndTime: z.string().datetime().or(z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/)),
+  idempotencyKey: z.string().min(8).max(128),
+});
+
+export const AcceptWorkAgreementSchema = z.object({
+  bookingId: z.string(),
+  consentGranted: z.boolean().refine((val) => val === true, 'Consent must be explicitly accepted'),
+});
+
+export const JobDiscoveryQuerySchema = z.object({
+  latitude: z.coerce.number().min(-90).max(90).optional(),
+  longitude: z.coerce.number().min(-180).max(180).optional(),
+  radiusMeters: z.coerce.number().min(500).max(50000).default(10000),
+  trade: z.string().optional(),
+  employmentType: z.string().optional(),
+  minWagePaise: z.coerce.number().int().optional(),
+  maxWagePaise: z.coerce.number().int().optional(),
+  urgency: z.string().optional(),
+  sortBy: z.enum(['relevance', 'distance', 'wage', 'newest']).default('relevance'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const WorkerDiscoveryQuerySchema = z.object({
+  trade: z.string().optional(),
+  experienceYearsMin: z.coerce.number().min(0).optional(),
+  maxWagePaise: z.coerce.number().int().optional(),
+  latitude: z.coerce.number().min(-90).max(90).optional(),
+  longitude: z.coerce.number().min(-180).max(180).optional(),
+  radiusMeters: z.coerce.number().min(500).max(50000).default(15000),
+  availabilityOnly: z.coerce.boolean().default(true),
+  verifiedOnly: z.coerce.boolean().default(false),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
 export const DispatchOfferAcceptanceSchema = z.object({
-  offerId: z.string().uuid(),
+  offerId: z.string(),
   trackingConsent: z.boolean(),
 });
 
 export const LocationUpdateSchema = z.object({
-  assignmentId: z.string().uuid(),
+  assignmentId: z.string(),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
   accuracyMeters: z.number().min(0).max(500).optional(),
   speedMps: z.number().min(0).max(100).optional(),
   headingDegrees: z.number().min(0).max(360).optional(),
-  recordedAt: z.string().datetime(),
+  recordedAt: z.string(),
 });
 
 export const WorksiteAttendanceCheckInSchema = z.object({
-  assignmentId: z.string().uuid(),
+  assignmentId: z.string(),
   location: GeoPointSchema,
   qrCodeToken: z.string().optional(),
 });
 
 export const CreatePaymentOrderSchema = z.object({
-  assignmentId: z.string().uuid(),
+  assignmentId: z.string(),
   amountPaise: z.number().int().positive(),
   idempotencyKey: z.string().min(8).max(128),
 });

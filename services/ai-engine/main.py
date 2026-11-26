@@ -87,14 +87,16 @@ def rank_candidates(payload: RankRequest):
         travel_cost = 0 if distance_km <= 1.5 else int(1000 + distance_km * 150)
         net_wage = max(0, c.offered_wage_paise - travel_cost)
         wage_score = min(1.0, net_wage / max(1, c.expected_daily_wage_paise))
-        exp_score = min(1.0, c.rating / 5.0)
+        pref_score = 0.90 # Shift & location preference match
+        exp_score = min(1.0, c.experience_years / 5.0)
 
         composite = (
             0.30 * skill_score +
             0.20 * geo_score +
             0.20 * avail_score +
             0.15 * wage_score +
-            0.15 * exp_score
+            0.10 * pref_score +
+            0.05 * exp_score
         )
 
         results.append(RankedCandidate(
