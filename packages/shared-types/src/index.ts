@@ -2445,6 +2445,148 @@ export interface WelfareEligibilityResultDto {
   applicationGuidance: string;
 }
 
+// ========================================================
+// PHASE 12: ENTERPRISE INTELLIGENCE & SUPERADMIN TYPES
+// ========================================================
+
+export const MetricAggregationInterval = {
+  HOURLY: 'HOURLY',
+  DAILY: 'DAILY',
+  WEEKLY: 'WEEKLY',
+  MONTHLY: 'MONTHLY',
+} as const;
+export type MetricAggregationInterval = (typeof MetricAggregationInterval)[keyof typeof MetricAggregationInterval];
+
+export const AlertSeverity = {
+  INFO: 'INFO',
+  LOW: 'LOW',
+  MEDIUM: 'MEDIUM',
+  HIGH: 'HIGH',
+  CRITICAL: 'CRITICAL',
+} as const;
+export type AlertSeverity = (typeof AlertSeverity)[keyof typeof AlertSeverity];
+
+export const ModelDeploymentStatus = {
+  DEVELOPMENT: 'DEVELOPMENT',
+  VALIDATED: 'VALIDATED',
+  APPROVED: 'APPROVED',
+  DEPLOYED: 'DEPLOYED',
+  DEPRECATED: 'DEPRECATED',
+  RETIRED: 'RETIRED',
+} as const;
+export type ModelDeploymentStatus = (typeof ModelDeploymentStatus)[keyof typeof ModelDeploymentStatus];
+
+export const SubscriptionTier = {
+  FREE: 'FREE',
+  PRO: 'PRO',
+  BUSINESS: 'BUSINESS',
+  ENTERPRISE: 'ENTERPRISE',
+} as const;
+export type SubscriptionTier = (typeof SubscriptionTier)[keyof typeof SubscriptionTier];
+
+export interface MarketplaceOverviewMetricsDto {
+  registeredWorkersCount: number;
+  activeWorkersToday: number;
+  availableWorkersCount: number;
+  activeEmployersCount: number;
+  openJobPositionsCount: number;
+  filledPositionsCount: number;
+  jobFillRatePct: number;
+  onTimeArrivalRatePct: number;
+  onTimePayoutRatePct: number;
+  grossTransactionValuePaise: number;
+  settledWagesPaise: number;
+  averageTimeToFillMinutes: number;
+  dataFreshnessTimestamp: string;
+}
+
+export interface HyperlocalLaborDemandDto {
+  city: string;
+  locality: string;
+  trade: string;
+  openPositions: number;
+  availableWorkers: number;
+  supplyDemandRatio: number;
+  isShortage: boolean;
+  medianWageObservedPaise: number;
+  minimumWageStatutoryPaise: number;
+  confidenceScore: number;
+}
+
+export interface DemandForecastPointDto {
+  forecastDate: string;
+  predictedOpenPositions: number;
+  lowerConfidenceBound: number;
+  upperConfidenceBound: number;
+  baselineMethod: 'MOVING_AVERAGE_7D' | 'SEASONAL_EXPONENTIAL_SMOOTHING' | 'INSUFFICIENT_HISTORICAL_DATA';
+  isSyntheticDemo: boolean;
+}
+
+export interface OpportunityHeatmapCellDto {
+  h3IndexOrCellId: string;
+  city: string;
+  centroidLatitude: number;
+  centroidLongitude: number;
+  demandIntensity: number; // 0 to 1.0
+  activeWorkersAggregated: number;
+  openJobsAggregated: number;
+  topTrade: string;
+  isPrivacyCoarsened: boolean;
+}
+
+export interface ProviderHealthStatusDto {
+  providerId: string;
+  providerName: string;
+  category: 'AUTH_OTP' | 'ROUTING_MAPS' | 'AI_MODELS' | 'PAYMENT_GATEWAY' | 'SMS_WHATSAPP' | 'DATABASE_REDIS';
+  status: 'HEALTHY' | 'DEGRADED' | 'DOWN';
+  latencyMs: number;
+  lastCheckedAt: string;
+  isSandboxMode: boolean;
+}
+
+export interface FeatureFlagDto {
+  id: string;
+  key: string;
+  description: string;
+  isEnabled: boolean;
+  cityScope?: string;
+  organizationScope?: string;
+  rolloutPercentage: number;
+  updatedAt: string;
+}
+
+export interface OperationalAlertDto {
+  id: string;
+  title: string;
+  category: 'CAPACITY_SHORTAGE' | 'PAYMENT_RECONCILIATION' | 'PROVIDER_OUTAGE' | 'DATA_QUALITY_ANOMALY';
+  severity: AlertSeverity;
+  description: string;
+  isAcknowledged: boolean;
+  acknowledgedByUserId?: string;
+  createdAt: string;
+}
+
+export interface SuperadminApprovalRequestDto {
+  id: string;
+  requestType: 'HIGH_IMPACT_SUSPENSION' | 'MANUAL_PAYOUT_OVERRIDE' | 'CREDENTIAL_REVOCATION' | 'PRODUCTION_FLAG_OVERRIDE';
+  requestedByUserId: string;
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
+  reviewedByUserId?: string;
+  createdAt: string;
+}
+
+export interface EnterpriseSubscriptionDto {
+  organizationId: string;
+  tier: SubscriptionTier;
+  maxWorksitesAllowed: number;
+  maxActivePostingsAllowed: number;
+  advancedAnalyticsEnabled: boolean;
+  status: 'ACTIVE' | 'TRIALING' | 'PAST_DUE' | 'CANCELLED';
+  expiresAt: string;
+}
+
+
 
 
 

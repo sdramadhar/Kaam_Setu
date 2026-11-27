@@ -968,6 +968,52 @@ export const WelfareEligibilityCheckSchema = z.object({
   monthlyIncomePaise: z.number().int().min(0),
 });
 
+// ========================================================
+// PHASE 12: ENTERPRISE INTELLIGENCE & SUPERADMIN SCHEMAS
+// ========================================================
+
+export const AnalyticsQuerySchema = z.object({
+  city: z.string().optional(),
+  trade: z.string().optional(),
+  interval: z.enum(['HOURLY', 'DAILY', 'WEEKLY', 'MONTHLY']).default('DAILY'),
+  startDate: z.string().optional(),
+  endDate: z.string().optional(),
+});
+
+export const UpdateFeatureFlagSchema = z.object({
+  isEnabled: z.boolean(),
+  rolloutPercentage: z.number().min(0).max(100).default(100),
+  cityScope: z.string().optional(),
+});
+
+export const AcknowledgeOperationalAlertSchema = z.object({
+  acknowledgedNote: z.string().max(500).optional(),
+});
+
+export const DecisionApprovalRequestSchema = z.object({
+  decision: z.enum(['APPROVED', 'REJECTED']),
+  reviewNote: z.string().min(5).max(1000),
+});
+
+export const BusinessCopilotQuerySchema = z.object({
+  query: z.string().min(3).max(500),
+  city: z.string().optional(),
+});
+
+export const CreateWorkforcePlanSchema = z.object({
+  organizationId: z.string(),
+  projectName: z.string().min(3).max(128),
+  targetStartDate: z.string(),
+  targetEndDate: z.string(),
+  budgetPaise: z.number().int().min(100000),
+  requirements: z.array(z.object({
+    trade: z.string(),
+    headcount: z.number().int().min(1),
+    skillLevel: z.string().default('INTERMEDIATE'),
+  })).min(1),
+});
+
+
 
 
 

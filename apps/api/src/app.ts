@@ -92,6 +92,12 @@ import {
   DiscoverTrainingCentersSchema,
   ApplyApprenticeshipSchema,
   WelfareEligibilityCheckSchema,
+  AnalyticsQuerySchema,
+  UpdateFeatureFlagSchema,
+  AcknowledgeOperationalAlertSchema,
+  DecisionApprovalRequestSchema,
+  BusinessCopilotQuerySchema,
+  CreateWorkforcePlanSchema,
 } from '../../../packages/validation/src/index.ts';
 import {
   SecureOtpProvider,
@@ -144,6 +150,11 @@ import {
   KaamSetuLearnService,
   TrainingAndApprenticeshipService,
   WelfareAndCommunityService,
+  CentralMetricsRegistryService,
+  LaborMarketIntelligenceService,
+  SuperadminCommandService,
+  ProviderHealthService,
+  EnterpriseIntelligenceService,
 } from '../../../packages/provider-adapters/src/index.ts';
 
 
@@ -3958,6 +3969,134 @@ export function createApp() {
     } catch (err: any) {
       return res.status(400).json({ error: err.message });
     }
+  });
+
+  // ==========================================
+  // PHASE 12: ENTERPRISE INTELLIGENCE & COMMAND
+  // ==========================================
+
+  // 1. Marketplace Overview & Key Metrics
+  app.get('/api/v1/analytics/overview', authenticate, (req: Request, res: Response) => {
+    const city = (req.query.city as string) || 'Bengaluru';
+    const metrics = CentralMetricsRegistryService.getMarketplaceOverview(city);
+    return res.json(metrics);
+  });
+
+  // 2. Hyperlocal Labor Demand & Shortage Radar
+  app.get('/api/v1/intelligence/labor-market', (req: Request, res: Response) => {
+    const city = (req.query.city as string) || 'Bengaluru';
+    const trade = req.query.trade as string | undefined;
+    const demand = LaborMarketIntelligenceService.getHyperlocalDemand(city, trade);
+    return res.json(demand);
+  });
+
+  // 3. 7-Day Employment Demand Forecast
+  app.get('/api/v1/intelligence/forecasts', (req: Request, res: Response) => {
+    const trade = (req.query.trade as string) || 'MASON';
+    const forecast = LaborMarketIntelligenceService.getForecast7Day(trade);
+    return res.json(forecast);
+  });
+
+  // 4. Geospatial Opportunity Heatmap
+  app.get('/api/v1/intelligence/geo/heatmap', (req: Request, res: Response) => {
+    const city = (req.query.city as string) || 'Bengaluru';
+    const cells = LaborMarketIntelligenceService.getOpportunityHeatmap(city);
+    return res.json(cells);
+  });
+
+  // 5. Superadmin Approval Requests
+  app.get('/api/v1/admin/approval-requests', authenticate, (req: Request, res: Response) => {
+    const requests = SuperadminCommandService.listApprovalRequests();
+    return res.json(requests);
+  });
+
+  // 6. Superadmin Approval Decision (Four-Eyes Enforcement)
+  app.post('/api/v1/admin/approval-requests/:id/decision', authenticate, (req: Request, res: Response) => {
+    const parse = DecisionApprovalRequestSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const user = (req as any).user;
+    try {
+      const result = SuperadminCommandService.decideApprovalRequest({
+        requestId: req.params.id,
+        reviewerUserId: user?.id || 'usr_reviewer_01',
+        decision: parse.data.decision,
+        reviewNote: parse.data.reviewNote,
+      });
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(403).json({ error: err.message });
+    }
+  });
+
+  // 7. Operational Alerts
+  app.get('/api/v1/admin/alerts', authenticate, (req: Request, res: Response) => {
+    const alerts = SuperadminCommandService.listAlerts();
+    return res.json(alerts);
+  });
+
+  // 8. Acknowledge Operational Alert
+  app.post('/api/v1/admin/alerts/:id/acknowledge', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    try {
+      const alert = SuperadminCommandService.acknowledgeAlert(req.params.id, user?.id || 'usr_superadmin_01');
+      return res.json(alert);
+    } catch (err: any) {
+      return res.status(404).json({ error: err.message });
+    }
+  });
+
+  // 9. Feature Flags Management
+  app.get('/api/v1/admin/feature-flags', authenticate, (req: Request, res: Response) => {
+    const flags = SuperadminCommandService.listFeatureFlags();
+    return res.json(flags);
+  });
+
+  // 10. Update Feature Flag
+  app.patch('/api/v1/admin/feature-flags/:key', authenticate, (req: Request, res: Response) => {
+    const parse = UpdateFeatureFlagSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    try {
+      const updated = SuperadminCommandService.updateFeatureFlag(
+        req.params.key,
+        parse.data.isEnabled,
+        parse.data.rolloutPercentage
+      );
+      return res.json(updated);
+    } catch (err: any) {
+      return res.status(404).json({ error: err.message });
+    }
+  });
+
+  // 11. Provider Health Telemetry
+  app.get('/api/v1/admin/provider-health', (req: Request, res: Response) => {
+    const providers = ProviderHealthService.getProviderStatuses();
+    return res.json(providers);
+  });
+
+  // 12. Create Enterprise Workforce Plan
+  app.post('/api/v1/enterprise/workforce-plans', authenticate, (req: Request, res: Response) => {
+    const parse = CreateWorkforcePlanSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const plan = EnterpriseIntelligenceService.createWorkforcePlan(parse.data);
+    return res.status(201).json(plan);
+  });
+
+  // 13. Get Organization Subscription Details
+  app.get('/api/v1/enterprise/subscription/:orgId', authenticate, (req: Request, res: Response) => {
+    const sub = EnterpriseIntelligenceService.getOrganizationSubscription(req.params.orgId);
+    return res.json(sub);
+  });
+
+  // 14. AI Business Copilot Query
+  app.post('/api/v1/intelligence/copilot/query', authenticate, (req: Request, res: Response) => {
+    const parse = BusinessCopilotQuerySchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const answer = EnterpriseIntelligenceService.answerBusinessQuery(parse.data.query, parse.data.city);
+    return res.json(answer);
   });
 
   return app;

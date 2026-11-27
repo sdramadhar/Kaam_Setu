@@ -2088,6 +2088,77 @@ model WelfareSchemeCatalog {
   @@index([schemeCode, category])
 }
 
+// ========================================================
+// PHASE 12: ENTERPRISE INTELLIGENCE & SUPERADMIN ENTITIES
+// ========================================================
+
+model AnalyticsMetricObservation {
+  id                 String   @id @default(uuid())
+  metricKey          String
+  metricValue        Float
+  interval           String   @default("DAILY")
+  city               String?
+  trade              String?
+  organizationId     String?
+  timestamp          DateTime @default(now())
+
+  @@index([metricKey, timestamp])
+  @@index([city, trade])
+}
+
+model OperationalAlert {
+  id                 String   @id @default(uuid())
+  title              String
+  category           String
+  severity           String   @default("MEDIUM")
+  description        String
+  isAcknowledged     Boolean  @default(false)
+  acknowledgedBy     String?
+  createdAt          DateTime @default(now())
+
+  @@index([category, isAcknowledged])
+}
+
+model FeatureFlagRecord {
+  id                 String   @id @default(uuid())
+  key                String   @unique
+  description        String
+  isEnabled          Boolean  @default(true)
+  cityScope          String?
+  organizationScope  String?
+  rolloutPercentage  Int      @default(100)
+  updatedAt          DateTime @updatedAt
+
+  @@index([key, isEnabled])
+}
+
+model SuperadminApprovalRequest {
+  id                 String   @id @default(uuid())
+  requestType        String
+  requestedByUserId  String
+  reason             String
+  status             String   @default("PENDING") // PENDING, APPROVED, REJECTED, EXPIRED
+  reviewedByUserId   String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([status, requestType])
+}
+
+model EnterpriseWorkforcePlan {
+  id                 String   @id @default(uuid())
+  organizationId     String
+  projectName        String
+  targetStartDate    DateTime
+  targetEndDate      DateTime
+  budgetPaise        Int
+  status             String   @default("ACTIVE")
+  createdAt          DateTime @default(now())
+
+  @@index([organizationId, status])
+}
+
+
 
 
 

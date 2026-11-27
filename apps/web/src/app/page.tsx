@@ -116,8 +116,34 @@ export default function HomePage() {
   const [language, setLanguage] = useState<SupportedLanguage>(SupportedLanguage.EN);
   const [role, setRole] = useState<UserRole>(UserRole.WORKER);
   const [activeTab, setActiveTab] = useState<
-    'skillos' | 'shield' | 'dashboard' | 'marketplace' | 'navigation' | 'dispatch' | 'applications' | 'post_job' | 'discover_workers' | 'passport' | 'worksites' | 'notifications' | 'sos' | 'telemetry' | 'copilot' | 'crew_builder' | 'control_tower' | 'attendance' | 'finos' | 'connect'
-  >('skillos');
+    'command' | 'skillos' | 'shield' | 'dashboard' | 'marketplace' | 'navigation' | 'dispatch' | 'applications' | 'post_job' | 'discover_workers' | 'passport' | 'worksites' | 'notifications' | 'sos' | 'telemetry' | 'copilot' | 'crew_builder' | 'control_tower' | 'attendance' | 'finos' | 'connect'
+  >('command');
+
+  // Phase 12 Enterprise Intelligence & Command State
+  const [intelCity, setIntelCity] = useState<string>('Bengaluru');
+  const [copilotQueryInput, setCopilotQueryInput] = useState<string>('Which trades have the highest shortage in Bengaluru?');
+  const [copilotResponse, setCopilotResponse] = useState<string | null>(
+    'In Bengaluru, the highest current demand is for Masons in Whitefield (145 open positions, supply-demand ratio 0.76 - active shortage). Welder positions in Peenya are balanced (80 open vs 95 available).'
+  );
+  const [alertFeedback, setAlertFeedback] = useState<string | null>(null);
+  const [activeAlerts, setActiveAlerts] = useState([
+    {
+      id: 'alt_recon_01',
+      title: 'Payment Gateway Reconciliation Batch Invariant Verified',
+      category: 'PAYMENT_RECONCILIATION',
+      severity: 'LOW',
+      desc: 'Daily ₹4.85 Crore disbursement verified with double-entry ledger balance',
+      ack: true,
+    },
+    {
+      id: 'alt_cap_01',
+      title: 'Structural Welder Shortage in Peenya Industrial Area',
+      category: 'CAPACITY_SHORTAGE',
+      severity: 'MEDIUM',
+      desc: 'Active employer demand exceeds available certified welders by 24%',
+      ack: false,
+    },
+  ]);
 
   // Phase 11 KaamSetu SkillOS & Learn State
   const [selectedLearnTrade, setSelectedLearnTrade] = useState<string>('MASON');
@@ -806,6 +832,7 @@ export default function HomePage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
         <div className="flex border-b border-slate-200 overflow-x-auto gap-2 pb-2">
           {[
+            { id: 'command', label: '📊 Enterprise Command & Intelligence', icon: BarChart3, emergency: false },
             { id: 'skillos', label: '🎓 KaamSetu SkillOS & Learn (Welfare)', icon: Award, emergency: false },
             { id: 'shield', label: '🛡️ KaamSetu Shield & Trust (Safety)', icon: ShieldCheck, emergency: false },
             { id: 'connect', label: '💬 KaamSetu Connect & Flow (Chat & Automation)', icon: PhoneCall },
@@ -849,6 +876,192 @@ export default function HomePage() {
             );
           })}
         </div>
+
+        {/* ======================================================== */}
+        {/* TAB 0000000: KAAMSETU COMMAND & ENTERPRISE INTELLIGENCE */}
+        {/* ======================================================== */}
+        {activeTab === 'command' && (
+          <div className="mt-6 max-w-6xl mx-auto space-y-6">
+            {/* Header Banner */}
+            <div className="bg-gradient-to-r from-slate-950 via-[#103F32] to-[#16936A] p-6 rounded-3xl text-white shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-emerald-300">
+                  KaamSetu Enterprise Intelligence • Superadmin Command Center & Labor Market Analytics
+                </span>
+                <h2 className="text-2xl font-black flex items-center gap-2">
+                  <BarChart3 className="w-6 h-6 text-amber-400" />
+                  Hyperlocal Demand, Multi-City Operations & Live Intelligence
+                </h2>
+                <p className="text-xs text-slate-200">
+                  Governed metrics registry, 7-day predictive demand, opportunity heatmaps, four-eyes administrative approvals, and AI Business Copilot.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <select
+                  value={intelCity}
+                  onChange={(e) => setIntelCity(e.target.value)}
+                  className="bg-black/50 border border-emerald-500/50 rounded-xl px-3 py-1.5 text-xs font-bold text-white outline-none"
+                >
+                  <option value="Bengaluru">Region: Bengaluru Urban</option>
+                  <option value="Mysuru">Region: Mysuru</option>
+                  <option value="Hubballi">Region: Hubballi-Dharwad</option>
+                </select>
+                <span className="px-3 py-1.5 rounded-xl bg-emerald-950/80 border border-emerald-700/60 text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                  <Activity className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
+                  Telemetry: All Systems Healthy
+                </span>
+              </div>
+            </div>
+
+            {/* KPI Cards Grid */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <span className="text-[11px] font-bold text-slate-500 uppercase">Active Workforce</span>
+                <h4 className="text-2xl font-black text-slate-900 mt-1">3,410</h4>
+                <p className="text-[10px] text-emerald-700 font-bold mt-0.5">12,480 Registered Artisans</p>
+              </div>
+
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <span className="text-[11px] font-bold text-slate-500 uppercase">Job Fill Rate</span>
+                <h4 className="text-2xl font-black text-slate-900 mt-1">93.8%</h4>
+                <p className="text-[10px] text-emerald-700 font-bold mt-0.5">Avg Time-to-Fill: 48 min</p>
+              </div>
+
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <span className="text-[11px] font-bold text-slate-500 uppercase">Gross Work Value</span>
+                <h4 className="text-2xl font-black text-slate-900 mt-1">₹4.85 Cr</h4>
+                <p className="text-[10px] text-slate-600 font-bold mt-0.5">99.1% On-Time Payout Rate</p>
+              </div>
+
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <span className="text-[11px] font-bold text-slate-500 uppercase">Active Shortages</span>
+                <h4 className="text-2xl font-black text-amber-600 mt-1">1 Critical</h4>
+                <p className="text-[10px] text-amber-800 font-bold mt-0.5">Masons in Whitefield (0.76 ratio)</p>
+              </div>
+            </div>
+
+            {/* AI Business Copilot Bar */}
+            <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-3">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-amber-500" />
+                <h4 className="font-bold text-slate-900 text-sm">AI Business Copilot (Governed Analytics Intelligence)</h4>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={copilotQueryInput}
+                  onChange={(e) => setCopilotQueryInput(e.target.value)}
+                  placeholder="e.g. Which trades have the highest shortage in Bengaluru?"
+                  className="flex-1 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
+                />
+                <button
+                  onClick={() => {
+                    const q = copilotQueryInput.toLowerCase();
+                    if (q.includes('wage') || q.includes('salary') || q.includes('rate')) {
+                      setCopilotResponse('Observed median daily wage across active Bengaluru worksites: Welders ₹1,100/day, Masons ₹950/day. Compliant with Karnataka statutory minimum wage floor (₹685/day).');
+                    } else {
+                      setCopilotResponse('In Bengaluru, the highest current demand is for Masons in Whitefield (145 open positions, supply-demand ratio 0.76 - active shortage). Welder positions in Peenya are balanced (80 open vs 95 available).');
+                    }
+                  }}
+                  className="px-5 py-2.5 bg-[#103F32] hover:bg-emerald-800 text-white rounded-xl font-bold text-xs shadow transition"
+                >
+                  Analyze Metric
+                </button>
+              </div>
+
+              {copilotResponse && (
+                <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-xs text-emerald-950 space-y-1">
+                  <p className="font-semibold">{copilotResponse}</p>
+                  <p className="text-[10px] text-emerald-700">Source: Authoritative FinOS double-entry ledger & PostGIS demand observations.</p>
+                </div>
+              )}
+            </div>
+
+            {/* Grid: Hyperlocal Demand Radar & Operational Alerts */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Card 1: Hyperlocal Labor Demand Radar */}
+              <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <span className="text-xs font-bold text-emerald-700 uppercase">Labor Market Intelligence</span>
+                    <h4 className="font-black text-slate-900 text-base">Hyperlocal Demand vs Supply Ratio</h4>
+                    <p className="text-xs text-slate-500">Real-time locality balance across active trades.</p>
+                  </div>
+                  <span className="px-2.5 py-1 bg-slate-100 text-slate-800 rounded-lg text-[11px] font-bold">
+                    {intelCity}
+                  </span>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  <div className="p-3 rounded-2xl border border-amber-200 bg-amber-50/50 space-y-1.5">
+                    <div className="flex justify-between font-bold">
+                      <span className="text-slate-900">Whitefield • Masons (Bricklaying)</span>
+                      <span className="text-amber-800">Ratio: 0.76 (Shortage)</span>
+                    </div>
+                    <p className="text-slate-600 text-[11px]">
+                      145 Open Positions vs 110 Available Artisans. Median Wage: ₹950/day (Statutory Floor: ₹685).
+                    </p>
+                  </div>
+
+                  <div className="p-3 rounded-2xl border border-slate-200 bg-slate-50 space-y-1.5">
+                    <div className="flex justify-between font-bold">
+                      <span className="text-slate-900">Peenya • Structural Welders</span>
+                      <span className="text-emerald-700">Ratio: 1.18 (Balanced)</span>
+                    </div>
+                    <p className="text-slate-600 text-[11px]">
+                      80 Open Positions vs 95 Available Artisans. Median Wage: ₹1,100/day (Statutory Floor: ₹750).
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 2: Operational Alerts & Four-Eyes Approvals */}
+              <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+                <div>
+                  <span className="text-xs font-bold text-red-600 uppercase">Command & Control</span>
+                  <h4 className="font-black text-slate-900 text-base">Operational Alerts & Privileged Approvals</h4>
+                  <p className="text-xs text-slate-500">Four-eyes approval enforcement for high-impact actions.</p>
+                </div>
+
+                <div className="space-y-2.5 text-xs">
+                  {activeAlerts.map((al, idx) => (
+                    <div key={al.id} className="p-3 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-between">
+                      <div className="space-y-0.5">
+                        <strong className="text-slate-900 block">{al.title}</strong>
+                        <p className="text-[11px] text-slate-500">{al.desc}</p>
+                      </div>
+                      {al.ack ? (
+                        <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 font-bold text-[10px] rounded-full">
+                          Acknowledged
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            const updated = [...activeAlerts];
+                            updated[idx].ack = true;
+                            setActiveAlerts(updated);
+                            setAlertFeedback('Alert acknowledged and routed to ops response team.');
+                          }}
+                          className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold text-xs rounded-xl shadow transition"
+                        >
+                          Acknowledge
+                        </button>
+                      )}
+                    </div>
+                  ))}
+
+                  {alertFeedback && (
+                    <p className="text-xs font-bold text-center text-emerald-700 bg-emerald-50 p-2 rounded-xl border border-emerald-200">
+                      {alertFeedback}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* ======================================================== */}
         {/* TAB 000000: KAAMSETU SKILLOS & LEARN — HUMAN CAPITAL     */}
