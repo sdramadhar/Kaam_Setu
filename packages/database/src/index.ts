@@ -716,5 +716,3 @@ export const SEED_ROUTES: RouteDto[] = [
   },
 ];
 
-export { JsonFileRepository } from './persistence.ts';
-

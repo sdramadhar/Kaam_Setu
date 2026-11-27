@@ -1,0 +1,24 @@
+{
+  "short_name": "KaamSetu",
+  "name": "Kaam Setu — Hyperlocal Workforce Operating System",
+  "description": "Connecting Skills. Creating Livelihoods. AI-Powered Hyperlocal Employment Platform for India in English, Hindi, and Kannada.",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "type": "image/svg+xml",
+      "sizes": "64x64"
+    },
+    {
+      "src": "/logo.svg",
+      "type": "image/svg+xml",
+      "sizes": "192x192 512x512",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#103F32",
+  "theme_color": "#103F32",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "scope": "/"
+}

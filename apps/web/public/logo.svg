@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="primaryGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#103F32"/>
+      <stop offset="100%" stop-color="#16936A"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+  </defs>
+  <!-- Background Rounded Shield -->
+  <rect width="512" height="512" rx="128" fill="url(#primaryGrad)"/>
+  
+  <!-- Outer Arch (The Setu / Bridge) -->
+  <path d="M96 352 C144 200, 368 200, 416 352" stroke="#FFFFFF" stroke-width="36" stroke-linecap="round" fill="none"/>
+  
+  <!-- Inner Dynamic Arch (Connection Beam) -->
+  <path d="M144 336 C184 240, 328 240, 368 336" stroke="url(#accentGrad)" stroke-width="24" stroke-linecap="round" fill="none"/>
+  
+  <!-- Center Pillar / Diamond of Dignity and Skill -->
+  <circle cx="256" cy="192" r="38" fill="#F59E0B"/>
+  <circle cx="256" cy="192" r="20" fill="#FFFFFF"/>
+  
+  <!-- Base Foundation Pylons -->
+  <rect x="88" y="344" width="40" height="24" rx="8" fill="#FFFFFF"/>
+  <rect x="384" y="344" width="40" height="24" rx="8" fill="#FFFFFF"/>
+</svg>

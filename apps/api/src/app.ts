@@ -186,8 +186,8 @@ import {
   SEED_NOTIFICATIONS,
   SEED_TRACKING_SESSIONS,
   SEED_ROUTES,
-  JsonFileRepository,
 } from '../../../packages/database/src/index.ts';
+import { JsonFileRepository } from '../../../packages/database/src/persistence.ts';
 import {
   AssignmentStatus,
   JobStatus,

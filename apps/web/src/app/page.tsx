@@ -712,22 +712,20 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
-      {/* 1. Header & Navigation Shell */}
-      <header className="sticky top-0 z-50 bg-[#103F32] text-white shadow-lg border-b border-[#16936A]/40">
+      {/* 1. Header & Brand Navigation Shell */}
+      <header className="sticky top-0 z-50 bg-[#103F32] text-white shadow-xl border-b border-[#16936A]/40 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#16936A] to-[#103F32] border border-emerald-400/30 flex items-center justify-center font-black text-xl text-white shadow-md">
-              क
-            </div>
+            <img src="/logo.svg" alt="Kaam Setu Bridge Logo" className="w-10 h-10 rounded-xl shadow-md border border-emerald-400/30" />
             <div>
               <span className="font-black text-xl tracking-tight text-white flex items-center gap-2">
                 Kaam Setu
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#F59E0B] text-slate-900 font-extrabold uppercase tracking-wider">
-                  Phase 3 Active
+                <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-[#F59E0B] text-slate-950 font-black uppercase tracking-wider shadow-sm">
+                  Verified Platform
                 </span>
               </span>
-              <p className="text-xs text-emerald-200 hidden sm:block font-medium">
-                {t.tagline}
+              <p className="text-[11px] text-emerald-200 hidden sm:block font-medium">
+                काम सेतु / ಕೆಲಸ ಸೇತು • {t.tagline}
               </p>
             </div>
           </div>
@@ -4844,24 +4842,78 @@ export default function HomePage() {
       )}
 
       {/* 4. Footer */}
-      <footer className="bg-slate-900 text-slate-400 py-10 px-4 sm:px-6 lg:px-8 border-t border-slate-800 mt-12 text-xs">
+      <footer className="bg-slate-900 text-slate-400 py-10 px-4 sm:px-6 lg:px-8 border-t border-slate-800 mt-12 mb-16 md:mb-0 text-xs">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-6">
           <div className="space-y-1 text-center md:text-left">
-            <p className="font-bold text-white text-sm">
-              Kaam Setu — काम सेतु / ಕಾಮ್ ಸೇತು
-            </p>
+            <div className="flex items-center justify-center md:justify-start gap-2">
+              <img src="/logo.svg" alt="Kaam Setu" className="w-5 h-5 rounded" />
+              <p className="font-bold text-white text-sm">
+                Kaam Setu — काम सेतु / ಕೆಲಸ ಸೇತು
+              </p>
+            </div>
             <p>
               Hyperlocal Workforce Operating System • Compliant with Digital Personal Data Protection Act (DPDPA 2023) • Zero Worker Registration Fees.
             </p>
           </div>
-          <div className="flex flex-wrap gap-4 text-xs font-semibold">
-            <span className="text-emerald-400">Phase 3 Complete</span>
+          <div className="flex flex-wrap gap-4 text-xs font-semibold justify-center">
+            <span className="text-emerald-400">Startup Grade UI</span>
             <span>PostGIS Geofenced</span>
             <span>Pessimistic Concurrency Safe</span>
             <span>e-Shram Compatible</span>
           </div>
         </div>
       </footer>
+
+      {/* 5. Mobile-First Worker Bottom Navigation Bar (Section 18) */}
+      <nav aria-label="Mobile Navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-[#103F32]/95 backdrop-blur-md border-t border-emerald-800 text-white flex justify-around items-center h-16 px-2 shadow-2xl">
+        <button
+          onClick={() => setActiveTab('launch_pilot')}
+          className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition ${
+            activeTab === 'launch_pilot' ? 'text-amber-400 font-bold' : 'text-emerald-200/80 hover:text-white'
+          }`}
+        >
+          <Sparkles className="w-5 h-5" />
+          <span className="text-[10px] tracking-tight mt-0.5">Pilot</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('marketplace')}
+          className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition ${
+            activeTab === 'marketplace' ? 'text-amber-400 font-bold' : 'text-emerald-200/80 hover:text-white'
+          }`}
+        >
+          <Compass className="w-5 h-5" />
+          <span className="text-[10px] tracking-tight mt-0.5">Find Jobs</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('copilot')}
+          className="relative -top-3.5 bg-gradient-to-tr from-amber-500 to-amber-400 text-slate-950 p-3 rounded-full shadow-lg border-2 border-white flex items-center justify-center hover:scale-105 transition"
+          title="Rozgar Voice Copilot"
+        >
+          <Mic className="w-6 h-6 animate-pulse" />
+        </button>
+
+        <button
+          onClick={() => setActiveTab('attendance')}
+          className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition ${
+            activeTab === 'attendance' ? 'text-amber-400 font-bold' : 'text-emerald-200/80 hover:text-white'
+          }`}
+        >
+          <Clock className="w-5 h-5" />
+          <span className="text-[10px] tracking-tight mt-0.5">Attendance</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('finos')}
+          className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition ${
+            activeTab === 'finos' ? 'text-amber-400 font-bold' : 'text-emerald-200/80 hover:text-white'
+          }`}
+        >
+          <CreditCard className="w-5 h-5" />
+          <span className="text-[10px] tracking-tight mt-0.5">Earnings</span>
+        </button>
+      </nav>
     </div>
   );
 }

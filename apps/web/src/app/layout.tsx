@@ -1,10 +1,22 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'ShramSetu AI — Hyperlocal Workforce Operating System',
+  title: 'Kaam Setu (काम सेतु / ಕೆಲಸ ಸೇತು) — Hyperlocal Workforce Operating System',
   description:
     'Connecting Skills. Creating Livelihoods. AI-Powered Hyperlocal Employment Platform for India in English, Hindi, and Kannada.',
+  manifest: '/manifest.json',
+  icons: {
+    icon: '/favicon.svg',
+    apple: '/logo.svg',
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: '#103F32',
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 5,
 };
 
 export default function RootLayout({
@@ -14,7 +26,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="min-h-screen flex flex-col">{children}</body>
+      <body className="min-h-screen flex flex-col antialiased selection:bg-[#16936A] selection:text-white bg-slate-50 text-slate-900">
+        {children}
+      </body>
     </html>
   );
 }
