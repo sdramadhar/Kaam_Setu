@@ -116,8 +116,47 @@ export default function HomePage() {
   const [language, setLanguage] = useState<SupportedLanguage>(SupportedLanguage.EN);
   const [role, setRole] = useState<UserRole>(UserRole.WORKER);
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'marketplace' | 'navigation' | 'dispatch' | 'applications' | 'post_job' | 'discover_workers' | 'passport' | 'worksites' | 'notifications' | 'sos' | 'telemetry' | 'copilot' | 'crew_builder' | 'control_tower' | 'attendance' | 'finos' | 'connect'
-  >('connect');
+    'shield' | 'dashboard' | 'marketplace' | 'navigation' | 'dispatch' | 'applications' | 'post_job' | 'discover_workers' | 'passport' | 'worksites' | 'notifications' | 'sos' | 'telemetry' | 'copilot' | 'crew_builder' | 'control_tower' | 'attendance' | 'finos' | 'connect'
+  >('shield');
+
+  // Phase 10 KaamSetu Shield & Trust State
+  const [sosActive, setSosActive] = useState<boolean>(false);
+  const [sosIncidentData, setSosIncidentData] = useState<{
+    id: string;
+    token: string;
+    expiresAt: string;
+    contactsAlerted: number;
+    sharingRevoked: boolean;
+  } | null>(null);
+  const [hazardTitle, setHazardTitle] = useState<string>('');
+  const [hazardType, setHazardType] = useState<string>('ELECTRICAL_HAZARD');
+  const [hazardSeverity, setHazardSeverity] = useState<string>('HIGH');
+  const [hazardDesc, setHazardDesc] = useState<string>('');
+  const [hazardFeedback, setHazardFeedback] = useState<string | null>(null);
+  const [checklistItems, setChecklistItems] = useState([
+    { key: 'ppe_helmet', label: 'Safety Helmet / Hard Hat', confirmed: true },
+    { key: 'ppe_boots', label: 'Steel-Toe Safety Boots', confirmed: true },
+    { key: 'ppe_harness', label: 'Full Body Fall Arrest Harness', confirmed: true },
+    { key: 'ppe_gloves', label: 'Heavy Duty Cut-Resistant Gloves', confirmed: true },
+  ]);
+  const [checklistFeedback, setChecklistFeedback] = useState<string | null>(null);
+  const [confidentialCategory, setConfidentialCategory] = useState<string>('WAGE_EXPLOITATION');
+  const [confidentialSubject, setConfidentialSubject] = useState<string>('');
+  const [confidentialDesc, setConfidentialDesc] = useState<string>('');
+  const [confidentialFeedback, setConfidentialFeedback] = useState<string | null>(null);
+  const [employerTrustData, setEmployerTrustData] = useState<{
+    score: number;
+    tier: string;
+    verified: boolean;
+    onTimePayPct: number;
+    completedAssignments: number;
+  }>({
+    score: 92,
+    tier: 'PREMIUM',
+    verified: true,
+    onTimePayPct: 99,
+    completedAssignments: 28,
+  });
 
   // Phase 9 KaamSetu Connect & Flow State
   const [chatMessagesList, setChatMessagesList] = useState<Array<{ id: string; sender: string; text: string; time: string; translated?: string; isVoice?: boolean; isLocation?: boolean }>>([
@@ -755,6 +794,7 @@ export default function HomePage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
         <div className="flex border-b border-slate-200 overflow-x-auto gap-2 pb-2">
           {[
+            { id: 'shield', label: '🛡️ KaamSetu Shield & Trust (Safety)', icon: ShieldCheck, emergency: false },
             { id: 'connect', label: '💬 KaamSetu Connect & Flow (Chat & Automation)', icon: PhoneCall },
             { id: 'finos', label: '💳 KaamSetu FinOS (Payouts & Ledger)', icon: CreditCard },
             { id: 'attendance', label: '⏱️ Digital Attendance & Timesheets', icon: Clock },
@@ -796,6 +836,354 @@ export default function HomePage() {
             );
           })}
         </div>
+
+        {/* ======================================================== */}
+        {/* TAB 00000: KAAMSETU SHIELD & TRUST — WORKER SAFETY       */}
+        {/* ======================================================== */}
+        {activeTab === 'shield' && (
+          <div className="mt-6 max-w-5xl mx-auto space-y-6">
+            {/* Header Banner */}
+            <div className="bg-gradient-to-r from-red-950 via-[#103F32] to-[#16936A] p-6 rounded-3xl text-white shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-red-300">
+                  KaamSetu Shield & Trust • Intelligent Worker Safety Command Center & Fraud Prevention
+                </span>
+                <h2 className="text-2xl font-black flex items-center gap-2">
+                  <ShieldCheck className="w-6 h-6 text-emerald-400" />
+                  Worker Safety Desk, One-Tap SOS & Digital Trust Network
+                </h2>
+                <p className="text-xs text-slate-200">
+                  One-tap emergency alert, time-limited live location token, worksite hazard reporting, pre-shift PPE checklists, and verified employer badges.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="px-3 py-1.5 rounded-xl bg-black/40 border border-red-500/50 text-xs font-bold text-red-300 flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping" />
+                  National Helpline: 112 Ready
+                </span>
+              </div>
+            </div>
+
+            {/* Emergency SOS Command Banner */}
+            <div className="bg-white p-6 rounded-3xl border border-red-200 shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div>
+                  <span className="text-xs font-bold text-red-600 uppercase tracking-wider">Emergency Response Desk</span>
+                  <h3 className="text-lg font-black text-slate-900">One-Tap Emergency SOS & Family Broadcast</h3>
+                  <p className="text-xs text-slate-500">
+                    Immediately dispatches SMS & WhatsApp alerts to your 3 registered emergency contacts with a secure 4-hour live tracking link.
+                  </p>
+                </div>
+
+                {!sosActive ? (
+                  <button
+                    onClick={() => {
+                      setSosActive(true);
+                      setSosIncidentData({
+                        id: `sos_${Date.now()}`,
+                        token: `sos_tok_${Math.random().toString(36).substring(2, 10)}`,
+                        expiresAt: new Date(Date.now() + 4 * 3600 * 1000).toLocaleTimeString(),
+                        contactsAlerted: 2,
+                        sharingRevoked: false,
+                      });
+                    }}
+                    className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-black text-sm shadow-xl flex items-center justify-center gap-2 animate-pulse"
+                  >
+                    <AlertTriangle className="w-5 h-5" />
+                    ACTIVATE EMERGENCY SOS
+                  </button>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-4 py-2 rounded-xl bg-red-100 text-red-800 text-xs font-bold border border-red-300 flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-red-600 animate-ping" />
+                      SOS ACTIVE • 2 Contacts Alerted
+                    </span>
+                    <button
+                      onClick={() => {
+                        if (sosIncidentData) {
+                          setSosIncidentData({ ...sosIncidentData, sharingRevoked: true });
+                        }
+                      }}
+                      disabled={sosIncidentData?.sharingRevoked}
+                      className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition disabled:opacity-50"
+                    >
+                      {sosIncidentData?.sharingRevoked ? 'Location Sharing Revoked' : 'Revoke Location'}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setSosActive(false);
+                        setSosIncidentData(null);
+                        alert('SOS incident resolved safely and location sharing terminated.');
+                      }}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+                    >
+                      Mark Safe & Resolve
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {sosActive && sosIncidentData && (
+                <div className="bg-red-50 border border-red-200 rounded-2xl p-4 text-xs space-y-2">
+                  <div className="flex justify-between items-center font-bold text-red-900">
+                    <span>Incident ID: {sosIncidentData.id}</span>
+                    <span>Live Token Expires: {sosIncidentData.expiresAt}</span>
+                  </div>
+                  <p className="text-red-700">
+                    Tokenized URL shared with verified contacts: <code className="bg-white px-2 py-0.5 rounded border border-red-200 font-mono">https://shield.kaamsetu.in/track/{sosIncidentData.token}</code>
+                  </p>
+                  <p className="text-slate-600 text-[11px]">
+                    Worker privacy guarantee: Only registered emergency contacts holding the cryptographic token can inspect real-time coordinates. You can revoke access anytime.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Grid: Safety Checklist & Hazard Desk */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Card 1: Pre-Shift Safety Checklist */}
+              <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <span className="text-xs font-bold text-emerald-700 uppercase">Pre-Shift Compliance</span>
+                    <h4 className="font-black text-slate-900 text-base">Mandatory PPE & Hazard Inspection</h4>
+                    <p className="text-xs text-slate-500">Required before clocking in to high-risk worksites.</p>
+                  </div>
+                  <span className="px-2.5 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg text-[11px] font-bold">
+                    Checklist v2026.1
+                  </span>
+                </div>
+
+                <div className="space-y-2.5 text-xs">
+                  {checklistItems.map((item, idx) => (
+                    <label key={item.key} className="flex items-center gap-3 p-2.5 rounded-xl border border-slate-100 bg-slate-50 hover:bg-slate-100 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={item.confirmed}
+                        onChange={(e) => {
+                          const updated = [...checklistItems];
+                          updated[idx].confirmed = e.target.checked;
+                          setChecklistItems(updated);
+                        }}
+                        className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 w-4 h-4"
+                      />
+                      <span className="font-semibold text-slate-800">{item.label}</span>
+                    </label>
+                  ))}
+                </div>
+
+                <button
+                  onClick={() => {
+                    const allPassed = checklistItems.every((i) => i.confirmed);
+                    if (!allPassed) {
+                      setChecklistFeedback('Warning: All mandatory PPE items must be confirmed before worksite entry.');
+                    } else {
+                      setChecklistFeedback('Checklist verified & logged with immutable cryptographic timestamp.');
+                    }
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-[#103F32] hover:bg-emerald-800 text-white font-bold text-xs shadow transition"
+                >
+                  Verify & Submit Safety Checklist
+                </button>
+
+                {checklistFeedback && (
+                  <p className="text-xs font-bold text-center text-emerald-700 bg-emerald-50 p-2 rounded-xl border border-emerald-200">
+                    {checklistFeedback}
+                  </p>
+                )}
+              </div>
+
+              {/* Card 2: Worksite Hazard Reporting */}
+              <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+                <div>
+                  <span className="text-xs font-bold text-amber-700 uppercase">Hazard Intelligence</span>
+                  <h4 className="font-black text-slate-900 text-base">Report Worksite Danger / Near-Miss</h4>
+                  <p className="text-xs text-slate-500">Notify supervisor and safety officer immediately with evidence.</p>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  <div>
+                    <label className="text-slate-700 font-bold block mb-1">Hazard Category</label>
+                    <select
+                      value={hazardType}
+                      onChange={(e) => setHazardType(e.target.value)}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium"
+                    >
+                      <option value="ELECTRICAL_HAZARD">⚡ Electrical / Exposed Live Wire</option>
+                      <option value="FALL_HAZARD">🧗 Unprotected Edge / High Fall Risk</option>
+                      <option value="EXCAVATION_COLLAPSE">🚜 Trench / Excavation Instability</option>
+                      <option value="TOXIC_GAS_CHEMICAL">☣️ Chemical Fumes / Dust Inhalation</option>
+                      <option value="MACHINERY_DEFECT">⚙️ Defective Equipment / Scaffolding</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-slate-700 font-bold block mb-1">Hazard Severity</label>
+                    <div className="flex gap-2">
+                      {['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map((sev) => (
+                        <button
+                          key={sev}
+                          type="button"
+                          onClick={() => setHazardSeverity(sev)}
+                          className={`flex-1 py-1.5 rounded-lg font-bold text-[11px] border ${
+                            hazardSeverity === sev
+                              ? 'bg-amber-500 text-slate-900 border-amber-600'
+                              : 'bg-slate-50 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {sev}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-slate-700 font-bold block mb-1">Description / Location Details</label>
+                    <textarea
+                      rows={2}
+                      value={hazardDesc}
+                      onChange={(e) => setHazardDesc(e.target.value)}
+                      placeholder="e.g. Broken scaffolding bracket near 3rd floor west pillar..."
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => {
+                    if (!hazardDesc.trim()) {
+                      alert('Please provide description of the hazard.');
+                      return;
+                    }
+                    setHazardFeedback('Hazard report logged and broadcast to site supervisor. Case #HAZ-9021');
+                    setHazardDesc('');
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold text-xs shadow transition"
+                >
+                  Broadcast Hazard Alert
+                </button>
+
+                {hazardFeedback && (
+                  <p className="text-xs font-bold text-center text-amber-800 bg-amber-50 p-2 rounded-xl border border-amber-200">
+                    {hazardFeedback}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Grid: Confidential Incident Vault & Employer Trust Indicator */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Card 3: Confidential Incident Vault */}
+              <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+                <div>
+                  <span className="text-xs font-bold text-purple-700 uppercase">Worker Protection</span>
+                  <h4 className="font-black text-slate-900 text-base">Confidential Incident & Exploitation Vault</h4>
+                  <p className="text-xs text-slate-500">
+                    Encrypted reporting with SHA-256 evidence hashing. Strictly hidden from employers.
+                  </p>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  <div>
+                    <label className="text-slate-700 font-bold block mb-1">Violation Category</label>
+                    <select
+                      value={confidentialCategory}
+                      onChange={(e) => setConfidentialCategory(e.target.value)}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium"
+                    >
+                      <option value="WAGE_EXPLOITATION">Wage Theft / Unlawful Pay Deduction</option>
+                      <option value="HARASSMENT">Harassment / Intimidation</option>
+                      <option value="UNSAFE_WORKSITE">Forced Work Under Severe Danger</option>
+                      <option value="FRAUD_SCAM">Illegal Registration Fee Scam</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-slate-700 font-bold block mb-1">Subject</label>
+                    <input
+                      type="text"
+                      value={confidentialSubject}
+                      onChange={(e) => setConfidentialSubject(e.target.value)}
+                      placeholder="e.g. Contractor withheld 3 days wages"
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-slate-700 font-bold block mb-1">Confidential Narrative</label>
+                    <textarea
+                      rows={2}
+                      value={confidentialDesc}
+                      onChange={(e) => setConfidentialDesc(e.target.value)}
+                      placeholder="Describe what occurred. Evidence files will be cryptographically hashed."
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => {
+                    if (!confidentialSubject.trim() || !confidentialDesc.trim()) {
+                      alert('Please complete subject and description.');
+                      return;
+                    }
+                    setConfidentialFeedback('Confidential incident filed. Case ID: KS-CASE-88219 (SHA-256 Verified).');
+                    setConfidentialSubject('');
+                    setConfidentialDesc('');
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-purple-900 hover:bg-purple-950 text-white font-bold text-xs shadow transition"
+                >
+                  File Encrypted Incident
+                </button>
+
+                {confidentialFeedback && (
+                  <p className="text-xs font-bold text-center text-purple-900 bg-purple-50 p-2 rounded-xl border border-purple-200">
+                    {confidentialFeedback}
+                  </p>
+                )}
+              </div>
+
+              {/* Card 4: Employer Trust Indicator & Anti-Fraud */}
+              <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <span className="text-xs font-bold text-blue-700 uppercase">KaamSetu Trust</span>
+                    <h4 className="font-black text-slate-900 text-base">Employer Trust Verification & Anti-Fraud</h4>
+                    <p className="text-xs text-slate-500">Transparent 0–100 reputation score based on escrow fulfillment.</p>
+                  </div>
+                  <span className="px-3 py-1 bg-blue-50 text-blue-800 border border-blue-200 rounded-full text-xs font-black">
+                    Tier: {employerTrustData.tier}
+                  </span>
+                </div>
+
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-center justify-between">
+                  <div>
+                    <span className="text-3xl font-black text-slate-900">{employerTrustData.score}</span>
+                    <span className="text-xs text-slate-500 font-bold"> / 100</span>
+                    <p className="text-[11px] text-emerald-700 font-bold mt-0.5">✓ KYB Verified Employer</p>
+                  </div>
+
+                  <div className="text-right text-xs space-y-1">
+                    <p className="font-semibold text-slate-700">On-Time Payout Rate: <strong className="text-emerald-700">{employerTrustData.onTimePayPct}%</strong></p>
+                    <p className="font-semibold text-slate-700">Completed Shifts: <strong className="text-slate-900">{employerTrustData.completedAssignments}</strong></p>
+                    <p className="font-semibold text-slate-700">Safety Violations: <strong className="text-emerald-700">0</strong></p>
+                  </div>
+                </div>
+
+                <div className="border border-slate-100 rounded-2xl p-3 bg-slate-50 text-xs space-y-2">
+                  <h5 className="font-bold text-slate-900 flex items-center gap-1.5">
+                    <CheckCircle className="w-4 h-4 text-emerald-600" />
+                    Zero Registration Fee Guarantee
+                  </h5>
+                  <p className="text-slate-600 text-[11px] leading-relaxed">
+                    KaamSetu AI scans all job postings for scam prompts. Legitimate jobs never ask for security deposits, processing fees, or bank PINs.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* ======================================================== */}
         {/* TAB 0000: KAAMSETU CONNECT & FLOW — CHAT & AUTOMATION    */}

@@ -828,6 +828,86 @@ export const UpdateCommunicationConsentSchema = z.object({
   marketingOptIn: z.boolean().optional(),
 });
 
+// ========================================================
+// PHASE 10: KAAMSETU SHIELD & TRUST VALIDATION SCHEMAS
+// ========================================================
+
+export const ActivateEmergencySosSchema = z.object({
+  workerId: z.string(),
+  assignmentId: z.string().optional(),
+  worksiteId: z.string().optional(),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
+  accuracyMeters: z.number().min(0).max(1000).default(10),
+  idempotencyKey: z.string().min(8).max(128),
+});
+
+export const RegisterEmergencyContactSchema = z.object({
+  workerId: z.string(),
+  contactName: z.string().min(2).max(128),
+  relationship: z.string().min(2).max(64),
+  phoneNumber: PhoneNumberSchema,
+  preferredLanguage: z.string().default('en'),
+  priorityOrder: z.number().int().min(1).max(5).default(1),
+});
+
+export const ReportHazardSchema = z.object({
+  worksiteId: z.string(),
+  isConfidential: z.boolean().default(false),
+  hazardType: z.string().min(3).max(64),
+  severity: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).default('MEDIUM'),
+  description: z.string().min(10).max(2000),
+  voiceNoteUrl: z.string().url().optional(),
+  photoEvidenceUrls: z.array(z.string().url()).default([]),
+});
+
+export const SubmitSafetyChecklistSchema = z.object({
+  assignmentId: z.string(),
+  worksiteId: z.string(),
+  checklistVersion: z.number().int().default(1),
+  items: z.array(z.object({
+    itemKey: z.string(),
+    confirmed: z.boolean(),
+  })).min(1),
+  allPpeAvailable: z.boolean(),
+  notes: z.string().max(500).optional(),
+});
+
+export const SubmitIncidentReportSchema = z.object({
+  category: z.enum([
+    'WORKPLACE_INJURY',
+    'NEAR_MISS',
+    'UNSAFE_WORKSITE',
+    'HARASSMENT',
+    'THREATS_VIOLENCE',
+    'DISCRIMINATION',
+    'WAGE_EXPLOITATION',
+    'PAYMENT_WITHHOLDING',
+    'FRAUD_SCAM',
+    'IDENTITY_MISUSE',
+    'UNSAFE_TRANSPORT',
+    'OTHER',
+  ]),
+  subject: z.string().min(5).max(128),
+  description: z.string().min(15).max(4000),
+  assignmentId: z.string().optional(),
+  isConfidential: z.boolean().default(true),
+  evidenceUrls: z.array(z.string().url()).default([]),
+});
+
+export const StartSafeJourneySchema = z.object({
+  workerId: z.string(),
+  origin: GeoPointSchema,
+  destination: z.object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    label: z.string().min(2).max(128),
+  }),
+  expectedDurationMinutes: z.number().int().min(5).max(300).default(30),
+  checkInIntervalMinutes: z.number().int().min(5).max(120).default(15),
+});
+
+
 
 
 

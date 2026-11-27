@@ -2091,6 +2091,180 @@ export interface CommunicationConsentRecordDto {
   updatedAt: string;
 }
 
+// ========================================================
+// PHASE 10: KAAMSETU SHIELD & TRUST — SAFETY & INTEGRITY
+// ========================================================
+
+export const EmergencySosStatus = {
+  CREATED: 'CREATED',
+  ACTIVATED: 'ACTIVATED',
+  ALERT_QUEUED: 'ALERT_QUEUED',
+  ALERT_SENT: 'ALERT_SENT',
+  CONTACT_ACKNOWLEDGED: 'CONTACT_ACKNOWLEDGED',
+  ASSISTANCE_IN_PROGRESS: 'ASSISTANCE_IN_PROGRESS',
+  RESOLUTION_REQUESTED: 'RESOLUTION_REQUESTED',
+  RESOLVED: 'RESOLVED',
+  CANCELLED: 'CANCELLED',
+} as const;
+export type EmergencySosStatus = (typeof EmergencySosStatus)[keyof typeof EmergencySosStatus];
+
+export const HazardSeverity = {
+  LOW: 'LOW',
+  MEDIUM: 'MEDIUM',
+  HIGH: 'HIGH',
+  CRITICAL: 'CRITICAL',
+} as const;
+export type HazardSeverity = (typeof HazardSeverity)[keyof typeof HazardSeverity];
+
+export const IncidentReportCategory = {
+  WORKPLACE_INJURY: 'WORKPLACE_INJURY',
+  NEAR_MISS: 'NEAR_MISS',
+  UNSAFE_WORKSITE: 'UNSAFE_WORKSITE',
+  HARASSMENT: 'HARASSMENT',
+  THREATS_VIOLENCE: 'THREATS_VIOLENCE',
+  DISCRIMINATION: 'DISCRIMINATION',
+  WAGE_EXPLOITATION: 'WAGE_EXPLOITATION',
+  PAYMENT_WITHHOLDING: 'PAYMENT_WITHHOLDING',
+  FRAUD_SCAM: 'FRAUD_SCAM',
+  IDENTITY_MISUSE: 'IDENTITY_MISUSE',
+  UNSAFE_TRANSPORT: 'UNSAFE_TRANSPORT',
+  OTHER: 'OTHER',
+} as const;
+export type IncidentReportCategory = (typeof IncidentReportCategory)[keyof typeof IncidentReportCategory];
+
+export const EmployerVerificationStatus = {
+  UNVERIFIED: 'UNVERIFIED',
+  CONTACT_VERIFIED: 'CONTACT_VERIFIED',
+  DOCUMENTS_SUBMITTED: 'DOCUMENTS_SUBMITTED',
+  UNDER_REVIEW: 'UNDER_REVIEW',
+  VERIFIED: 'VERIFIED',
+  EXPIRED: 'EXPIRED',
+  REJECTED: 'REJECTED',
+  SUSPENDED: 'SUSPENDED',
+} as const;
+export type EmployerVerificationStatus = (typeof EmployerVerificationStatus)[keyof typeof EmployerVerificationStatus];
+
+export interface EmergencyContactDto {
+  id: string;
+  workerId: string;
+  contactName: string;
+  relationship: string;
+  phoneNumber: string; // E.164 formatted
+  preferredLanguage: string;
+  priorityOrder: number;
+  isConfirmed: boolean;
+  createdAt: string;
+}
+
+export interface EmergencyIncidentDto {
+  id: string;
+  workerId: string;
+  workerName: string;
+  assignmentId?: string;
+  worksiteId?: string;
+  status: EmergencySosStatus;
+  activationCoordinates?: {
+    latitude: number;
+    longitude: number;
+    accuracyMeters: number;
+    timestamp: string;
+  };
+  sharingToken: string;
+  sharingExpiresAt: string;
+  isSharingRevoked: boolean;
+  contactsAlertedCount: number;
+  contactsAcknowledgedCount: number;
+  timelineEvents: Array<{ event: string; timestamp: string; details?: string }>;
+  resolutionNotes?: string;
+  createdAt: string;
+  resolvedAt?: string;
+}
+
+export interface WorksiteHazardReportDto {
+  id: string;
+  worksiteId: string;
+  reporterUserId: string;
+  isConfidential: boolean;
+  hazardType: string;
+  severity: HazardSeverity;
+  description: string;
+  voiceNoteUrl?: string;
+  photoEvidenceUrls: string[];
+  isResolved: boolean;
+  correctiveAction?: string;
+  resolvedByUserId?: string;
+  reportedAt: string;
+  resolvedAt?: string;
+}
+
+export interface SafetyChecklistResponseDto {
+  id: string;
+  assignmentId: string;
+  workerId: string;
+  worksiteId: string;
+  checklistVersion: number;
+  itemsAcknowledged: Array<{ itemKey: string; confirmed: boolean }>;
+  allPpeAvailable: boolean;
+  notes?: string;
+  submittedAt: string;
+}
+
+export interface IncidentReportDto {
+  id: string;
+  caseNumber: string;
+  reporterUserId: string;
+  isConfidential: boolean;
+  category: IncidentReportCategory;
+  subject: string;
+  description: string;
+  assignmentId?: string;
+  evidenceUrls: string[];
+  evidenceSha256Hashes: string[];
+  status: 'SUBMITTED' | 'UNDER_REVIEW' | 'ACTION_REQUIRED' | 'RESOLVED' | 'CLOSED';
+  investigationNotes?: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EmployerTrustIndicatorDto {
+  employerId: string;
+  organizationId?: string;
+  verificationStatus: EmployerVerificationStatus;
+  verificationScope: string;
+  completedAssignmentsCount: number;
+  onTimePaymentRatePct: number;
+  safetyIncidentCount: number;
+  wageDisputeCount: number;
+  trustScore: number; // 0 to 100
+  trustTier: 'UNVERIFIED' | 'BASIC' | 'VERIFIED' | 'PREMIUM';
+}
+
+export interface SafeJourneySessionDto {
+  id: string;
+  workerId: string;
+  origin: { latitude: number; longitude: number };
+  destination: { latitude: number; longitude: number; label: string };
+  expectedDurationMinutes: number;
+  checkInIntervalMinutes: number;
+  status: 'ACTIVE' | 'COMPLETED' | 'CANCELLED' | 'MISSED_CHECKIN';
+  lastCheckInAt?: string;
+  nextCheckInDueAt?: string;
+  sharingToken: string;
+  createdAt: string;
+}
+
+export interface EmergencyResourceDto {
+  id: string;
+  name: string;
+  category: 'HOSPITAL' | 'POLICE_STATION' | 'FIRE_STATION' | 'LABOUR_OFFICE';
+  address: string;
+  phone: string;
+  latitude: number;
+  longitude: number;
+  verifiedAt: string;
+}
+
+
 
 
 

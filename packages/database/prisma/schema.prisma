@@ -1864,6 +1864,108 @@ model CommunicationConsent {
   updatedAt            DateTime @updatedAt
 }
 
+// ========================================================
+// PHASE 10: KAAMSETU SHIELD & TRUST MODELS
+// ========================================================
+
+model EmergencyContact {
+  id                   String   @id @default(uuid())
+  workerId             String
+  contactName          String
+  relationship         String
+  phoneNumber          String
+  preferredLanguage    String   @default("en")
+  priorityOrder        Int      @default(1)
+  isConfirmed          Boolean  @default(true)
+  createdAt            DateTime @default(now())
+
+  @@index([workerId])
+}
+
+model EmergencyIncident {
+  id                   String   @id @default(uuid())
+  workerId             String
+  workerName           String
+  assignmentId         String?
+  worksiteId           String?
+  status               String   @default("ACTIVATED")
+  latitude             Float?
+  longitude            Float?
+  accuracyMeters       Float?
+  sharingToken         String   @unique
+  sharingExpiresAt     DateTime
+  isSharingRevoked     Boolean  @default(false)
+  contactsAlertedCount Int      @default(0)
+  contactsAckCount     Int      @default(0)
+  resolutionNotes      String?
+  createdAt            DateTime @default(now())
+  resolvedAt           DateTime?
+
+  @@index([workerId, status])
+}
+
+model WorksiteHazardReport {
+  id                   String   @id @default(uuid())
+  worksiteId           String
+  reporterUserId       String
+  isConfidential       Boolean  @default(false)
+  hazardType           String
+  severity             String   @default("MEDIUM")
+  description          String
+  voiceNoteUrl         String?
+  isResolved           Boolean  @default(false)
+  correctiveAction     String?
+  reportedAt           DateTime @default(now())
+  resolvedAt           DateTime?
+
+  @@index([worksiteId, isResolved])
+}
+
+model SafetyChecklistResponse {
+  id                   String   @id @default(uuid())
+  assignmentId         String
+  workerId             String
+  worksiteId           String
+  checklistVersion     Int      @default(1)
+  allPpeAvailable      Boolean  @default(true)
+  notes                String?
+  submittedAt          DateTime @default(now())
+
+  @@index([assignmentId, workerId])
+}
+
+model SafetyIncidentReport {
+  id                   String   @id @default(uuid())
+  caseNumber           String   @unique
+  reporterUserId       String
+  isConfidential       Boolean  @default(true)
+  category             String
+  subject              String
+  description          String
+  assignmentId         String?
+  status               String   @default("SUBMITTED")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([reporterUserId, status])
+  @@index([category, status])
+}
+
+model EmployerTrustRecord {
+  id                   String   @id @default(uuid())
+  employerId           String   @unique
+  organizationId       String?
+  verificationStatus   String   @default("UNVERIFIED")
+  completedJobsCount   Int      @default(0)
+  onTimePaymentRatePct Float    @default(100.0)
+  trustScore           Int      @default(75)
+  trustTier            String   @default("BASIC")
+  updatedAt            DateTime @updatedAt
+
+  @@index([verificationStatus])
+}
+
+
 
 
 

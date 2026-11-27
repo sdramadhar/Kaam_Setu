@@ -78,6 +78,12 @@ import {
   CreateSupportTicketSchema,
   CreateWorkflowSchema,
   UpdateCommunicationConsentSchema,
+  ActivateEmergencySosSchema,
+  RegisterEmergencyContactSchema,
+  ReportHazardSchema,
+  SubmitSafetyChecklistSchema,
+  SubmitIncidentReportSchema,
+  StartSafeJourneySchema,
 } from '../../../packages/validation/src/index.ts';
 import {
   SecureOtpProvider,
@@ -121,6 +127,10 @@ import {
   MultilingualMessageTranslationService,
   WorkflowAutomationEngine,
   CustomerSupportTicketService,
+  EmergencySosService,
+  WorksiteSafetyService,
+  IncidentReportingAndProtectionService,
+  DigitalTrustAndFraudPreventionService,
 } from '../../../packages/provider-adapters/src/index.ts';
 
 
@@ -3566,6 +3576,203 @@ export function createApp() {
     } catch (err: any) {
       return res.status(404).json({ error: err.message });
     }
+  });
+
+  // ==========================================
+  // PHASE 10: KAAMSETU SHIELD & TRUST SERVICES
+  // ==========================================
+
+  // 1. One-Tap Emergency SOS Activation
+  app.post('/api/v1/safety/sos', authenticate, (req: Request, res: Response) => {
+    const parse = ActivateEmergencySosSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const user = (req as any).user;
+    const workerId = parse.data.workerId || user?.id || 'usr_ramesh_01';
+    const incident = EmergencySosService.activateEmergencySos({
+      workerId,
+      workerName: user?.fullName || 'Ramesh Kumar',
+      assignmentId: parse.data.assignmentId,
+      worksiteId: parse.data.worksiteId,
+      latitude: parse.data.latitude,
+      longitude: parse.data.longitude,
+      accuracyMeters: parse.data.accuracyMeters,
+      idempotencyKey: parse.data.idempotencyKey,
+    });
+    return res.status(201).json(incident);
+  });
+
+  // 2. Get Emergency SOS Incident Details
+  app.get('/api/v1/safety/sos/:id', authenticate, (req: Request, res: Response) => {
+    try {
+      const incident = EmergencySosService.getIncident(req.params.id);
+      return res.json(incident);
+    } catch (err: any) {
+      return res.status(404).json({ error: err.message });
+    }
+  });
+
+  // 3. Emergency Contact Acknowledgment
+  app.post('/api/v1/safety/sos/:id/acknowledge', authenticate, (req: Request, res: Response) => {
+    const { contactId } = req.body;
+    if (!contactId) return res.status(400).json({ error: 'contactId is required' });
+
+    try {
+      const incident = EmergencySosService.acknowledgeContact(req.params.id, contactId);
+      return res.json(incident);
+    } catch (err: any) {
+      return res.status(404).json({ error: err.message });
+    }
+  });
+
+  // 4. Worker Location Sharing Revocation
+  app.post('/api/v1/safety/sos/:id/revoke-sharing', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const workerId = user?.id || 'usr_ramesh_01';
+    try {
+      const incident = EmergencySosService.revokeLocationSharing(req.params.id, workerId);
+      return res.json(incident);
+    } catch (err: any) {
+      return res.status(400).json({ error: err.message });
+    }
+  });
+
+  // 5. Resolve SOS Incident
+  app.post('/api/v1/safety/sos/:id/resolve', authenticate, (req: Request, res: Response) => {
+    const { notes } = req.body;
+    try {
+      const incident = EmergencySosService.resolveIncident(
+        req.params.id,
+        notes || 'Incident resolved safely'
+      );
+      return res.json(incident);
+    } catch (err: any) {
+      return res.status(404).json({ error: err.message });
+    }
+  });
+
+  // 6. Register Emergency Contact
+  app.post('/api/v1/safety/emergency-contacts', authenticate, (req: Request, res: Response) => {
+    const parse = RegisterEmergencyContactSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const contact = EmergencySosService.registerEmergencyContact({
+      workerId: parse.data.workerId,
+      contactName: parse.data.contactName,
+      relationship: parse.data.relationship,
+      phoneNumber: parse.data.phoneNumber,
+      preferredLanguage: parse.data.preferredLanguage,
+      priorityOrder: parse.data.priorityOrder,
+    });
+    return res.status(201).json(contact);
+  });
+
+  // 7. List Emergency Contacts
+  app.get('/api/v1/safety/emergency-contacts', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const workerId = (req.query.workerId as string) || user?.id || 'usr_ramesh_01';
+    const contacts = EmergencySosService.listEmergencyContacts(workerId);
+    return res.json(contacts);
+  });
+
+  // 8. Worksite Hazard Reporting
+  app.post('/api/v1/worksites/hazards', authenticate, (req: Request, res: Response) => {
+    const parse = ReportHazardSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const user = (req as any).user;
+    const report = WorksiteSafetyService.reportHazard({
+      worksiteId: parse.data.worksiteId,
+      reporterUserId: user?.id || 'usr_ramesh_01',
+      isConfidential: parse.data.isConfidential,
+      hazardType: parse.data.hazardType,
+      severity: parse.data.severity as any,
+      description: parse.data.description,
+      voiceNoteUrl: parse.data.voiceNoteUrl,
+      photoEvidenceUrls: parse.data.photoEvidenceUrls,
+    });
+    return res.status(201).json(report);
+  });
+
+  // 9. Worksite Hazard Resolution
+  app.post('/api/v1/worksites/hazards/:id/resolve', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const { correctiveAction } = req.body;
+    try {
+      const report = WorksiteSafetyService.resolveHazard(
+        req.params.id,
+        user?.id || 'usr_supervisor_01',
+        correctiveAction || 'Corrective action verified'
+      );
+      return res.json(report);
+    } catch (err: any) {
+      return res.status(404).json({ error: err.message });
+    }
+  });
+
+  // 10. Submit Pre-Shift Safety Checklist
+  app.post('/api/v1/assignments/safety-checklist', authenticate, (req: Request, res: Response) => {
+    const parse = SubmitSafetyChecklistSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const user = (req as any).user;
+    const response = WorksiteSafetyService.submitSafetyChecklist({
+      assignmentId: parse.data.assignmentId,
+      workerId: user?.id || 'usr_ramesh_01',
+      worksiteId: parse.data.worksiteId,
+      checklistVersion: parse.data.checklistVersion,
+      itemsAcknowledged: parse.data.items,
+      allPpeAvailable: parse.data.allPpeAvailable,
+      notes: parse.data.notes,
+    });
+    return res.status(201).json(response);
+  });
+
+  // 11. Submit Confidential Incident Report
+  app.post('/api/v1/safety/incidents', authenticate, (req: Request, res: Response) => {
+    const parse = SubmitIncidentReportSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const user = (req as any).user;
+    const report = IncidentReportingAndProtectionService.submitIncident({
+      reporterUserId: user?.id || 'usr_ramesh_01',
+      isConfidential: parse.data.isConfidential,
+      category: parse.data.category as any,
+      subject: parse.data.subject,
+      description: parse.data.description,
+      assignmentId: parse.data.assignmentId,
+      evidenceUrls: parse.data.evidenceUrls,
+    });
+    return res.status(201).json(report);
+  });
+
+  // 12. Get Incident Report (with Confidentiality Access Guard)
+  app.get('/api/v1/safety/incidents/:id', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    try {
+      const isModerator = user?.role === 'SUPER_ADMIN' || user?.role === 'SAFETY_OFFICER';
+      const report = IncidentReportingAndProtectionService.getIncident(
+        req.params.id,
+        user?.id || 'usr_ramesh_01',
+        isModerator
+      );
+      return res.json(report);
+    } catch (err: any) {
+      return res.status(403).json({ error: err.message });
+    }
+  });
+
+  // 13. Get Employer Trust Indicator
+  app.get('/api/v1/trust/employers/:id', (req: Request, res: Response) => {
+    const indicator = DigitalTrustAndFraudPreventionService.computeEmployerTrust({
+      employerId: req.params.id,
+      completedAssignmentsCount: 15,
+      onTimePaymentRatePct: 98,
+      safetyIncidentCount: 0,
+      wageDisputeCount: 0,
+      isVerified: true,
+    });
+    return res.json(indicator);
   });
 
   return app;
