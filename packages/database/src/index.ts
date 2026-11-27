@@ -13,6 +13,11 @@ import {
   VerificationStatus,
   OrganizationType,
   NotificationType,
+  TravelMode,
+  JourneyState,
+  TrackingSessionStatus,
+  TrafficStatus,
+  ManeuverType,
 } from '../../shared-types/src/index.ts';
 import type {
   JobDto,
@@ -25,6 +30,8 @@ import type {
   BookingDto,
   WorkAgreementDto,
   NotificationDto,
+  TrackingSessionDto,
+  RouteDto,
 } from '../../shared-types/src/index.ts';
 
 /**
@@ -631,5 +638,80 @@ export const SEED_NOTIFICATIONS: NotificationDto[] = [
     metadata: { jobId: 'job-blr-mason-01' },
     isRead: false,
     createdAt: new Date().toISOString(),
+  },
+];
+
+export const SEED_TRACKING_SESSIONS: TrackingSessionDto[] = [
+  {
+    id: 'trk_session_01',
+    assignmentId: 'assign-01',
+    workerId: 'usr-ramesh-01',
+    employerId: 'emp-vikram-01',
+    status: TrackingSessionStatus.ACTIVE,
+    travelMode: TravelMode.TWO_WHEELER,
+    consentGranted: true,
+    startedAt: new Date(Date.now() - 15 * 60000).toISOString(),
+    expiresAt: new Date(Date.now() + 105 * 60000).toISOString(),
+    lastKnownLocation: {
+      latitude: 12.9754,
+      longitude: 77.6521,
+      accuracyMeters: 8.5,
+      speedMps: 7.8,
+      headingDegrees: 78,
+      recordedAt: new Date(Date.now() - 60000).toISOString(),
+    },
+    totalDistanceTraveledMeters: 4200,
+  },
+];
+
+export const SEED_ROUTES: RouteDto[] = [
+  {
+    routeId: 'rt_seed_indiranagar_whitefield',
+    origin: { latitude: 12.9716, longitude: 77.6412 },
+    destination: { latitude: 12.9863, longitude: 77.7381 },
+    distanceMeters: 10800,
+    durationSeconds: 1440, // 24 mins
+    travelMode: TravelMode.TWO_WHEELER,
+    polylineCoordinates: [
+      { latitude: 12.9716, longitude: 77.6412 },
+      { latitude: 12.9735, longitude: 77.6620 },
+      { latitude: 12.9760, longitude: 77.6840 },
+      { latitude: 12.9810, longitude: 77.7120 },
+      { latitude: 12.9863, longitude: 77.7381 },
+    ],
+    steps: [
+      {
+        instruction: 'Head east on 100ft Road toward HAL 2nd Stage',
+        distanceMeters: 2200,
+        durationSeconds: 300,
+        maneuver: ManeuverType.DEPART,
+        location: { latitude: 12.9716, longitude: 77.6412 },
+      },
+      {
+        instruction: 'Turn slight left onto Old Airport Road / Varthur Main Road',
+        distanceMeters: 4500,
+        durationSeconds: 600,
+        maneuver: ManeuverType.TURN_SLIGHT_LEFT,
+        location: { latitude: 12.9735, longitude: 77.6620 },
+      },
+      {
+        instruction: 'Continue straight toward ITPL / Whitefield Main Road',
+        distanceMeters: 3100,
+        durationSeconds: 420,
+        maneuver: ManeuverType.CONTINUE,
+        location: { latitude: 12.9760, longitude: 77.6840 },
+      },
+      {
+        instruction: 'Arrive at Whitefield Worksite Gate 2 (75m Geofenced Perimeter)',
+        distanceMeters: 1000,
+        durationSeconds: 120,
+        maneuver: ManeuverType.ARRIVE,
+        location: { latitude: 12.9863, longitude: 77.7381 },
+      },
+    ],
+    trafficStatus: TrafficStatus.NO_TRAFFIC_DATA,
+    isDeviationReroute: false,
+    provider: 'KAAM_SETU_ROUTING_OSRM_ADAPTER',
+    calculatedAt: new Date().toISOString(),
   },
 ];

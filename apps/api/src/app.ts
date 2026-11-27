@@ -22,12 +22,26 @@ import {
   WorkerDiscoveryQuerySchema,
   WorksiteAttendanceCheckInSchema,
   CreatePaymentOrderSchema,
+  CalculateRouteSchema,
+  StartTrackingSessionSchema,
+  LocationTelemetryUpdateSchema,
+  BatchLocationTelemetrySchema,
+  GeofenceEventSchema,
+  EmergencyLocationShareSchema,
+  GeocodeQuerySchema,
+  ReverseGeocodeQuerySchema,
 } from '../../../packages/validation/src/index.ts';
 import {
   SecureOtpProvider,
   SecureSessionManager,
   SandboxRoutingAdapter,
   SandboxPaymentAdapter,
+  LocationQualityInspector,
+  ProductionRoutingAdapter,
+  GeofenceEngine,
+  DynamicETAEngine,
+  OfflineBreadcrumbBuffer,
+  EmergencyLocationSharingService,
 } from '../../../packages/provider-adapters/src/index.ts';
 import {
   SEED_JOBS,
@@ -40,6 +54,8 @@ import {
   SEED_BOOKINGS,
   SEED_AGREEMENTS,
   SEED_NOTIFICATIONS,
+  SEED_TRACKING_SESSIONS,
+  SEED_ROUTES,
 } from '../../../packages/database/src/index.ts';
 import {
   AssignmentStatus,
@@ -56,10 +72,17 @@ import {
   VerificationStatus,
   OrganizationType,
   NotificationType,
+  TravelMode,
+  JourneyState,
+  TrackingSessionStatus,
+  LocationQuality,
+  ManeuverType,
+  TrafficStatus,
   canTransitionJob,
   canTransitionApplication,
   canTransitionBooking,
   canTransitionAssignment,
+  canTransitionJourney,
 } from '../../../packages/shared-types/src/index.ts';
 import type {
   JobDto,
@@ -70,6 +93,15 @@ import type {
   WorkAgreementDto,
   NotificationDto,
   ExplainableRecommendationDto,
+  TrackingSessionDto,
+  RouteDto,
+  RouteStepDto,
+  LocationPointDto,
+  ETAResultDto,
+  GeofenceStatusDto,
+  OfflineLocationBreadcrumbDto,
+  EmergencySharingSessionDto,
+  WorkforceArrivalSummaryDto,
 } from '../../../packages/shared-types/src/index.ts';
 import { calculateNetEarnings } from '../../../packages/config/src/index.ts';
 
@@ -166,7 +198,45 @@ export function createApp() {
   let notifications: NotificationDto[] = [...SEED_NOTIFICATIONS];
   let verificationRequests: any[] = [];
   let userConsents: any[] = [];
-  let assignments: any[] = [];
+  let assignments: any[] = [
+    {
+      id: 'assign-01',
+      jobId: 'job-blr-mason-01',
+      workerId: 'usr-ramesh-01',
+      employerId: 'emp-vikram-01',
+      worksiteId: 'ws-blr-whitefield-01',
+      worksite: worksites[0],
+      status: AssignmentStatus.ASSIGNED,
+      assignedAt: new Date(Date.now() - 3600000).toISOString(),
+    },
+  ];
+  let trackingSessions: TrackingSessionDto[] = [...SEED_TRACKING_SESSIONS];
+  let routes: RouteDto[] = [...SEED_ROUTES];
+  let telemetryLogs = new Map<string, LocationPointDto[]>();
+  let offlineBreadcrumbs: OfflineLocationBreadcrumbDto[] = [];
+  let emergencySharingSessions: EmergencySharingSessionDto[] = [];
+  let journeys: any[] = [
+    {
+      id: 'jrn-01',
+      assignmentId: 'assign-01',
+      workerId: 'usr-ramesh-01',
+      state: JourneyState.EN_ROUTE,
+      travelMode: TravelMode.TWO_WHEELER,
+      origin: { latitude: 12.9716, longitude: 77.6412 },
+      destination: { latitude: 12.9863, longitude: 77.7381 },
+      events: [
+        {
+          id: 'jev-01',
+          eventType: 'DEPARTURE',
+          timestamp: new Date(Date.now() - 15 * 60000).toISOString(),
+          location: { latitude: 12.9716, longitude: 77.6412 },
+          metadata: { note: 'Departed from residence on two-wheeler' },
+        },
+      ],
+      createdAt: new Date(Date.now() - 15 * 60000).toISOString(),
+      updatedAt: new Date().toISOString(),
+    },
+  ];
   let savedJobs: { userId: string; jobId: string; createdAt: string }[] = [];
   let savedWorkers: { employerId: string; workerId: string; createdAt: string }[] = [];
   let shortlists: { employerId: string; workerId: string; notes?: string }[] = [];
@@ -1573,6 +1643,602 @@ export function createApp() {
       settledAt: new Date().toISOString(),
       order,
     });
+  });
+
+  // ==========================================
+  // PHASE 4: GEOSPATIAL INTELLIGENCE, ROUTING, TRACKING & NAVIGATION
+  // ==========================================
+
+  const KNOWN_GEOCODES = [
+    { name: 'Whitefield', latitude: 12.9863, longitude: 77.7381, address: 'Whitefield, Bengaluru, Karnataka 560066' },
+    { name: 'Indiranagar', latitude: 12.9716, longitude: 77.6412, address: 'Indiranagar, Bengaluru, Karnataka 560038' },
+    { name: 'Koramangala', latitude: 12.9352, longitude: 77.6245, address: 'Koramangala, Bengaluru, Karnataka 560034' },
+    { name: 'Electronic City', latitude: 12.8399, longitude: 77.6770, address: 'Electronic City, Bengaluru, Karnataka 560100' },
+    { name: 'Jayanagar', latitude: 12.9308, longitude: 77.5838, address: 'Jayanagar, Bengaluru, Karnataka 560041' },
+    { name: 'Majestic', latitude: 12.9767, longitude: 77.5713, address: 'Kempegowda Bus Station, Majestic, Bengaluru, Karnataka 560009' },
+    { name: 'Hebbal', latitude: 13.0358, longitude: 77.5970, address: 'Hebbal Flyover, Bengaluru, Karnataka 560024' },
+  ];
+
+  // 1. Geocoding & Reverse Geocoding
+  app.post('/api/v1/locations/geocode', (req: Request, res: Response) => {
+    const parse = GeocodeQuerySchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const query = parse.data.query.toLowerCase();
+    const matches = KNOWN_GEOCODES.filter((g) => g.name.toLowerCase().includes(query) || g.address.toLowerCase().includes(query));
+    if (matches.length > 0) {
+      return res.json({
+        success: true,
+        results: matches.map((m) => ({ ...m, confidence: 0.95 })),
+      });
+    }
+
+    // Fallback deterministic geocode around Bengaluru
+    const hash = crypto.createHash('md5').update(query).digest('hex');
+    const offsetLat = (parseInt(hash.substring(0, 4), 16) % 100) / 1000 - 0.05;
+    const offsetLon = (parseInt(hash.substring(4, 8), 16) % 100) / 1000 - 0.05;
+    return res.json({
+      success: true,
+      results: [
+        {
+          name: parse.data.query,
+          latitude: Number((12.9716 + offsetLat).toFixed(6)),
+          longitude: Number((77.6412 + offsetLon).toFixed(6)),
+          address: `${parse.data.query}, Bengaluru, Karnataka`,
+          confidence: 0.75,
+        },
+      ],
+    });
+  });
+
+  app.post('/api/v1/locations/reverse-geocode', (req: Request, res: Response) => {
+    const parse = ReverseGeocodeQuerySchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const { latitude, longitude } = parse.data;
+    // Find closest known landmark
+    let closest = KNOWN_GEOCODES[0];
+    let minDistance = Infinity;
+    for (const g of KNOWN_GEOCODES) {
+      const d = Math.hypot(g.latitude - latitude, g.longitude - longitude);
+      if (d < minDistance) {
+        minDistance = d;
+        closest = g;
+      }
+    }
+
+    return res.json({
+      success: true,
+      formattedAddress: minDistance < 0.03 ? closest.address : `Lat ${latitude.toFixed(4)}, Lon ${longitude.toFixed(4)}, Bengaluru, Karnataka`,
+      locality: closest.name,
+      city: 'Bengaluru',
+      state: 'Karnataka',
+      country: 'India',
+      postalCode: '560001',
+      latitude,
+      longitude,
+    });
+  });
+
+  // 2. Multimodal Route Planning
+  app.post('/api/v1/routes/calculate', (req: Request, res: Response) => {
+    const parse = CalculateRouteSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const { origin, destination, travelMode, considerTraffic } = parse.data;
+    const route = ProductionRoutingAdapter.calculateRoute(
+      origin,
+      destination,
+      (travelMode as TravelMode) || TravelMode.TWO_WHEELER,
+      Boolean(considerTraffic)
+    );
+    routes.push(route);
+    return res.json(route);
+  });
+
+  // 3. Travel Cost & Wage Optimization
+  app.post('/api/v1/routes/estimate', (req: Request, res: Response) => {
+    const { origin, destination, travelMode, wageOfferedPaise } = req.body;
+    if (!origin || !destination) {
+      return res.status(400).json({ error: 'Origin and destination coordinates required' });
+    }
+
+    const mode = (travelMode as TravelMode) || TravelMode.TWO_WHEELER;
+    const route = ProductionRoutingAdapter.calculateRoute(origin, destination, mode, false);
+
+    // Cost estimation per km in Indian paise
+    const distanceKm = route.distanceMeters / 1000;
+    let costPerKmPaise = 350; // ₹3.50/km for Two-Wheeler
+    if (mode === TravelMode.WALKING || mode === TravelMode.BICYCLE) costPerKmPaise = 0;
+    if (mode === TravelMode.AUTO_RICKSHAW) costPerKmPaise = 1500; // ₹15.00/km
+    if (mode === TravelMode.BUS) costPerKmPaise = 120; // ₹1.20/km (~₹25 flat avg)
+    if (mode === TravelMode.METRO) costPerKmPaise = 250; // ₹2.50/km (~₹40 avg)
+
+    const estimatedTravelCostPaise = Math.round(distanceKm * costPerKmPaise);
+    let netWagePaise = 0;
+    if (wageOfferedPaise) {
+      const gross = Number(wageOfferedPaise);
+      const platformFee = Math.round(gross * 0.05); // 5% platform fee
+      netWagePaise = Math.max(0, gross - estimatedTravelCostPaise - platformFee);
+    }
+
+    return res.json({
+      distanceMeters: route.distanceMeters,
+      durationSeconds: route.durationSeconds,
+      travelMode: mode,
+      estimatedTravelCostPaise,
+      wageOfferedPaise: wageOfferedPaise || 0,
+      netWagePaise,
+      travelDeductionPercentage: wageOfferedPaise ? Number(((estimatedTravelCostPaise / Number(wageOfferedPaise)) * 100).toFixed(1)) : 0,
+    });
+  });
+
+  // 4. Start Live GPS Tracking Session
+  app.post('/api/v1/assignments/:id/tracking/start', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const assignment = assignments.find((a) => a.id === req.params.id);
+    if (!assignment) return res.status(404).json({ error: 'Assignment not found' });
+
+    // Only assigned worker or authorized supervisor can start tracking
+    if (user.id !== assignment.workerId && user.primaryRole !== UserRole.SUPER_ADMIN) {
+      return res.status(403).json({ error: 'Only the assigned worker can activate live tracking' });
+    }
+
+    const parse = StartTrackingSessionSchema.safeParse({ assignmentId: assignment.id, ...req.body });
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    if (!parse.data.consentGranted) {
+      return res.status(400).json({ error: 'Explicit worker consent is required to start live tracking session' });
+    }
+
+    const travelMode = (parse.data.travelMode as TravelMode) || TravelMode.TWO_WHEELER;
+    let session = trackingSessions.find((s) => s.assignmentId === assignment.id);
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + (parse.data.estimatedDurationMinutes || 120) * 60 * 1000);
+
+    if (session) {
+      session.status = TrackingSessionStatus.ACTIVE;
+      session.travelMode = travelMode;
+      session.consentGranted = true;
+      session.startedAt = now.toISOString();
+      session.expiresAt = expiresAt.toISOString();
+    } else {
+      session = {
+        id: `trk_${Date.now()}`,
+        assignmentId: assignment.id,
+        workerId: assignment.workerId,
+        employerId: assignment.employerId,
+        status: TrackingSessionStatus.ACTIVE,
+        travelMode,
+        consentGranted: true,
+        startedAt: now.toISOString(),
+        expiresAt: expiresAt.toISOString(),
+        totalDistanceTraveledMeters: 0,
+      };
+      trackingSessions.push(session);
+    }
+
+    // Update journey state to EN_ROUTE
+    let journey = journeys.find((j) => j.assignmentId === assignment.id);
+    if (journey) {
+      journey.state = JourneyState.EN_ROUTE;
+      journey.events.push({
+        id: `jev_${Date.now()}`,
+        eventType: 'SESSION_ACTIVATED',
+        timestamp: now.toISOString(),
+        metadata: { travelMode },
+      });
+    }
+
+    return res.status(201).json(session);
+  });
+
+  // 5. Pause Tracking Session
+  app.post('/api/v1/assignments/:id/tracking/pause', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const session = trackingSessions.find((s) => s.assignmentId === req.params.id);
+    if (!session) return res.status(404).json({ error: 'Tracking session not found' });
+    if (session.workerId !== user.id && user.primaryRole !== UserRole.SUPER_ADMIN) {
+      return res.status(403).json({ error: 'Unauthorized to pause tracking session' });
+    }
+
+    session.status = TrackingSessionStatus.PAUSED;
+    return res.json(session);
+  });
+
+  // 6. Resume Tracking Session
+  app.post('/api/v1/assignments/:id/tracking/resume', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const session = trackingSessions.find((s) => s.assignmentId === req.params.id);
+    if (!session) return res.status(404).json({ error: 'Tracking session not found' });
+    if (session.workerId !== user.id && user.primaryRole !== UserRole.SUPER_ADMIN) {
+      return res.status(403).json({ error: 'Unauthorized to resume tracking session' });
+    }
+
+    session.status = TrackingSessionStatus.ACTIVE;
+    return res.json(session);
+  });
+
+  // 7. Stop Tracking Session (Revokes employer live location access)
+  app.post('/api/v1/assignments/:id/tracking/stop', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const assignment = assignments.find((a) => a.id === req.params.id);
+    if (!assignment) return res.status(404).json({ error: 'Assignment not found' });
+
+    const session = trackingSessions.find((s) => s.assignmentId === assignment.id);
+    if (!session) return res.status(404).json({ error: 'Tracking session not found' });
+
+    if (session.workerId !== user.id && session.employerId !== user.id && user.primaryRole !== UserRole.SUPER_ADMIN) {
+      return res.status(403).json({ error: 'Unauthorized to stop tracking session' });
+    }
+
+    session.status = TrackingSessionStatus.STOPPED;
+    return res.json({ success: true, message: 'Tracking session stopped and access revoked', session });
+  });
+
+  // 8. Tracking Session Status
+  app.get('/api/v1/assignments/:id/tracking/status', authenticate, (req: Request, res: Response) => {
+    const session = trackingSessions.find((s) => s.assignmentId === req.params.id);
+    if (!session) return res.status(404).json({ error: 'Tracking session not found' });
+    return res.json(session);
+  });
+
+  // 9. Live Worker Location Query (Strict RBAC Guard: Worker & Assignment Employer Only)
+  app.get('/api/v1/assignments/:id/tracking/location', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const assignment = assignments.find((a) => a.id === req.params.id);
+    if (!assignment) return res.status(404).json({ error: 'Assignment not found' });
+
+    // Authorization: Only assigned worker, hiring employer, or super admin
+    const isWorker = user.id === assignment.workerId;
+    const isEmployer = user.id === assignment.employerId;
+    const isAdmin = user.primaryRole === UserRole.SUPER_ADMIN;
+
+    if (!isWorker && !isEmployer && !isAdmin) {
+      return res.status(403).json({ error: 'Access denied: You are not authorized to view live location for this assignment' });
+    }
+
+    const session = trackingSessions.find((s) => s.assignmentId === assignment.id);
+    if (!session || session.status !== TrackingSessionStatus.ACTIVE) {
+      return res.json({
+        active: false,
+        location: null,
+        message: 'Tracking session is not currently active',
+      });
+    }
+
+    return res.json({
+      active: true,
+      travelMode: session.travelMode,
+      location: session.lastKnownLocation || null,
+      totalDistanceTraveledMeters: session.totalDistanceTraveledMeters,
+      startedAt: session.startedAt,
+      expiresAt: session.expiresAt,
+    });
+  });
+
+  // 10. Ingest GPS Telemetry Reading
+  app.post('/api/v1/tracking/:id/telemetry', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const session = trackingSessions.find((s) => s.id === req.params.id || s.assignmentId === req.params.id);
+    if (!session) return res.status(404).json({ error: 'Tracking session not found' });
+
+    if (session.workerId !== user.id && user.primaryRole !== UserRole.SUPER_ADMIN) {
+      return res.status(403).json({ error: 'Unauthorized to post telemetry for this session' });
+    }
+
+    if (session.status !== TrackingSessionStatus.ACTIVE) {
+      return res.status(400).json({ error: `Cannot record telemetry for ${session.status} session` });
+    }
+
+    const bodyLocation = req.body.location || req.body;
+    const rawData = {
+      assignmentId: session.assignmentId,
+      sessionId: session.id,
+      latitude: bodyLocation.latitude,
+      longitude: bodyLocation.longitude,
+      accuracyMeters: bodyLocation.accuracyMeters ?? 10,
+      speedMps: bodyLocation.speedMps,
+      headingDegrees: bodyLocation.headingDegrees,
+      altitudeMeters: bodyLocation.altitudeMeters,
+      sequenceNumber: bodyLocation.sequenceNumber ?? req.body.sequenceNumber ?? 0,
+      batteryLevel: req.body.batteryLevel ?? bodyLocation.batteryLevel,
+      recordedAt: bodyLocation.recordedAt || new Date().toISOString(),
+    };
+
+    const parse = LocationTelemetryUpdateSchema.safeParse(rawData);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const rawLocation: LocationPointDto = {
+      latitude: parse.data.latitude,
+      longitude: parse.data.longitude,
+      accuracyMeters: parse.data.accuracyMeters,
+      speedMps: parse.data.speedMps,
+      headingDegrees: parse.data.headingDegrees,
+      altitudeMeters: parse.data.altitudeMeters,
+      recordedAt: parse.data.recordedAt,
+    };
+    const qualityCheck = LocationQualityInspector.inspectReading(rawLocation, session.lastKnownLocation);
+
+    if (!qualityCheck.isValid) {
+      return res.status(400).json({
+        success: false,
+        rejected: true,
+        quality: qualityCheck.quality,
+        error: qualityCheck.reason,
+      });
+    }
+
+    // Apply coordinate smoothing
+    const smoothed = LocationQualityInspector.smoothCoordinate(rawLocation, session.lastKnownLocation);
+    const finalLocation: LocationPointDto = {
+      latitude: smoothed.latitude,
+      longitude: smoothed.longitude,
+      accuracyMeters: rawLocation.accuracyMeters,
+      speedMps: qualityCheck.speedMpsCalculated ?? rawLocation.speedMps,
+      headingDegrees: rawLocation.headingDegrees,
+      altitudeMeters: rawLocation.altitudeMeters,
+      batteryLevel: parse.data.batteryLevel,
+      recordedAt: rawLocation.recordedAt,
+    };
+
+    // Calculate distance delta
+    if (session.lastKnownLocation) {
+      const delta = SandboxRoutingAdapter.calculateHaversineDistanceMeters(session.lastKnownLocation, finalLocation);
+      session.totalDistanceTraveledMeters += delta;
+    }
+    session.lastKnownLocation = finalLocation;
+
+    // Route deviation check if active route exists
+    const activeRoute = routes[0];
+    let isDeviated = false;
+    if (activeRoute && activeRoute.polylineCoordinates) {
+      const devCheck = ProductionRoutingAdapter.isRouteDeviated(finalLocation, activeRoute.polylineCoordinates, 120);
+      isDeviated = devCheck.isDeviated;
+    }
+
+    // Geofence check against assignment worksite
+    const assignment = assignments.find((a) => a.id === session.assignmentId);
+    let geofenceStatus: GeofenceStatusDto | null = null;
+    if (assignment && assignment.worksite) {
+      geofenceStatus = GeofenceEngine.evaluateGeofence(finalLocation, assignment.worksite.location, assignment.worksite.geofenceRadiusMeters || 75);
+    }
+
+    // Append to telemetry logs
+    const logs = telemetryLogs.get(session.id) || [];
+    logs.push(finalLocation);
+    telemetryLogs.set(session.id, logs);
+
+    return res.json({
+      success: true,
+      quality: qualityCheck.quality,
+      lastKnownLocation: finalLocation,
+      totalDistanceTraveledMeters: session.totalDistanceTraveledMeters,
+      isDeviated,
+      geofenceStatus,
+    });
+  });
+
+  // 11. Batch Ingest Offline Telemetry Breadcrumbs
+  app.post('/api/v1/tracking/:id/telemetry/batch', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const session = trackingSessions.find((s) => s.id === req.params.id || s.assignmentId === req.params.id);
+    if (!session) return res.status(404).json({ error: 'Tracking session not found' });
+
+    if (session.workerId !== user.id && user.primaryRole !== UserRole.SUPER_ADMIN) {
+      return res.status(403).json({ error: 'Unauthorized to post batch telemetry' });
+    }
+
+    const parse = BatchLocationTelemetrySchema.safeParse({ assignmentId: session.assignmentId, ...req.body });
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const rawList = parse.data.telemetryPoints || parse.data.breadcrumbs || [];
+    const sortedCrumbs = [...rawList].sort((a, b) => (a.sequenceNumber ?? 0) - (b.sequenceNumber ?? 0));
+    let processed = 0;
+    let prevLoc = session.lastKnownLocation;
+
+    for (const item of sortedCrumbs) {
+      const loc: LocationPointDto = item.location
+        ? {
+            latitude: item.location.latitude,
+            longitude: item.location.longitude,
+            accuracyMeters: item.location.accuracyMeters ?? 10,
+            speedMps: item.location.speedMps,
+            headingDegrees: item.location.headingDegrees,
+            altitudeMeters: item.location.altitudeMeters,
+            recordedAt: item.location.recordedAt || item.capturedAt || new Date().toISOString(),
+          }
+        : {
+            latitude: item.latitude,
+            longitude: item.longitude,
+            accuracyMeters: item.accuracyMeters ?? 10,
+            speedMps: item.speedMps,
+            headingDegrees: item.headingDegrees,
+            altitudeMeters: item.altitudeMeters,
+            recordedAt: item.recordedAt || new Date().toISOString(),
+          };
+
+      const quality = LocationQualityInspector.inspectReading(loc, prevLoc);
+      if (quality.isValid) {
+        if (prevLoc) {
+          const delta = SandboxRoutingAdapter.calculateHaversineDistanceMeters(prevLoc, loc);
+          session.totalDistanceTraveledMeters += delta;
+        }
+        session.lastKnownLocation = loc;
+        prevLoc = loc;
+        processed++;
+      }
+    }
+
+    OfflineBreadcrumbBuffer.markSynced(session.id);
+
+    return res.json({
+      success: true,
+      processedCount: processed,
+      totalSubmitted: sortedCrumbs.length,
+      syncedAt: new Date().toISOString(),
+      lastKnownLocation: session.lastKnownLocation,
+      totalDistanceTraveledMeters: session.totalDistanceTraveledMeters,
+    });
+  });
+
+  // 12. Dynamic ETA Query
+  app.get('/api/v1/assignments/:id/eta', authenticate, (req: Request, res: Response) => {
+    const assignment = assignments.find((a) => a.id === req.params.id);
+    if (!assignment) return res.status(404).json({ error: 'Assignment not found' });
+
+    const session = trackingSessions.find((s) => s.assignmentId === assignment.id);
+    const workerLoc = session?.lastKnownLocation || { latitude: 12.9716, longitude: 77.6412, recordedAt: new Date().toISOString(), accuracyMeters: 10 };
+    const worksiteLoc = assignment.worksite?.location || { latitude: 12.9863, longitude: 77.7381 };
+
+    const eta = DynamicETAEngine.computeETA(
+      workerLoc,
+      worksiteLoc,
+      session?.travelMode || TravelMode.TWO_WHEELER,
+      session?.lastKnownLocation?.speedMps
+    );
+
+    return res.json({ ...eta, assignmentId: assignment.id });
+  });
+
+  // 13. Journey Timeline & State
+  app.get('/api/v1/assignments/:id/journey', authenticate, (req: Request, res: Response) => {
+    const journey = journeys.find((j) => j.assignmentId === req.params.id);
+    if (!journey) return res.status(404).json({ error: 'Journey not found' });
+    const session = trackingSessions.find((s) => s.assignmentId === req.params.id);
+
+    return res.json({
+      journey,
+      sessionStatus: session?.status || TrackingSessionStatus.INITIATED,
+      lastKnownLocation: session?.lastKnownLocation || null,
+    });
+  });
+
+  // 14. Geofence Arrival Confirmation
+  app.post('/api/v1/assignments/:id/arrival/confirm', authenticate, (req: Request, res: Response) => {
+    const assignment = assignments.find((a) => a.id === req.params.id);
+    if (!assignment) return res.status(404).json({ error: 'Assignment not found' });
+
+    const { location } = req.body;
+    if (!location || typeof location.latitude !== 'number' || typeof location.longitude !== 'number') {
+      return res.status(400).json({ error: 'Current GPS location required for arrival confirmation' });
+    }
+
+    const worksiteLoc = assignment.worksite?.location || { latitude: 12.9863, longitude: 77.7381 };
+    const radius = assignment.worksite?.geofenceRadiusMeters || 75;
+    const geofence = GeofenceEngine.evaluateGeofence(location, worksiteLoc, radius);
+
+    if (!geofence.isInside) {
+      return res.status(400).json({
+        verified: false,
+        error: `Outside worksite geofence perimeter. Distance: ${geofence.distanceToCenterMeters}m (Perimeter: ${radius}m)`,
+        distanceToCenterMeters: geofence.distanceToCenterMeters,
+      });
+    }
+
+    // Transition journey and assignment status
+    let journey = journeys.find((j) => j.assignmentId === assignment.id);
+    if (journey) {
+      journey.state = JourneyState.ARRIVED;
+      journey.events.push({
+        id: `jev_${Date.now()}`,
+        eventType: 'GEOFENCE_ARRIVED',
+        timestamp: new Date().toISOString(),
+        location,
+        metadata: { distanceToCenterMeters: geofence.distanceToCenterMeters },
+      });
+    }
+    assignment.status = AssignmentStatus.IN_PROGRESS;
+
+    return res.json({
+      verified: true,
+      state: JourneyState.ARRIVED,
+      arrivedAt: new Date().toISOString(),
+      distanceToCenterMeters: geofence.distanceToCenterMeters,
+    });
+  });
+
+  // 15. Workforce Arrival Control Tower (Multi-Worker Dashboard for Employers)
+  app.get('/api/v1/organizations/:id/control-tower', authenticate, (req: Request, res: Response) => {
+    const orgId = req.params.id;
+    const summaries: WorkforceArrivalSummaryDto[] = [];
+
+    for (const a of assignments) {
+      const worker = workerProfiles.find((w) => w.userId === a.workerId || w.id === a.workerId);
+      const session = trackingSessions.find((s) => s.assignmentId === a.id);
+      const journey = journeys.find((j) => j.assignmentId === a.id);
+      const worksite = a.worksite || worksites[0];
+
+      const workerLoc = session?.lastKnownLocation || { latitude: 12.9716, longitude: 77.6412, recordedAt: new Date().toISOString(), accuracyMeters: 10 };
+      const eta = DynamicETAEngine.computeETA(workerLoc, worksite.location, session?.travelMode || TravelMode.TWO_WHEELER);
+
+      summaries.push({
+        workerId: a.workerId,
+        workerName: worker?.user?.fullName || 'Ramesh Kumar',
+        trade: worker?.primarySkill || SkillCategory.MASON,
+        assignmentId: a.id,
+        worksiteName: worksite.title,
+        journeyState: journey?.state || JourneyState.EN_ROUTE,
+        travelMode: session?.travelMode || TravelMode.TWO_WHEELER,
+        etaMinutes: Math.round(eta.remainingDurationSeconds / 60),
+        distanceRemainingMeters: eta.remainingDistanceMeters,
+        isDelayed: false,
+        delayMinutes: 0,
+      });
+    }
+
+    return res.json({
+      organizationId: orgId,
+      timestamp: new Date().toISOString(),
+      activeEnRouteCount: summaries.filter((s) => s.journeyState === JourneyState.EN_ROUTE).length,
+      arrivedCount: summaries.filter((s) => s.journeyState === JourneyState.ARRIVED).length,
+      workforce: summaries,
+    });
+  });
+
+  // 16. Emergency Location Sharing (Safety Controls)
+  app.post('/api/v1/safety/emergency-share', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const parse = EmergencyLocationShareSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const session = EmergencyLocationSharingService.createEmergencySession(
+      user.id,
+      parse.data.contactName,
+      parse.data.contactPhone,
+      parse.data.durationMinutes || 120,
+      parse.data.initialLocation
+    );
+
+    return res.status(201).json({
+      ...session,
+      shareableUrl: `https://kaamsetu.app/safety/emergency-share/${session.token}`,
+    });
+  });
+
+  // 17. Public Emergency Location Resolution (No Auth Required)
+  app.get('/api/v1/safety/emergency-share/:token', (req: Request, res: Response) => {
+    const session = EmergencyLocationSharingService.getSession(req.params.token);
+    if (!session) {
+      return res.status(404).json({ error: 'Emergency sharing link has expired or been revoked' });
+    }
+
+    // Resolve worker name safely
+    const worker = users.find((u) => u.id === session.workerId);
+    return res.json({
+      session,
+      workerName: worker?.fullName || 'Kaam Setu Worker',
+      active: true,
+    });
+  });
+
+  // 18. Revoke Emergency Session
+  app.delete('/api/v1/safety/emergency-share/:token', authenticate, (req: Request, res: Response) => {
+    const revoked = EmergencyLocationSharingService.revokeSession(req.params.token);
+    if (!revoked) {
+      return res.status(404).json({ error: 'Emergency sharing session not found' });
+    }
+    return res.json({ success: true, message: 'Emergency location sharing session revoked' });
   });
 
   return app;

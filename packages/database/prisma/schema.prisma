@@ -190,6 +190,49 @@ enum NotificationType {
   JOB_FILLED
   AGREEMENT_CREATED
   PAYMENT_RECEIVED
+  TRACKING_STARTED
+  TRACKING_STOPPED
+  JOURNEY_DELAYED
+  GEOFENCE_ARRIVED
+}
+
+enum TravelMode {
+  WALKING
+  BICYCLE
+  TWO_WHEELER
+  AUTO_RICKSHAW
+  CAR
+  BUS
+  METRO
+  TRANSIT
+}
+
+enum JourneyState {
+  NOT_STARTED
+  PREPARING
+  EN_ROUTE
+  NEAR_WORKSITE
+  ARRIVED
+  CHECKED_IN
+  WORKING
+  COMPLETED
+  CANCELLED
+}
+
+enum TrackingSessionStatus {
+  INITIATED
+  ACTIVE
+  PAUSED
+  STOPPED
+  EXPIRED
+  REVOKED
+}
+
+enum LocationQuality {
+  HIGH
+  ACCEPTABLE
+  LOW
+  REJECTED_IMPLAUSIBLE
 }
 
 model User {
@@ -855,4 +898,113 @@ model AuditLog {
   createdAt  DateTime @default(now())
 
   @@index([userId, action, createdAt])
+}
+
+// Phase 4: Geospatial Intelligence & Tracking Models
+
+model TrackingSession {
+  id                         String                @id @default(uuid())
+  assignmentId               String
+  workerId                   String
+  employerId                 String
+  status                     TrackingSessionStatus @default(INITIATED)
+  travelMode                 TravelMode            @default(TWO_WHEELER)
+  consentGranted             Boolean               @default(true)
+  startedAt                  DateTime              @default(now())
+  expiresAt                  DateTime
+  pausedAt                   DateTime?
+  resumedAt                  DateTime?
+  stoppedAt                  DateTime?
+  totalDistanceTraveledMeters Int                  @default(0)
+  createdAt                  DateTime              @default(now())
+  updatedAt                  DateTime              @updatedAt
+
+  telemetry                  LocationTelemetry[]
+
+  @@index([assignmentId, status])
+  @@index([workerId, status])
+}
+
+model LocationTelemetry {
+  id              String          @id @default(uuid())
+  sessionId       String
+  session         TrackingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  latitude        Float
+  longitude       Float
+  accuracyMeters  Float
+  speedMps        Float?
+  headingDegrees  Float?
+  altitudeMeters  Float?
+  sequenceNumber  Int             @default(0)
+  quality         LocationQuality @default(HIGH)
+  recordedAt      DateTime
+  receivedAt      DateTime        @default(now())
+
+  @@index([sessionId, recordedAt])
+  @@index([sessionId, sequenceNumber])
+}
+
+model Journey {
+  id                   String       @id @default(uuid())
+  assignmentId         String       @unique
+  workerId             String
+  worksiteId           String
+  state                JourneyState @default(NOT_STARTED)
+  travelMode           TravelMode   @default(TWO_WHEELER)
+  originLatitude       Float
+  originLongitude      Float
+  destinationLatitude  Float
+  destinationLongitude Float
+  distanceMeters       Int
+  durationSeconds      Int
+  startedAt            DateTime?
+  arrivedAt            DateTime?
+  completedAt          DateTime?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  events               JourneyEvent[]
+}
+
+model JourneyEvent {
+  id          String       @id @default(uuid())
+  journeyId   String
+  journey     Journey      @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  fromState   JourneyState
+  toState     JourneyState
+  latitude    Float
+  longitude   Float
+  reason      String?
+  timestamp   DateTime     @default(now())
+
+  @@index([journeyId, timestamp])
+}
+
+model EmergencySharingSession {
+  id           String   @id @default(uuid())
+  token        String   @unique
+  workerId     String
+  contactName  String
+  contactPhone String
+  latitude     Float?
+  longitude    Float?
+  expiresAt    DateTime
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  @@index([token, isActive, expiresAt])
+}
+
+model OfflineBreadcrumb {
+  id              String   @id @default(uuid())
+  sessionId       String
+  sequenceNumber  Int
+  latitude        Float
+  longitude       Float
+  accuracyMeters  Float
+  deviceTimestamp DateTime
+  isSynced        Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  @@index([sessionId, sequenceNumber])
 }

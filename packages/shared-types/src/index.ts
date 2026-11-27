@@ -199,6 +199,89 @@ export const SupportedLanguage = {
 } as const;
 export type SupportedLanguage = (typeof SupportedLanguage)[keyof typeof SupportedLanguage];
 
+/**
+ * Phase 4: Travel Modes for Multimodal Routing Engine
+ */
+export const TravelMode = {
+  WALKING: 'WALKING',
+  BICYCLE: 'BICYCLE',
+  TWO_WHEELER: 'TWO_WHEELER',
+  AUTO_RICKSHAW: 'AUTO_RICKSHAW',
+  CAR: 'CAR',
+  BUS: 'BUS',
+  METRO: 'METRO',
+  TRANSIT: 'TRANSIT',
+} as const;
+export type TravelMode = (typeof TravelMode)[keyof typeof TravelMode];
+
+/**
+ * Phase 4: Journey States for Real-Time Workforce Navigation & Dispatch
+ */
+export const JourneyState = {
+  NOT_STARTED: 'NOT_STARTED',
+  PREPARING: 'PREPARING',
+  EN_ROUTE: 'EN_ROUTE',
+  NEAR_WORKSITE: 'NEAR_WORKSITE',
+  ARRIVED: 'ARRIVED',
+  CHECKED_IN: 'CHECKED_IN',
+  WORKING: 'WORKING',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED',
+} as const;
+export type JourneyState = (typeof JourneyState)[keyof typeof JourneyState];
+
+/**
+ * Phase 4: Assignment-Scoped Tracking Session Status
+ */
+export const TrackingSessionStatus = {
+  INITIATED: 'INITIATED',
+  ACTIVE: 'ACTIVE',
+  PAUSED: 'PAUSED',
+  STOPPED: 'STOPPED',
+  EXPIRED: 'EXPIRED',
+  REVOKED: 'REVOKED',
+} as const;
+export type TrackingSessionStatus = (typeof TrackingSessionStatus)[keyof typeof TrackingSessionStatus];
+
+/**
+ * Phase 4: Location Telemetry Quality Intelligence
+ */
+export const LocationQuality = {
+  HIGH: 'HIGH',
+  ACCEPTABLE: 'ACCEPTABLE',
+  LOW: 'LOW',
+  REJECTED_IMPLAUSIBLE: 'REJECTED_IMPLAUSIBLE',
+} as const;
+export type LocationQuality = (typeof LocationQuality)[keyof typeof LocationQuality];
+
+/**
+ * Phase 4: Turn-by-Turn Navigation Maneuvers
+ */
+export const ManeuverType = {
+  DEPART: 'DEPART',
+  CONTINUE: 'CONTINUE',
+  TURN_LEFT: 'TURN_LEFT',
+  TURN_RIGHT: 'TURN_RIGHT',
+  TURN_SLIGHT_LEFT: 'TURN_SLIGHT_LEFT',
+  TURN_SLIGHT_RIGHT: 'TURN_SLIGHT_RIGHT',
+  UTURN: 'UTURN',
+  ROUNDABOUT: 'ROUNDABOUT',
+  ARRIVE: 'ARRIVE',
+} as const;
+export type ManeuverType = (typeof ManeuverType)[keyof typeof ManeuverType];
+
+/**
+ * Phase 4: Traffic Data Status
+ */
+export const TrafficStatus = {
+  LIVE_TRAFFIC: 'LIVE_TRAFFIC',
+  NO_TRAFFIC_DATA: 'NO_TRAFFIC_DATA',
+  CONGESTED: 'CONGESTED',
+  MODERATE: 'MODERATE',
+  CLEAR: 'CLEAR',
+} as const;
+export type TrafficStatus = (typeof TrafficStatus)[keyof typeof TrafficStatus];
+
 export const NotificationType = {
   JOB_INVITATION: 'JOB_INVITATION',
   APPLICATION_RECEIVED: 'APPLICATION_RECEIVED',
@@ -263,7 +346,7 @@ export interface WorkerSkillDto {
   skillId: string;
   skillCode: SkillCategory;
   name: string;
-  proficiencyLevel: 'HELPER' | 'BASIC' | 'INTERMEDIATE' | 'SKILLED' | 'MASTER';
+  proficiencyLevel: 'HELPER' | 'BEGINNER' | 'BASIC' | 'INTERMEDIATE' | 'SKILLED' | 'EXPERT' | 'MASTER';
   yearsExperience: number;
   isVerified: boolean;
   verificationSource?: string;
@@ -347,7 +430,7 @@ export interface JobDto {
   employmentType: EmploymentType;
   urgency: HiringUrgency;
   requiredSkills: SkillCategory[];
-  preferredProficiency?: 'HELPER' | 'BASIC' | 'INTERMEDIATE' | 'SKILLED' | 'MASTER';
+  preferredProficiency?: 'HELPER' | 'BEGINNER' | 'BASIC' | 'INTERMEDIATE' | 'SKILLED' | 'EXPERT' | 'MASTER';
   experienceYearsRequired: number;
   wageType: WageType;
   wageOfferedPaise: number; // Strictly in integer paise
@@ -720,4 +803,139 @@ export function canTransitionAssignment(
   };
 
   return validTransitions[current]?.includes(target) ?? false;
+}
+
+/**
+ * Phase 4: Location Telemetry & Real-Time Tracking Interfaces
+ */
+export interface LocationPointDto {
+  latitude: number;
+  longitude: number;
+  accuracyMeters: number;
+  speedMps?: number;
+  headingDegrees?: number;
+  altitudeMeters?: number;
+  sequenceNumber?: number;
+  recordedAt: string;
+  quality?: LocationQuality;
+}
+
+export interface TrackingSessionDto {
+  id: string;
+  assignmentId: string;
+  workerId: string;
+  employerId: string;
+  status: TrackingSessionStatus;
+  travelMode: TravelMode;
+  consentGranted: boolean;
+  startedAt: string;
+  expiresAt: string;
+  pausedAt?: string;
+  resumedAt?: string;
+  stoppedAt?: string;
+  lastKnownLocation?: LocationPointDto;
+  totalDistanceTraveledMeters: number;
+}
+
+export interface RouteStepDto {
+  instruction: string;
+  distanceMeters: number;
+  durationSeconds: number;
+  maneuver: ManeuverType;
+  turnBearing?: number;
+  location: GeoPoint;
+}
+
+export interface RouteDto {
+  routeId: string;
+  origin: GeoPoint;
+  destination: GeoPoint;
+  distanceMeters: number;
+  durationSeconds: number;
+  travelMode: TravelMode;
+  polylineCoordinates: GeoPoint[];
+  steps: RouteStepDto[];
+  trafficStatus: TrafficStatus;
+  isDeviationReroute: boolean;
+  provider: string; // 'OSRM' | 'VALHALLA' | 'KAAM_SETU_INTERNAL'
+  calculatedAt: string;
+}
+
+export interface ETAResultDto {
+  assignmentId: string;
+  estimatedArrivalTimestamp: string;
+  remainingDurationSeconds: number;
+  remainingDistanceMeters: number;
+  travelMode: TravelMode;
+  trafficStatus: TrafficStatus;
+  trafficDelaySeconds: number;
+  confidence: number; // 0.0 to 1.0
+  isStale: boolean;
+  calculatedAt: string;
+}
+
+export interface GeofenceStatusDto {
+  worksiteId: string;
+  isInside: boolean;
+  distanceToCenterMeters: number;
+  radiusMeters: number;
+  dwellTimeSeconds: number;
+  verifiedArrival: boolean;
+  timestamp: string;
+}
+
+export interface EmergencySharingSessionDto {
+  token: string;
+  workerId: string;
+  contactName: string;
+  contactPhone: string;
+  expiresAt: string;
+  isActive: boolean;
+  createdAt: string;
+  lastLocation?: LocationPointDto;
+}
+
+export interface OfflineLocationBreadcrumbDto {
+  sessionId: string;
+  sequenceNumber: number;
+  latitude: number;
+  longitude: number;
+  accuracyMeters: number;
+  deviceTimestamp: string;
+  synced: boolean;
+}
+
+export interface WorkforceArrivalSummaryDto {
+  assignmentId: string;
+  workerId: string;
+  workerName: string;
+  trade: SkillCategory;
+  journeyState: JourneyState;
+  distanceRemainingMeters: number;
+  etaTimestamp: string;
+  isDelayed: boolean;
+  isInsideGeofence: boolean;
+  lastUpdate: string;
+}
+
+/**
+ * Validates state transitions in the Workforce Journey Lifecycle (Phase 4 Section 19)
+ */
+export function canTransitionJourney(
+  current: JourneyState,
+  target: JourneyState
+): boolean {
+  const transitions: Record<JourneyState, JourneyState[]> = {
+    [JourneyState.NOT_STARTED]: [JourneyState.PREPARING, JourneyState.EN_ROUTE, JourneyState.CANCELLED],
+    [JourneyState.PREPARING]: [JourneyState.EN_ROUTE, JourneyState.CANCELLED],
+    [JourneyState.EN_ROUTE]: [JourneyState.NEAR_WORKSITE, JourneyState.ARRIVED, JourneyState.CANCELLED],
+    [JourneyState.NEAR_WORKSITE]: [JourneyState.ARRIVED, JourneyState.EN_ROUTE, JourneyState.CANCELLED],
+    [JourneyState.ARRIVED]: [JourneyState.CHECKED_IN, JourneyState.EN_ROUTE, JourneyState.CANCELLED],
+    [JourneyState.CHECKED_IN]: [JourneyState.WORKING, JourneyState.CANCELLED],
+    [JourneyState.WORKING]: [JourneyState.COMPLETED, JourneyState.CANCELLED],
+    [JourneyState.COMPLETED]: [],
+    [JourneyState.CANCELLED]: [],
+  };
+
+  return transitions[current]?.includes(target) ?? false;
 }

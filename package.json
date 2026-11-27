@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
-    "test": "node --test tests/unit/core_engine.test.mjs tests/unit/auth_security.test.mjs",
+    "test": "node --test tests/unit/core_engine.test.mjs tests/unit/auth_security.test.mjs tests/unit/marketplace_engine.test.mjs tests/unit/geospatial_tracking.test.mjs",
     "lint": "turbo run lint",
     "check-types": "turbo run check-types"
   },

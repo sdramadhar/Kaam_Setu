@@ -237,3 +237,88 @@ export const CreatePaymentOrderSchema = z.object({
   amountPaise: z.number().int().positive(),
   idempotencyKey: z.string().min(8).max(128),
 });
+
+/**
+ * Phase 4: Location Telemetry & Multimodal Routing Schemas
+ */
+export const LocationTelemetryUpdateSchema = z.object({
+  assignmentId: z.string().optional(),
+  sessionId: z.string().optional(),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  accuracyMeters: z.number().min(0).max(1000).default(10),
+  speedMps: z.number().min(0).max(150).optional(),
+  headingDegrees: z.number().min(0).max(360).optional(),
+  altitudeMeters: z.number().optional(),
+  sequenceNumber: z.number().int().min(0).default(0),
+  batteryLevel: z.number().min(0).max(100).optional(),
+  recordedAt: z.string().datetime().or(z.string().regex(/^\d{4}-\d{2}-\d{2}/)),
+});
+
+export const BatchLocationTelemetrySchema = z.object({
+  assignmentId: z.string().optional(),
+  sessionId: z.string().optional(),
+  telemetryPoints: z.array(LocationTelemetryUpdateSchema).optional(),
+  breadcrumbs: z.array(z.any()).optional(),
+}).refine((data) => (data.telemetryPoints && data.telemetryPoints.length > 0) || (data.breadcrumbs && data.breadcrumbs.length > 0), {
+  message: 'Either telemetryPoints or breadcrumbs must be provided with at least 1 point',
+});
+
+export const CalculateRouteSchema = z.object({
+  origin: GeoPointSchema,
+  destination: GeoPointSchema,
+  travelMode: z.enum([
+    'WALKING',
+    'BICYCLE',
+    'TWO_WHEELER',
+    'AUTO_RICKSHAW',
+    'CAR',
+    'BUS',
+    'METRO',
+    'TRANSIT',
+  ]).default('TWO_WHEELER'),
+  considerTraffic: z.boolean().default(false),
+});
+
+export const StartTrackingSessionSchema = z.object({
+  assignmentId: z.string().optional(),
+  consentGranted: z.boolean().refine((val) => val === true, 'Tracking consent must be explicitly granted'),
+  travelMode: z.enum([
+    'WALKING',
+    'BICYCLE',
+    'TWO_WHEELER',
+    'AUTO_RICKSHAW',
+    'CAR',
+    'BUS',
+    'TRANSIT',
+  ]).default('TWO_WHEELER'),
+  estimatedDurationMinutes: z.number().min(1).max(1440).optional(),
+  initialLocation: GeoPointSchema.optional(),
+});
+
+export const GeofenceEventSchema = z.object({
+  worksiteId: z.string(),
+  assignmentId: z.string().optional(),
+  location: GeoPointSchema,
+  eventType: z.enum(['ENTRY', 'EXIT', 'DWELL']),
+  dwellTimeSeconds: z.number().min(0).default(0),
+  timestamp: z.string().datetime().or(z.string().regex(/^\d{4}-\d{2}-\d{2}/)),
+});
+
+export const EmergencyLocationShareSchema = z.object({
+  contactName: z.string().min(2).max(100),
+  contactPhone: PhoneNumberSchema,
+  durationMinutes: z.number().int().min(15).max(720).default(120),
+  initialLocation: GeoPointSchema.optional(),
+});
+
+export const GeocodeQuerySchema = z.object({
+  query: z.string().min(2).max(255),
+  city: z.string().default('Bengaluru'),
+  limit: z.coerce.number().int().min(1).max(10).default(5),
+});
+
+export const ReverseGeocodeQuerySchema = z.object({
+  latitude: z.coerce.number().min(-90).max(90),
+  longitude: z.coerce.number().min(-180).max(180),
+});
