@@ -322,3 +322,82 @@ export const ReverseGeocodeQuerySchema = z.object({
   latitude: z.coerce.number().min(-90).max(90),
   longitude: z.coerce.number().min(-180).max(180),
 });
+
+/**
+ * Phase 5 Validation Schemas (AI, Rozgar Copilot & Multilingual Voice)
+ */
+
+export const CreateAiConversationSchema = z.object({
+  initialLanguage: z.enum(['en-IN', 'hi-IN', 'kn-IN']).default('hi-IN'),
+  contextJobId: z.string().optional(),
+  title: z.string().max(128).optional(),
+});
+
+export const SendAiMessageSchema = z.object({
+  conversationId: z.string().optional(),
+  message: z.string().min(1, 'Message cannot be empty').max(2000),
+  language: z.enum(['en-IN', 'hi-IN', 'kn-IN']).default('hi-IN'),
+  audioBase64: z.string().optional(),
+});
+
+export const ConfirmAiActionSchema = z.object({
+  actionToken: z.string().regex(/^act_[a-zA-Z0-9_\-]+$/, 'Invalid action confirmation token format'),
+  approved: z.boolean(),
+  reason: z.string().max(255).optional(),
+});
+
+export const TranscribeSpeechSchema = z.object({
+  audioBase64: z.string().min(1, 'Audio payload required'),
+  format: z.enum(['wav', 'mp3', 'webm', 'ogg', 'm4a']).default('webm'),
+  language: z.enum(['en-IN', 'hi-IN', 'kn-IN']).optional(),
+});
+
+export const SynthesizeSpeechSchema = z.object({
+  text: z.string().min(1).max(2000),
+  language: z.enum(['en-IN', 'hi-IN', 'kn-IN']).default('hi-IN'),
+  voiceGender: z.enum(['MALE', 'FEMALE']).default('FEMALE'),
+});
+
+export const SemanticSearchJobsSchema = z.object({
+  query: z.string().min(1).max(500),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
+  radiusKm: z.number().min(1).max(50).default(15),
+  minDailyWagePaise: z.number().int().min(0).optional(),
+  tradeCategory: z.nativeEnum(SkillCategory).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+});
+
+export const SemanticSearchWorkersSchema = z.object({
+  query: z.string().min(1).max(500),
+  tradeCategory: z.nativeEnum(SkillCategory).optional(),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
+  radiusKm: z.number().min(1).max(50).default(15),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+});
+
+export const RecommendCrewSchema = z.object({
+  jobId: z.string().optional(),
+  requiredTrades: z.array(z.object({
+    trade: z.nativeEnum(SkillCategory),
+    count: z.number().int().min(1).max(20),
+  })).min(1, 'At least one trade is required'),
+  totalBudgetPaise: z.number().int().min(50000).max(10000000), // ₹500 to ₹100,000
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  maxDistanceKm: z.number().min(1).max(50).default(20),
+});
+
+export const VoiceWageCounterofferSchema = z.object({
+  applicationId: z.string(),
+  spokenText: z.string().min(1),
+  language: z.enum(['en-IN', 'hi-IN', 'kn-IN']).default('hi-IN'),
+});
+
+export const VoiceOnboardingUpdateSchema = z.object({
+  transcript: z.string().min(2),
+  language: z.enum(['en-IN', 'hi-IN', 'kn-IN']).default('hi-IN'),
+  currentProfile: z.record(z.unknown()).optional(),
+});
+

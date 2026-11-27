@@ -1008,3 +1008,160 @@ model OfflineBreadcrumb {
 
   @@index([sessionId, sequenceNumber])
 }
+
+// ---------------------------------------------------------------------------
+// Phase 5: AI, Rozgar Copilot, Multilingual Voice, Skill Passport & MLOps
+// ---------------------------------------------------------------------------
+
+enum AiSenderRole {
+  USER
+  ASSISTANT
+  SYSTEM
+  TOOL
+}
+
+enum ActionConfirmationStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  EXPIRED
+}
+
+enum RiskSignalType {
+  DUPLICATE_JOB_POST
+  SUSPICIOUS_HIGH_WAGE
+  UNREALISTIC_HOURS
+  OFF_PLATFORM_PAYMENT_PROMPT
+  REPEATED_CANCELLATIONS
+  TELEPORT_GPS_ANOMALY
+  SUSPICIOUS_COMMUNICATION
+}
+
+model AiConversation {
+  id          String      @id @default(uuid())
+  userId      String
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String?
+  language    String      @default("hi-IN")
+  contextJobId String?
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  messages    AiMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+model AiMessage {
+  id              String         @id @default(uuid())
+  conversationId  String
+  conversation    AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderRole      AiSenderRole
+  content         String         @db.Text
+  language        String         @default("hi-IN")
+  audioUrl        String?
+  toolCalls       Json?
+  actionToken     String?
+  createdAt       DateTime       @default(now())
+
+  actionConfirmations AiActionConfirmation[]
+
+  @@index([conversationId, createdAt])
+}
+
+model AiActionConfirmation {
+  id          String                   @id @default(uuid())
+  token       String                   @unique
+  messageId   String
+  message     AiMessage                @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  toolName    String
+  description String
+  parameters  Json
+  status      ActionConfirmationStatus @default(PENDING)
+  expiresAt   DateTime
+  createdAt   DateTime                 @default(now())
+  updatedAt   DateTime                 @updatedAt
+
+  @@index([token, status])
+  @@index([userId, status])
+}
+
+model SkillPassport {
+  id                   String            @id @default(uuid())
+  workerId             String            @unique
+  worker               User              @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  primaryTrade         SkillCategory
+  shareToken           String            @unique
+  shareExpiresAt       DateTime
+  safetyScore          Int               @default(95)
+  attendanceRatePct    Int               @default(98)
+  completedJobsCount   Int               @default(0)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  credentials          SkillCredential[]
+
+  @@index([shareToken])
+}
+
+model SkillCredential {
+  id              String        @id @default(uuid())
+  passportId      String
+  passport        SkillPassport @relation(fields: [passportId], references: [id], onDelete: Cascade)
+  skillCode       SkillCategory
+  proficiencyLevel String       @default("INTERMEDIATE")
+  issuer          String
+  verifiedAt      DateTime      @default(now())
+
+  @@index([passportId, skillCode])
+}
+
+model WageIntelligenceRecord {
+  id                 String        @id @default(uuid())
+  tradeCategory      SkillCategory
+  locality           String
+  city               String        @default("Bengaluru")
+  sampleSize         Int
+  percentile25Paise  Int
+  medianPaise        Int
+  percentile75Paise  Int
+  statutoryFloorPaise Int
+  calculatedAt       DateTime      @default(now())
+
+  @@index([tradeCategory, city, locality])
+}
+
+model DemandForecastRecord {
+  id                    String        @id @default(uuid())
+  locality              String
+  city                  String        @default("Bengaluru")
+  tradeCategory         SkillCategory
+  timeframe             String        @default("NEXT_7_DAYS")
+  forecastedDemandIndex Int
+  historicalDemandIndex Int
+  trend                 String        @default("STABLE")
+  confidenceScore       Float         @default(0.85)
+  isSufficientData      Boolean       @default(true)
+  recommendedWorkerCount Int          @default(5)
+  calculatedAt          DateTime      @default(now())
+
+  @@index([tradeCategory, city, locality])
+}
+
+model RiskSignalRecord {
+  id         String         @id @default(uuid())
+  targetId   String
+  targetType String
+  signalType RiskSignalType
+  severity   String         @default("MEDIUM")
+  details    String
+  score      Float
+  createdAt  DateTime       @default(now())
+
+  @@index([targetId, signalType])
+  @@index([severity, createdAt])
+}
+

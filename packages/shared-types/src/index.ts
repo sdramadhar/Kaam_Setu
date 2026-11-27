@@ -939,3 +939,192 @@ export function canTransitionJourney(
 
   return transitions[current]?.includes(target) ?? false;
 }
+
+/**
+ * Phase 5: Advanced AI, Rozgar Copilot & Multilingual Voice Types
+ */
+
+export const AiProviderType = {
+  GEMINI: 'GEMINI',
+  OPENAI: 'OPENAI',
+  BHASHINI: 'BHASHINI',
+  WHISPER: 'WHISPER',
+  SANDBOX: 'SANDBOX',
+} as const;
+export type AiProviderType = (typeof AiProviderType)[keyof typeof AiProviderType];
+
+export const SpeechLanguage = {
+  EN_IN: 'en-IN',
+  HI_IN: 'hi-IN',
+  KN_IN: 'kn-IN',
+} as const;
+export type SpeechLanguage = (typeof SpeechLanguage)[keyof typeof SpeechLanguage];
+
+export const AiToolName = {
+  SEARCH_JOBS: 'search_jobs',
+  PREPARE_APPLICATION: 'prepare_application',
+  SUBMIT_APPLICATION: 'submit_application',
+  COMPARE_JOBS: 'compare_jobs',
+  EXPLAIN_JOB: 'explain_job',
+  CALCULATE_NET_EARNINGS: 'calculate_net_earnings',
+  RECOMMEND_CREW: 'recommend_crew',
+  GET_SKILL_PASSPORT: 'get_skill_passport',
+  GENERATE_COUNTEROFFER: 'generate_counteroffer',
+  GET_DEMAND_FORECAST: 'get_demand_forecast',
+} as const;
+export type AiToolName = (typeof AiToolName)[keyof typeof AiToolName];
+
+export const ActionConfirmationStatus = {
+  PENDING: 'PENDING',
+  CONFIRMED: 'CONFIRMED',
+  REJECTED: 'REJECTED',
+  EXPIRED: 'EXPIRED',
+} as const;
+export type ActionConfirmationStatus = (typeof ActionConfirmationStatus)[keyof typeof ActionConfirmationStatus];
+
+export const RiskSignalType = {
+  DUPLICATE_JOB_POST: 'DUPLICATE_JOB_POST',
+  SUSPICIOUS_HIGH_WAGE: 'SUSPICIOUS_HIGH_WAGE',
+  UNREALISTIC_HOURS: 'UNREALISTIC_HOURS',
+  OFF_PLATFORM_PAYMENT_PROMPT: 'OFF_PLATFORM_PAYMENT_PROMPT',
+  REPEATED_CANCELLATIONS: 'REPEATED_CANCELLATIONS',
+  TELEPORT_GPS_ANOMALY: 'TELEPORT_GPS_ANOMALY',
+  SUSPICIOUS_COMMUNICATION: 'SUSPICIOUS_COMMUNICATION',
+} as const;
+export type RiskSignalType = (typeof RiskSignalType)[keyof typeof RiskSignalType];
+
+export interface AiMessageDto {
+  id: string;
+  conversationId: string;
+  senderRole: 'USER' | 'ASSISTANT' | 'SYSTEM' | 'TOOL';
+  content: string;
+  language: SpeechLanguage;
+  audioUrl?: string;
+  toolCalls?: AiToolCallDto[];
+  actionConfirmation?: ActionConfirmationDto;
+  createdAt: string;
+}
+
+export interface AiToolCallDto {
+  id: string;
+  toolName: AiToolName;
+  arguments: Record<string, unknown>;
+  output?: Record<string, unknown>;
+  requiresConfirmation?: boolean;
+}
+
+export interface ActionConfirmationDto {
+  token: string;
+  toolName: AiToolName;
+  description: string;
+  parameters: Record<string, unknown>;
+  status: ActionConfirmationStatus;
+  expiresAt: string;
+}
+
+export interface TranscribeResultDto {
+  transcript: string;
+  detectedLanguage: SpeechLanguage;
+  confidence: number;
+  durationSeconds: number;
+  provider: string;
+  isFallback: boolean;
+}
+
+export interface SynthesizeResultDto {
+  audioBase64: string;
+  format: 'mp3' | 'wav';
+  language: SpeechLanguage;
+  durationSeconds: number;
+  provider: string;
+}
+
+export interface SemanticSearchResultDto<T> {
+  item: T;
+  score: number;
+  semanticSimilarity: number;
+  geoDistanceMeters?: number;
+  wageFitPaise?: number;
+  matchReasons: string[];
+}
+
+export interface SkillPassportDto {
+  workerId: string;
+  workerName: string;
+  verifiedBadgesCount: number;
+  primaryTrade: SkillCategory;
+  verifiedSkills: Array<{
+    skillCode: SkillCategory;
+    proficiency: 'HELPER' | 'BEGINNER' | 'BASIC' | 'INTERMEDIATE' | 'SKILLED' | 'EXPERT' | 'MASTER';
+    verifiedAt: string;
+    issuer: string;
+  }>;
+  completedJobsCount: number;
+  safetyScore: number; // 0 to 100
+  attendancePunctualityPct: number; // 0 to 100
+  shareToken?: string;
+  shareUrl?: string;
+  issuedAt: string;
+}
+
+export interface WageInsightDto {
+  tradeCategory: SkillCategory;
+  locality: string;
+  city: string;
+  sampleSize: number;
+  percentile25Paise: number;
+  medianPaise: number;
+  percentile75Paise: number;
+  statutoryFloorPaise: number;
+  currency: 'INR';
+  recommendedDailyRange: {
+    minPaise: number;
+    maxPaise: number;
+  };
+}
+
+export interface CrewMemberRecommendationDto {
+  workerId: string;
+  workerName: string;
+  trade: SkillCategory;
+  dailyRatePaise: number;
+  reliabilityScore: number;
+  distanceKm: number;
+  badgeLevel: string;
+}
+
+export interface SmartCrewRecommendationDto {
+  jobId?: string;
+  totalMembers: number;
+  estimatedDailyCostPaise: number;
+  budgetUtilizationPct: number;
+  members: CrewMemberRecommendationDto[];
+  skillsCoveragePct: number;
+  unfulfilledTrades: SkillCategory[];
+  optimizationNotes: string[];
+}
+
+export interface DemandForecastDto {
+  locality: string;
+  city: string;
+  tradeCategory: SkillCategory;
+  timeframe: 'NEXT_7_DAYS' | 'NEXT_14_DAYS' | 'NEXT_30_DAYS';
+  forecastedDemandIndex: number; // 0 to 100
+  historicalDemandIndex: number;
+  trend: 'INCREASING' | 'STABLE' | 'DECREASING';
+  confidenceScore: number; // 0.0 to 1.0
+  isSufficientData: boolean;
+  recommendedWorkerCount: number;
+}
+
+export interface RiskSignalDto {
+  id: string;
+  targetId: string;
+  targetType: 'JOB' | 'WORKER' | 'EMPLOYER' | 'APPLICATION';
+  signalType: RiskSignalType;
+  severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  details: string;
+  score: number; // 0.0 to 1.0
+  createdAt: string;
+}
+

@@ -30,6 +30,16 @@ import {
   EmergencyLocationShareSchema,
   GeocodeQuerySchema,
   ReverseGeocodeQuerySchema,
+  CreateAiConversationSchema,
+  SendAiMessageSchema,
+  ConfirmAiActionSchema,
+  TranscribeSpeechSchema,
+  SynthesizeSpeechSchema,
+  SemanticSearchJobsSchema,
+  SemanticSearchWorkersSchema,
+  RecommendCrewSchema,
+  VoiceWageCounterofferSchema,
+  VoiceOnboardingUpdateSchema,
 } from '../../../packages/validation/src/index.ts';
 import {
   SecureOtpProvider,
@@ -42,7 +52,16 @@ import {
   DynamicETAEngine,
   OfflineBreadcrumbBuffer,
   EmergencyLocationSharingService,
+  MultilingualSpeechAdapter,
+  SemanticSearchEngine,
+  RozgarCopilotEngine,
+  VoiceWageNegotiator,
+  DigitalSkillPassportService,
+  WageIntelligenceEngine,
+  SmartCrewBuilderEngine,
+  PredictiveIntelligenceEngine,
 } from '../../../packages/provider-adapters/src/index.ts';
+
 import {
   SEED_JOBS,
   SEED_WORKERS,
@@ -2239,6 +2258,302 @@ export function createApp() {
       return res.status(404).json({ error: 'Emergency sharing session not found' });
     }
     return res.json({ success: true, message: 'Emergency location sharing session revoked' });
+  });
+
+  // =========================================================================
+  // CHECKPOINT 5: ADVANCED AI, ROZGAR COPILOT & VOICE ENGINE REST ENDPOINTS
+  // =========================================================================
+
+  const aiConversations: Array<{
+    id: string;
+    userId: string;
+    title: string;
+    language: string;
+    createdAt: string;
+    updatedAt: string;
+    messages: Array<{
+      id: string;
+      senderRole: 'USER' | 'ASSISTANT' | 'SYSTEM' | 'TOOL';
+      content: string;
+      language: string;
+      toolCalls?: any[];
+      actionConfirmation?: any;
+      createdAt: string;
+    }>;
+  }> = [];
+
+  // 1. Create AI Conversation
+  app.post('/api/v1/ai/conversations', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const parse = CreateAiConversationSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const id = `conv_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+    const initialLang = parse.data.initialLanguage || 'hi-IN';
+
+    const welcomeMsg = initialLang === 'kn-IN'
+      ? 'ನಮಸ್ಕಾರ! ನಾನು ನಿಮ್ಮ ರೋಜ್‌ಗಾರ್ ಕೋಪೈಲಟ್. ಕೆಲಸ ಹುಡುಕಲು ಅಥವಾ ಕೆಲಸಗಾರರನ್ನು ನಿಯೋಜಿಸಲು ನಾನು ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?'
+      : initialLang === 'hi-IN'
+      ? 'नमस्ते! मैं आपका रोज़गार कोपायलट हूँ। काम ढूंढने, उचित मजदूरी जानने या सीधे आवेदन करने में मैं आपकी क्या मदद करूँ?'
+      : 'Hello! I am your Rozgar Copilot. How can I assist you with employment matching, fair wages, or applications today?';
+
+    const conversation = {
+      id,
+      userId: user.id,
+      title: parse.data.title || 'Rozgar Copilot Session',
+      language: initialLang,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      messages: [
+        {
+          id: `msg_init_${Date.now()}`,
+          senderRole: 'ASSISTANT' as const,
+          content: welcomeMsg,
+          language: initialLang,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    };
+
+    aiConversations.unshift(conversation);
+    return res.status(201).json(conversation);
+  });
+
+  // 2. List User AI Conversations
+  app.get('/api/v1/ai/conversations', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const userConvs = aiConversations.filter((c) => c.userId === user.id);
+    return res.json(userConvs);
+  });
+
+  // 3. Post Message to Rozgar Copilot Conversation
+  app.post('/api/v1/ai/conversations/:id/messages', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const conv = aiConversations.find((c) => c.id === req.params.id && c.userId === user.id);
+    if (!conv) return res.status(404).json({ error: 'Conversation not found' });
+
+    const parse = SendAiMessageSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const { message, language = conv.language, audioBase64 } = parse.data;
+
+    // Record user message
+    const userMsg = {
+      id: `msg_usr_${Date.now()}`,
+      senderRole: 'USER' as const,
+      content: message,
+      language,
+      createdAt: new Date().toISOString(),
+    };
+    conv.messages.push(userMsg);
+
+    // Process through Rozgar Copilot Engine
+    const result = RozgarCopilotEngine.processTurn(message, language as any, user.role);
+
+    // Record assistant response
+    const assistantMsg = {
+      id: `msg_ast_${Date.now()}`,
+      senderRole: 'ASSISTANT' as const,
+      content: result.replyText,
+      language,
+      toolCalls: result.toolCall ? [result.toolCall] : undefined,
+      actionConfirmation: result.actionConfirmation,
+      createdAt: new Date().toISOString(),
+    };
+    conv.messages.push(assistantMsg);
+    conv.updatedAt = new Date().toISOString();
+
+    return res.json({
+      conversationId: conv.id,
+      userMessage: userMsg,
+      assistantMessage: assistantMsg,
+      actionConfirmation: result.actionConfirmation,
+    });
+  });
+
+  // 4. Confirm or Reject Action Confirmation Token (Cryptographic Token Verification)
+  app.post('/api/v1/ai/actions/confirm', authenticate, (req: Request, res: Response) => {
+    const parse = ConfirmAiActionSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const { actionToken, approved, reason } = parse.data;
+    const confirmation = RozgarCopilotEngine.confirmAction(actionToken, approved);
+
+    if (!confirmation.success) {
+      return res.status(400).json({ error: confirmation.error });
+    }
+
+    return res.json({
+      success: true,
+      action: confirmation.action,
+      message: approved ? 'Action confirmed and executed successfully' : 'Action rejected by user',
+    });
+  });
+
+  // 5. Speech-to-Text (STT) Endpoint
+  app.post('/api/v1/ai/speech/transcribe', async (req: Request, res: Response) => {
+    const parse = TranscribeSpeechSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const result = await MultilingualSpeechAdapter.transcribeAudio(
+      parse.data.audioBase64,
+      parse.data.format,
+      parse.data.language
+    );
+
+    return res.json(result);
+  });
+
+  // 6. Text-to-Speech (TTS) Endpoint
+  app.post('/api/v1/ai/speech/synthesize', async (req: Request, res: Response) => {
+    const parse = SynthesizeSpeechSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const result = await MultilingualSpeechAdapter.synthesizeSpeech(
+      parse.data.text,
+      parse.data.language,
+      parse.data.voiceGender
+    );
+
+    return res.json(result);
+  });
+
+  // 7. Multilingual Semantic Job Search
+  app.post('/api/v1/ai/search/jobs', (req: Request, res: Response) => {
+    const parse = SemanticSearchJobsSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const { query, limit = 10, minDailyWagePaise } = parse.data;
+    const publishedJobs = jobs.filter((j) => j.status === JobStatus.PUBLISHED || j.status === JobStatus.OPEN);
+
+    const scored = publishedJobs.map((job) => {
+      const match = SemanticSearchEngine.scoreMatch(
+        query,
+        job.title,
+        job.description || '',
+        job.trade as SkillCategory
+      );
+      return {
+        item: job,
+        score: match.score,
+        semanticSimilarity: match.semanticSimilarity,
+        wageFitPaise: job.wageOfferedPaise,
+        matchReasons: match.matchReasons,
+      };
+    });
+
+    // Filter by min wage if supplied
+    let filtered = scored;
+    if (minDailyWagePaise) {
+      filtered = filtered.filter((s) => s.wageFitPaise >= minDailyWagePaise);
+    }
+
+    filtered.sort((a, b) => b.score - a.score);
+    return res.json({
+      query,
+      results: filtered.slice(0, limit),
+      totalMatches: filtered.length,
+    });
+  });
+
+  // 8. Voice Wage Negotiation & Counteroffer Preparation
+  app.post('/api/v1/ai/wages/voice-counter', authenticate, (req: Request, res: Response) => {
+    const parse = VoiceWageCounterofferSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const result = VoiceWageNegotiator.prepareCounteroffer(
+      parse.data.applicationId,
+      parse.data.spokenText,
+      parse.data.language as any
+    );
+
+    if (!result.success) {
+      return res.status(400).json({ error: result.error });
+    }
+
+    return res.json(result);
+  });
+
+  // 9. Digital Skill Passport Retrieval & Verification
+  app.get('/api/v1/skills/passport', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const worker = workerProfiles.find((w) => w.userId === user.id) || workerProfiles[0];
+    const passport = DigitalSkillPassportService.getOrCreatePassport(
+      user.id,
+      user.fullName || 'Kaam Setu Worker',
+      (worker.primarySkill as SkillCategory) || SkillCategory.MASON
+    );
+
+    return res.json(passport);
+  });
+
+  // 10. Public Skill Passport Verification (by token)
+  app.get('/api/v1/skills/passport/verify/:token', (req: Request, res: Response) => {
+    const passport = DigitalSkillPassportService.verifyShareToken(req.params.token);
+    if (!passport) {
+      return res.status(404).json({ error: 'Skill passport not found or verification link expired' });
+    }
+    return res.json(passport);
+  });
+
+  // 11. Regional Wage Intelligence
+  app.get('/api/v1/ai/wages/insights', (req: Request, res: Response) => {
+    const trade = (req.query.trade as SkillCategory) || SkillCategory.ELECTRICIAN;
+    const locality = (req.query.locality as string) || 'Whitefield';
+    const city = (req.query.city as string) || 'Bengaluru';
+
+    const insight = WageIntelligenceEngine.getInsight(trade, locality, city);
+    return res.json(insight);
+  });
+
+  // 12. Smart Crew Builder Recommendation
+  app.post('/api/v1/ai/crews/recommend', authenticate, (req: Request, res: Response) => {
+    const parse = RecommendCrewSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const { requiredTrades, totalBudgetPaise } = parse.data;
+
+    // Transform seed workers into candidate pool
+    const candidates = workerProfiles.map((wp, idx) => ({
+      workerId: wp.userId || `worker_${idx}`,
+      workerName: wp.user?.fullName || `Worker ${idx + 1}`,
+      trade: (wp.primarySkill as SkillCategory) || SkillCategory.MASON,
+      dailyRatePaise: wp.dailyRateExpectedPaise || 80000,
+      reliabilityScore: 0.92,
+      distanceKm: 3.5,
+      badgeLevel: 'VERIFIED_PRO',
+    }));
+
+    const crew = SmartCrewBuilderEngine.recommendCrew(requiredTrades as any, totalBudgetPaise, candidates);
+    return res.json(crew);
+  });
+
+  // 13. Predictive Demand Forecast
+  app.get('/api/v1/ai/demand/forecasts', (req: Request, res: Response) => {
+    const trade = (req.query.trade as SkillCategory) || SkillCategory.ELECTRICIAN;
+    const locality = (req.query.locality as string) || 'Bengaluru Urban';
+    const city = (req.query.city as string) || 'Bengaluru';
+
+    const forecast = PredictiveIntelligenceEngine.getDemandForecast(trade, locality, city, 25);
+    return res.json(forecast);
+  });
+
+  // 14. Voice Onboarding Intent Parser
+  app.post('/api/v1/ai/voice/onboarding-parse', authenticate, (req: Request, res: Response) => {
+    const parse = VoiceOnboardingUpdateSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const { transcript, language } = parse.data;
+    const extractedTrades = SemanticSearchEngine.extractCategories(transcript);
+    const parsedWage = VoiceWageNegotiator.parseSpokenWageToPaise(transcript);
+
+    return res.json({
+      success: true,
+      transcript,
+      extractedPrimaryTrade: extractedTrades[0] || SkillCategory.GENERAL_LABOUR,
+      extractedDailyWagePaise: parsedWage?.amountPaise || 75000,
+      language,
+    });
   });
 
   return app;

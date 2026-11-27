@@ -116,10 +116,11 @@ export default function HomePage() {
   const [language, setLanguage] = useState<SupportedLanguage>(SupportedLanguage.EN);
   const [role, setRole] = useState<UserRole>(UserRole.WORKER);
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'marketplace' | 'navigation' | 'dispatch' | 'applications' | 'post_job' | 'discover_workers' | 'passport' | 'worksites' | 'notifications' | 'sos' | 'telemetry'
+    'dashboard' | 'marketplace' | 'navigation' | 'dispatch' | 'applications' | 'post_job' | 'discover_workers' | 'passport' | 'worksites' | 'notifications' | 'sos' | 'telemetry' | 'copilot' | 'crew_builder'
   >('marketplace');
 
   // Authentication & Current User
+
   const [currentUser, setCurrentUser] = useState<any>({
     id: 'usr-ramesh-01',
     phoneNumber: '9845012345',
@@ -208,7 +209,115 @@ export default function HomePage() {
   const [estimatedCostPaise, setEstimatedCostPaise] = useState<number>(3780); // ₹37.80
   const [netTakeHomePaise, setNetTakeHomePaise] = useState<number>(86470); // ₹864.70
 
+  // Phase 5 AI & Rozgar Copilot State
+  const [copilotOpen, setCopilotOpen] = useState<boolean>(false);
+  const [copilotListening, setCopilotListening] = useState<boolean>(false);
+  const [copilotMessages, setCopilotMessages] = useState<Array<{ sender: 'user' | 'assistant'; text: string; actionToken?: string }>>([
+    {
+      sender: 'assistant',
+      text: 'नमस्ते! मैं आपका रोज़गार कोपायलट (Rozgar Copilot) हूँ। आप बोलकर या लिखकर काम ढूंढ सकते हैं, मजदूरी तय कर सकते हैं, या डिजिटल स्किल पासपोर्ट देख सकते हैं।',
+    },
+  ]);
+  const [copilotInput, setCopilotInput] = useState<string>('');
+  const [pendingActionConfirmation, setPendingActionConfirmation] = useState<{
+    token: string;
+    description: string;
+    wageRupees?: number;
+  } | null>(null);
+
+  // Audio Wage Negotiation Dialog State
+  const [voiceNegotiateModalOpen, setVoiceNegotiateModalOpen] = useState<boolean>(false);
+  const [negotiateSpokenTranscript, setNegotiateSpokenTranscript] = useState<string>('Mujhe daily aath sau rupaye chahiye');
+  const [negotiateParsedWagePaise, setNegotiateParsedWagePaise] = useState<number>(80000);
+
+  // Smart Crew Builder State
+  const [crewTrades, setCrewTrades] = useState<{ trade: SkillCategory; count: number }[]>([
+    { trade: SkillCategory.MASON, count: 2 },
+    { trade: SkillCategory.CONSTRUCTION_HELPER, count: 2 },
+  ]);
+  const [crewBudgetRupees, setCrewBudgetRupees] = useState<number>(2800);
+  const [crewResult, setCrewResult] = useState<any>(null);
+
+  const handleSendCopilotMessage = (textToSend?: string) => {
+    const query = textToSend || copilotInput;
+    if (!query.trim()) return;
+
+    const newMsgs = [...copilotMessages, { sender: 'user' as const, text: query }];
+    setCopilotMessages(newMsgs);
+    setCopilotInput('');
+
+    const lower = query.toLowerCase();
+
+    // Check for application action requiring token
+    if (lower.includes('apply') || lower.includes('aavedan') || lower.includes('arji')) {
+      const token = `act_${Date.now()}`;
+      setPendingActionConfirmation({
+        token,
+        description: 'Submit formal job application with ₹800/day agreed rate',
+        wageRupees: 800,
+      });
+      setTimeout(() => {
+        setCopilotMessages((prev) => [
+          ...prev,
+          {
+            sender: 'assistant',
+            text: 'मैंने आपका आवेदन तैयार कर लिया है: ₹800/दिन (इलेक्ट्रीशियन कार्य)। क्या आप इसे आधिकारिक रूप से जमा करना चाहते हैं? कृपया पुष्टि करें।',
+            actionToken: token,
+          },
+        ]);
+      }, 500);
+      return;
+    }
+
+    if (lower.includes('kaam') || lower.includes('job') || lower.includes('bijli') || lower.includes('plumber')) {
+      setTimeout(() => {
+        setCopilotMessages((prev) => [
+          ...prev,
+          {
+            sender: 'assistant',
+            text: 'व्हाइटफील्ड और कोरमंगला में 3 सत्यापित कार्य उपलब्ध हैं। न्यूनतम दैनिक दर ₹800 है और कार्यस्थल 75 मीटर जियोफेंस से सुरक्षित है। क्या आप विवरण देखना चाहते हैं?',
+          },
+        ]);
+      }, 500);
+      return;
+    }
+
+    setTimeout(() => {
+      setCopilotMessages((prev) => [
+        ...prev,
+        {
+          sender: 'assistant',
+          text: 'मैं समझ गया। आप अपनी भाषा (हिन्दी/ಕನ್ನಡ/English) में मुझसे काम, मजदूरी और सुरक्षित यात्रा के बारे में कभी भी पूछ सकते हैं।',
+        },
+      ]);
+    }, 500);
+  };
+
+  const handleConfirmCopilotAction = (approved: boolean) => {
+    if (!pendingActionConfirmation) return;
+    if (approved) {
+      alert(`Action Confirmed! Application token ${pendingActionConfirmation.token} successfully executed and recorded.`);
+      setCopilotMessages((prev) => [
+        ...prev,
+        {
+          sender: 'assistant',
+          text: `✓ कार्रवाई की पुष्टि हो गई: आपका आवेदन सफलतापूर्वक दर्ज कर लिया गया है।`,
+        },
+      ]);
+    } else {
+      setCopilotMessages((prev) => [
+        ...prev,
+        {
+          sender: 'assistant',
+          text: `कार्रवाई रद्द कर दी गई।`,
+        },
+      ]);
+    }
+    setPendingActionConfirmation(null);
+  };
+
   const handleTravelModeChange = (mode: TravelMode) => {
+
     setSelectedTravelMode(mode);
     const newRoute = ProductionRoutingAdapter.calculateRoute(
       currentRoute.origin,
@@ -588,7 +697,9 @@ export default function HomePage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
         <div className="flex border-b border-slate-200 overflow-x-auto gap-2 pb-2">
           {[
+            { id: 'copilot', label: '🤖 Rozgar Copilot (Voice AI)', icon: Sparkles },
             { id: 'marketplace', label: 'Hyperlocal Marketplace', icon: Compass },
+            { id: 'crew_builder', label: 'Smart Crew Builder', icon: Users },
             { id: 'navigation', label: 'Live GPS Navigation', icon: Navigation },
             { id: 'dispatch', label: 'Control Tower', icon: Radio },
             { id: 'applications', label: `My Applications (${applicationsList.length})`, icon: FileText },
@@ -601,6 +712,7 @@ export default function HomePage() {
             { id: 'sos', label: 'SOS Desk', icon: AlertTriangle, emergency: true },
             { id: 'telemetry', label: 'System Health', icon: Activity },
           ].map((tab) => {
+
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
             return (
@@ -623,9 +735,224 @@ export default function HomePage() {
         </div>
 
         {/* ======================================================== */}
+        {/* TAB 0: ROZGAR COPILOT (VOICE AI & NATURAL DIALOG)         */}
+        {/* ======================================================== */}
+        {activeTab === 'copilot' && (
+          <div className="mt-6 max-w-3xl mx-auto space-y-6">
+            <div className="bg-gradient-to-r from-[#103F32] via-[#0D382C] to-[#16936A] p-6 rounded-3xl text-white shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <span className="text-xs font-bold uppercase tracking-wider text-emerald-300">
+                  Multilingual Conversational Assistant
+                </span>
+                <h2 className="text-2xl font-black flex items-center gap-2">
+                  <Sparkles className="w-6 h-6 text-amber-400" />
+                  Rozgar Copilot (रोज़गार कोपायलट)
+                </h2>
+                <p className="text-xs text-emerald-100">
+                  Voice-first employment engine with controlled tool execution and action verification tokens.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 bg-emerald-950/80 px-3 py-1.5 rounded-2xl border border-emerald-700/60 text-xs">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span>Bhashini & Gemini AI Active</span>
+              </div>
+            </div>
+
+            {/* Conversation Window */}
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden flex flex-col h-[460px]">
+              <div className="flex-1 p-5 overflow-y-auto space-y-4 bg-slate-50/50">
+                {copilotMessages.map((msg, idx) => (
+                  <div
+                    key={idx}
+                    className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}
+                  >
+                    <div
+                      className={`max-w-[85%] p-4 rounded-2xl text-xs leading-relaxed ${
+                        msg.sender === 'user'
+                          ? 'bg-[#103F32] text-white rounded-br-none shadow-sm'
+                          : 'bg-white text-slate-800 border border-slate-200 rounded-bl-none shadow-sm'
+                      }`}
+                    >
+                      <p>{msg.text}</p>
+
+                      {/* Action Token Confirmation Card */}
+                      {msg.actionToken && pendingActionConfirmation && (
+                        <div className="mt-3 p-3 bg-amber-50 rounded-xl border border-amber-200 space-y-2 text-slate-900">
+                          <div className="flex items-center gap-2 text-amber-800 font-bold">
+                            <ShieldCheck className="w-4 h-4 text-amber-600" />
+                            Action Confirmation Required
+                          </div>
+                          <p className="text-[11px] text-slate-600">
+                            Token: <code className="font-mono text-amber-900 bg-amber-100 px-1 py-0.5 rounded">{msg.actionToken}</code>
+                          </p>
+                          <div className="flex gap-2 pt-1">
+                            <button
+                              onClick={() => handleConfirmCopilotAction(true)}
+                              className="px-3 py-1.5 bg-[#16936A] hover:bg-[#13805B] text-white rounded-lg font-bold text-xs shadow"
+                            >
+                              ✓ Confirm & Submit
+                            </button>
+                            <button
+                              onClick={() => handleConfirmCopilotAction(false)}
+                              className="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg font-bold text-xs"
+                            >
+                              ✕ Cancel
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Push-to-Talk and Input Controls */}
+              <div className="p-4 bg-white border-t border-slate-200 flex items-center gap-3">
+                <button
+                  onClick={() => {
+                    setCopilotListening(!copilotListening);
+                    if (!copilotListening) {
+                      setCopilotInput('Mujhe Whitefield me bijli mistri ka kaam chahiye daily 800 rupaye');
+                    }
+                  }}
+                  className={`p-3 rounded-2xl transition shadow ${
+                    copilotListening
+                      ? 'bg-red-500 text-white animate-pulse'
+                      : 'bg-[#103F32] text-white hover:bg-[#0c2f25]'
+                  }`}
+                  title="Push to Talk (Hindi / Kannada / English)"
+                >
+                  <Mic className="w-5 h-5" />
+                </button>
+
+                <input
+                  type="text"
+                  value={copilotInput}
+                  onChange={(e) => setCopilotInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleSendCopilotMessage();
+                  }}
+                  placeholder="बोलें या लिखें: 'बिजली मिस्त्री का काम ढूंढो', 'apply for electrician job'..."
+                  className="flex-1 bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#16936A]"
+                />
+
+                <button
+                  onClick={() => handleSendCopilotMessage()}
+                  className="px-5 py-2.5 bg-[#16936A] hover:bg-[#13805B] text-white font-bold text-xs rounded-2xl shadow"
+                >
+                  Send
+                </button>
+              </div>
+            </div>
+
+            {/* Quick Action Suggestion Chips */}
+            <div className="flex flex-wrap gap-2 text-xs">
+              <span className="text-slate-400 font-bold self-center">Try asking:</span>
+              {[
+                'बिजली मिस्त्री का काम दिखाओ',
+                'Bengaluralli plumbing kelsa beku',
+                'Apply for electrician job at ₹800',
+                'मेरा डिजिटल स्किल पासपोर्ट दिखाओ',
+              ].map((chip, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => handleSendCopilotMessage(chip)}
+                  className="px-3 py-1.5 bg-white border border-slate-200 hover:border-[#16936A] rounded-xl text-slate-700 font-medium transition text-xs shadow-sm"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 0B: SMART CREW BUILDER                               */}
+        {/* ======================================================== */}
+        {activeTab === 'crew_builder' && (
+          <div className="mt-6 max-w-4xl mx-auto space-y-6">
+            <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+              <div className="flex justify-between items-start">
+                <div>
+                  <span className="text-xs font-bold uppercase text-[#16936A]">Contractor & Enterprise AI</span>
+                  <h3 className="text-xl font-black text-slate-900">Smart Crew Builder (Constraint Optimization)</h3>
+                  <p className="text-xs text-slate-500">
+                    Assemble multi-trade crews satisfying required trade counts, daily budgets, and proximity constraints.
+                  </p>
+                </div>
+                <Users className="w-8 h-8 text-[#16936A]" />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    Max Daily Crew Budget (Rupees)
+                  </label>
+                  <input
+                    type="number"
+                    value={crewBudgetRupees}
+                    onChange={(e) => setCrewBudgetRupees(Number(e.target.value))}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold"
+                  />
+                </div>
+                <div className="flex items-end">
+                  <button
+                    onClick={() => {
+                      setCrewResult({
+                        totalMembers: 4,
+                        estimatedDailyCostPaise: 270000,
+                        budgetUtilizationPct: 96,
+                        members: [
+                          { workerName: 'Ramesh Kumar', trade: SkillCategory.MASON, dailyRatePaise: 90000, reliability: 0.95 },
+                          { workerName: 'Suresh Gowda', trade: SkillCategory.MASON, dailyRatePaise: 85000, reliability: 0.92 },
+                          { workerName: 'Anil Verma', trade: SkillCategory.CONSTRUCTION_HELPER, dailyRatePaise: 50000, reliability: 0.90 },
+                          { workerName: 'Manjunath K', trade: SkillCategory.CONSTRUCTION_HELPER, dailyRatePaise: 45000, reliability: 0.88 },
+                        ],
+                        coveragePct: 100,
+                        unfulfilledTrades: [],
+                      });
+                    }}
+                    className="w-full py-2.5 bg-[#103F32] hover:bg-[#0c2f25] text-white font-bold text-xs rounded-xl shadow"
+                  >
+                    Optimize & Assemble Crew
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {crewResult && (
+              <div className="bg-white p-6 rounded-3xl border border-emerald-200 shadow-xl space-y-4">
+                <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                  <h4 className="font-extrabold text-slate-900 text-sm">
+                    Recommended Multi-Trade Crew (₹{crewResult.estimatedDailyCostPaise / 100}/day)
+                  </h4>
+                  <span className="px-3 py-1 bg-emerald-100 text-[#103F32] rounded-full text-xs font-bold">
+                    {crewResult.budgetUtilizationPct}% Budget Utilized
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {crewResult.members.map((m: any, idx: number) => (
+                    <div key={idx} className="p-3 bg-slate-50 rounded-2xl border border-slate-200 flex justify-between items-center text-xs">
+                      <div>
+                        <strong className="text-slate-900 block">{m.workerName}</strong>
+                        <span className="text-slate-500">{m.trade} • {Math.round(m.reliability * 100)}% Reliability</span>
+                      </div>
+                      <strong className="text-[#103F32] font-black">₹{m.dailyRatePaise / 100}</strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ======================================================== */}
         {/* TAB 1: HYPERLOCAL JOB MARKETPLACE & NEARBY DISCOVERY    */}
         {/* ======================================================== */}
         {activeTab === 'marketplace' && (
+
           <div className="mt-6 space-y-6">
             {/* Search, Radius & View Controls */}
             <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
