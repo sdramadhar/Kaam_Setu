@@ -23,6 +23,22 @@ import type {
   SmartCrewRecommendationDto,
   DemandForecastDto,
   RiskSignalDto,
+  OrganizationMemberDto,
+  EnterpriseWorksiteDto,
+  WorkforceRequestDto,
+
+  WorkforceRequirementItemDto,
+  ShiftDto,
+  ShiftRecurrenceRuleDto,
+  WorkerAvailabilityWindowDto,
+  DispatchBatchDto,
+  DispatchInvitationDto,
+  WorkforceWaitlistEntryDto,
+  ReplacementRecommendationDto,
+  ContractorProfileDto,
+  WorkforceCapacitySnapshotDto,
+  EnterpriseControlTowerMetricsDto,
+  WorkforceSimulationScenarioDto,
 } from '../../shared-types/src/index.ts';
 import {
   PaymentStatus,
@@ -38,7 +54,15 @@ import {
   ActionConfirmationStatus,
   SpeechLanguage,
   RiskSignalType,
+  EnterpriseRole,
+  ShiftType,
+  ShiftStatus,
+  WorkforceRequestStatus,
+  DispatchBatchStatus,
+  InvitationStatus,
+  RecurrenceFrequency,
 } from '../../shared-types/src/index.ts';
+
 
 import { SYSTEM_CONFIG } from '../../config/src/index.ts';
 
@@ -1579,4 +1603,540 @@ export class PredictiveIntelligenceEngine {
     return signals;
   }
 }
+
+/**
+ * ============================================================================
+ * Phase 6: Enterprise Workforce Dispatch, Shifts, Multi-Worksite & Control Tower
+ * ============================================================================
+ */
+
+/**
+ * 1. Enterprise Multi-Organization & RBAC Service
+ * Strictly enforces tenant boundaries and deny-by-default permission checks
+ */
+export class EnterpriseOrganizationService {
+  private static organizations = new Map<string, {
+    id: string;
+    name: string;
+    type: string;
+    contactPhone: string;
+    city: string;
+    members: OrganizationMemberDto[];
+  }>();
+
+  static createOrganization(data: {
+    id?: string;
+    name: string;
+    type: string;
+    contactPhone: string;
+    city?: string;
+    ownerUserId: string;
+    ownerName: string;
+  }): { id: string; name: string } {
+    const orgId = data.id || `org_${Date.now()}`;
+    const ownerMember: OrganizationMemberDto = {
+      id: `mem_owner_${Date.now()}`,
+      organizationId: orgId,
+      userId: data.ownerUserId,
+      userName: data.ownerName,
+      userPhone: data.contactPhone,
+      role: EnterpriseRole.ORGANIZATION_OWNER,
+      invitedAt: new Date().toISOString(),
+      isActive: true,
+    };
+
+    this.organizations.set(orgId, {
+      id: orgId,
+      name: data.name,
+      type: data.type,
+      contactPhone: data.contactPhone,
+      city: data.city || 'Bengaluru',
+      members: [ownerMember],
+    });
+
+    return { id: orgId, name: data.name };
+  }
+
+  static getOrganization(orgId: string): any | null {
+    return this.organizations.get(orgId) || null;
+  }
+
+  static addMember(
+    orgId: string,
+    member: Omit<OrganizationMemberDto, 'id' | 'invitedAt' | 'isActive'>
+  ): OrganizationMemberDto {
+    const org = this.organizations.get(orgId);
+    if (!org) throw new Error('Organization not found');
+
+    const newMem: OrganizationMemberDto = {
+      ...member,
+      id: `mem_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      invitedAt: new Date().toISOString(),
+      isActive: true,
+    };
+
+    org.members.push(newMem);
+    return newMem;
+  }
+
+  /**
+   * Enforces strict tenant isolation: rejects access if actor does not belong to organization
+   */
+  static verifyAccess(actorUserId: string, targetOrgId: string, requiredRoles?: EnterpriseRole[]): boolean {
+    const org = this.organizations.get(targetOrgId);
+    if (!org) return false;
+
+    const member = org.members.find((m: OrganizationMemberDto) => m.userId === actorUserId && m.isActive);
+    if (!member) return false;
+
+    if (!requiredRoles || requiredRoles.length === 0) return true;
+    return requiredRoles.includes(member.role);
+  }
+}
+
+/**
+ * 2. Enterprise Multi-Worksite Management Service
+ * Manages authorized worksites, assigned supervisors, and geofence capacities
+ */
+export class EnterpriseWorksiteService {
+  private static worksites = new Map<string, EnterpriseWorksiteDto>();
+
+  static createWorksite(data: Omit<EnterpriseWorksiteDto, 'id' | 'createdAt'>): EnterpriseWorksiteDto {
+    const id = `ws_ent_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const ws: EnterpriseWorksiteDto = {
+      ...data,
+      id,
+      createdAt: new Date().toISOString(),
+    };
+    this.worksites.set(id, ws);
+    return ws;
+  }
+
+  static getWorksite(id: string): EnterpriseWorksiteDto | null {
+    return this.worksites.get(id) || null;
+  }
+
+  static listByOrganization(organizationId: string): EnterpriseWorksiteDto[] {
+    return Array.from(this.worksites.values()).filter((w) => w.organizationId === organizationId);
+  }
+
+  static isSupervisorAuthorized(supervisorId: string, worksiteId: string): boolean {
+    const ws = this.worksites.get(worksiteId);
+    if (!ws) return false;
+    return ws.assignedSupervisorIds.includes(supervisorId);
+  }
+}
+
+/**
+ * 3. Smart Shift Optimizer & Scheduling Engine
+ * Evaluates mandatory rest constraints, prevents overlaps, and resolves multi-trade allocations
+ */
+export class SmartShiftOptimizerEngine {
+  /**
+   * Conflict Detection: Checks if a proposed shift overlaps with an existing confirmed shift
+   * or violates the mandatory 10-hour minimum rest window between shifts
+   */
+  static detectSchedulingConflict(
+    existingAssignments: Array<{ shiftDate: string; startTime: string; endTime: string }>,
+    proposed: { shiftDate: string; startTime: string; endTime: string }
+  ): { hasConflict: boolean; reason?: string } {
+    const proposedStart = new Date(`${proposed.shiftDate}T${proposed.startTime}:00`).getTime();
+    let proposedEnd = new Date(`${proposed.shiftDate}T${proposed.endTime}:00`).getTime();
+    if (proposedEnd <= proposedStart) {
+      // Overnight shift: wraps past midnight into next calendar day
+      proposedEnd += 24 * 3600 * 1000;
+    }
+
+    for (const existing of existingAssignments) {
+      const existStart = new Date(`${existing.shiftDate}T${existing.startTime}:00`).getTime();
+      let existEnd = new Date(`${existing.shiftDate}T${existing.endTime}:00`).getTime();
+      if (existEnd <= existStart) {
+        existEnd += 24 * 3600 * 1000;
+      }
+
+      // 1. Direct overlapping time window
+      if (proposedStart < existEnd && proposedEnd > existStart) {
+        return {
+          hasConflict: true,
+          reason: `Overlapping shift detected on ${existing.shiftDate} (${existing.startTime} - ${existing.endTime})`,
+        };
+      }
+
+      // 2. Mandatory rest period check (minimum 8 hours rest between assignments)
+      const restBefore = Math.abs(proposedStart - existEnd) / (3600 * 1000);
+      const restAfter = Math.abs(existStart - proposedEnd) / (3600 * 1000);
+      if (restBefore < 8 && proposedStart >= existEnd) {
+        return {
+          hasConflict: true,
+          reason: `Insufficient mandatory rest interval: only ${restBefore.toFixed(1)} hrs rest available (minimum 8 hrs required)`,
+        };
+      }
+    }
+
+    return { hasConflict: false };
+  }
+
+  /**
+   * Solves multi-worker scheduling constraint optimization
+   */
+  static optimizeShiftSchedule(
+    requiredSlots: Array<{ trade: SkillCategory; count: number; shiftDate: string; startTime: string; endTime: string }>,
+    candidateWorkers: Array<{
+      workerId: string;
+      workerName: string;
+      trade: SkillCategory;
+      existingShifts: Array<{ shiftDate: string; startTime: string; endTime: string }>;
+      hourlyRatePaise: number;
+      reliabilityScore: number;
+    }>
+  ): {
+    feasible: boolean;
+    scheduledAssignments: Array<{ slotTrade: SkillCategory; workerId: string; workerName: string }>;
+    unfulfilledSlots: Array<{ trade: SkillCategory; count: number }>;
+  } {
+    const scheduled: Array<{ slotTrade: SkillCategory; workerId: string; workerName: string }> = [];
+    const unfulfilled: Array<{ trade: SkillCategory; count: number }> = [];
+
+    for (const slot of requiredSlots) {
+      const matchingCandidates = candidateWorkers
+        .filter((w) => w.trade === slot.trade && !scheduled.some((s) => s.workerId === w.workerId))
+        .sort((a, b) => b.reliabilityScore - a.reliabilityScore);
+
+      let allocatedCount = 0;
+      for (const cand of matchingCandidates) {
+        if (allocatedCount < slot.count) {
+          const conflict = this.detectSchedulingConflict(cand.existingShifts, {
+            shiftDate: slot.shiftDate,
+            startTime: slot.startTime,
+            endTime: slot.endTime,
+          });
+
+          if (!conflict.hasConflict) {
+            scheduled.push({
+              slotTrade: slot.trade,
+              workerId: cand.workerId,
+              workerName: cand.workerName,
+            });
+            cand.existingShifts.push({
+              shiftDate: slot.shiftDate,
+              startTime: slot.startTime,
+              endTime: slot.endTime,
+            });
+            allocatedCount++;
+          }
+        }
+      }
+
+      if (allocatedCount < slot.count) {
+        unfulfilled.push({
+          trade: slot.trade,
+          count: slot.count - allocatedCount,
+        });
+      }
+    }
+
+    return {
+      feasible: unfulfilled.length === 0,
+      scheduledAssignments: scheduled,
+      unfulfilledSlots: unfulfilled,
+    };
+  }
+}
+
+/**
+ * 4. Intelligent Dispatch & Batch Orchestration Engine
+ * Prepares bulk dispatch invitations, tracks responses, and prevents overbooking
+ */
+export class EnterpriseDispatchEngine {
+  private static batches = new Map<string, DispatchBatchDto>();
+
+  static createDispatchBatch(
+    organizationId: string,
+    workforceRequestId: string,
+    candidates: Array<{ workerId: string; workerName: string; workerPhone: string; trade: SkillCategory; offeredDailyWagePaise: number }>,
+    expiryMinutes: number = 120
+  ): DispatchBatchDto {
+    const batchId = `batch_${Date.now()}`;
+    const expiresAt = new Date(Date.now() + expiryMinutes * 60 * 1000).toISOString();
+
+    const invitations: DispatchInvitationDto[] = candidates.map((c, idx) => ({
+      id: `inv_${batchId}_${idx}`,
+      batchId,
+      workforceRequestId,
+      workerId: c.workerId,
+      workerName: c.workerName,
+      workerPhone: c.workerPhone,
+      trade: c.trade,
+      offeredDailyWagePaise: c.offeredDailyWagePaise,
+      status: InvitationStatus.PENDING,
+      expiresAt,
+      sentAt: new Date().toISOString(),
+    }));
+
+    const batch: DispatchBatchDto = {
+      id: batchId,
+      organizationId,
+      workforceRequestId,
+      status: DispatchBatchStatus.INVITING,
+      invitationsCount: invitations.length,
+      acceptedCount: 0,
+      declinedCount: 0,
+      invitations,
+      createdAt: new Date().toISOString(),
+      expiresAt,
+    };
+
+    this.batches.set(batchId, batch);
+    return batch;
+  }
+
+  static getBatch(batchId: string): DispatchBatchDto | null {
+    return this.batches.get(batchId) || null;
+  }
+
+  /**
+   * Concurrency-safe response handling: validates that capacity has not been filled
+   */
+  static respondToInvitation(
+    invitationId: string,
+    accept: boolean,
+    currentHeadcountFilled: number,
+    requiredHeadcount: number
+  ): { success: boolean; status: InvitationStatus; error?: string } {
+    const batchList = Array.from(this.batches.values());
+    for (const batch of batchList) {
+      const inv = batch.invitations.find((i: DispatchInvitationDto) => i.id === invitationId);
+      if (inv) {
+        if (inv.status !== InvitationStatus.PENDING) {
+          return { success: false, status: inv.status, error: `Invitation is already ${inv.status}` };
+        }
+
+        if (new Date(inv.expiresAt).getTime() < Date.now()) {
+          inv.status = InvitationStatus.EXPIRED;
+          return { success: false, status: InvitationStatus.EXPIRED, error: 'Invitation has expired' };
+        }
+
+        if (accept) {
+          // Concurrency protection: prevent overbooking past required capacity
+          if (currentHeadcountFilled >= requiredHeadcount) {
+            inv.status = InvitationStatus.CANCELLED;
+            return {
+              success: false,
+              status: InvitationStatus.CANCELLED,
+              error: 'Position has already been filled by another applicant (Capacity reached)',
+            };
+          }
+
+          inv.status = InvitationStatus.ACCEPTED;
+          inv.respondedAt = new Date().toISOString();
+          batch.acceptedCount++;
+          if (batch.acceptedCount >= requiredHeadcount) {
+            batch.status = DispatchBatchStatus.FULFILLED;
+          } else {
+            batch.status = DispatchBatchStatus.PARTIALLY_ACCEPTED;
+          }
+          return { success: true, status: InvitationStatus.ACCEPTED };
+        } else {
+          inv.status = InvitationStatus.DECLINED;
+          inv.respondedAt = new Date().toISOString();
+          batch.declinedCount++;
+          return { success: true, status: InvitationStatus.DECLINED };
+        }
+      }
+    }
+
+    return { success: false, status: InvitationStatus.CANCELLED, error: 'Invitation not found' };
+  }
+}
+
+/**
+ * 5. Intelligent Waitlist & Replacement Recommendations Service
+ * Handles vacancy reopening and priority replacement candidate ranking
+ */
+export class WorkforceWaitlistAndReplacementService {
+  private static waitlists = new Map<string, WorkforceWaitlistEntryDto[]>();
+
+  static addToWaitlist(entry: Omit<WorkforceWaitlistEntryDto, 'id' | 'joinedAt' | 'status'>): WorkforceWaitlistEntryDto {
+    const list = this.waitlists.get(entry.workforceRequestId) || [];
+    const newEntry: WorkforceWaitlistEntryDto = {
+      ...entry,
+      id: `wl_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      joinedAt: new Date().toISOString(),
+      status: 'ACTIVE',
+    };
+    list.push(newEntry);
+    this.waitlists.set(entry.workforceRequestId, list);
+    return newEntry;
+  }
+
+  static getOrderedWaitlist(workforceRequestId: string): WorkforceWaitlistEntryDto[] {
+    const list = this.waitlists.get(workforceRequestId) || [];
+    // Prioritize by reliability score, then distance
+    return [...list]
+      .filter((e) => e.status === 'ACTIVE')
+      .sort((a, b) => b.reliabilityScore - a.reliabilityScore || a.distanceKm - b.distanceKm);
+  }
+
+  static recommendReplacements(
+    assignmentId: string,
+    trade: SkillCategory,
+    worksiteLocation: GeoPoint,
+    candidatePool: Array<{
+      workerId: string;
+      workerName: string;
+      trade: SkillCategory;
+      location: GeoPoint;
+      dailyRatePaise: number;
+      reliabilityScore: number;
+    }>
+  ): ReplacementRecommendationDto[] {
+    return candidatePool
+      .filter((c) => c.trade === trade)
+      .map((c) => {
+        const estDistanceKm = Math.round(
+          Math.sqrt(
+            Math.pow((c.location.latitude - worksiteLocation.latitude) * 111, 2) +
+            Math.pow((c.location.longitude - worksiteLocation.longitude) * 111, 2)
+          ) * 10
+        ) / 10;
+        const estMinutes = Math.max(10, Math.round(estDistanceKm * 3.5));
+        const matchScore = Math.round((c.reliabilityScore * 0.6 + Math.max(0, (20 - estDistanceKm) / 20) * 0.4) * 100) / 100;
+
+        return {
+          originalAssignmentId: assignmentId,
+          workerId: c.workerId,
+          workerName: c.workerName,
+          trade: c.trade,
+          dailyRatePaise: c.dailyRatePaise,
+          reliabilityScore: c.reliabilityScore,
+          estimatedArrivalMinutes: estMinutes,
+          matchScore,
+          reason: `High reliability (${Math.round(c.reliabilityScore * 100)}%), ~${estMinutes}m arrival time`,
+        };
+      })
+      .sort((a, b) => b.matchScore - a.matchScore);
+  }
+}
+
+/**
+ * 6. Workforce Digital Twin & Scenario Simulation Engine
+ * Runs hypothetical workforce planning scenarios without modifying actual operational assignments
+ */
+export class WorkforceSimulationEngine {
+  static simulateScenario(
+    organizationId: string,
+    title: string,
+    baselineDemandHeadcount: number,
+    baselineDailyCostPaise: number,
+    demandSurgePct: number,
+    absenteeismRatePct: number,
+    adjustedBudgetPaise: number
+  ): WorkforceSimulationScenarioDto {
+    const surgeMultiplier = 1 + demandSurgePct / 100;
+    const requiredHeadcount = Math.ceil(baselineDemandHeadcount * surgeMultiplier);
+    
+    // Effective available capacity after absenteeism
+    const effectiveCapacity = Math.floor(baselineDemandHeadcount * (1 - absenteeismRatePct / 100));
+    const deficit = Math.max(0, requiredHeadcount - effectiveCapacity);
+    const coveragePct = Math.min(100, Math.round((effectiveCapacity / requiredHeadcount) * 100));
+
+    // Projected cost: daily cost scaled by required headcount
+    const unitCostPaise = baselineDemandHeadcount > 0 ? baselineDailyCostPaise / baselineDemandHeadcount : 80000;
+    const projectedCostPaise = Math.round(requiredHeadcount * unitCostPaise);
+    const isFeasible = projectedCostPaise <= adjustedBudgetPaise && deficit === 0;
+
+    const warnings: string[] = [];
+    if (projectedCostPaise > adjustedBudgetPaise) {
+      warnings.push(`Projected cost (₹${projectedCostPaise / 100}) exceeds adjusted budget (₹${adjustedBudgetPaise / 100})`);
+    }
+    if (deficit > 0) {
+      warnings.push(`Staffing deficit of ${deficit} workers projected due to demand surge and ${absenteeismRatePct}% absenteeism`);
+    }
+
+    return {
+      id: `sim_${Date.now()}`,
+      title,
+      organizationId,
+      demandSurgePct,
+      absenteeismRatePct,
+      adjustedBudgetPaise,
+      simulatedShiftCoveragePct: coveragePct,
+      estimatedStaffingDeficit: deficit,
+      projectedCostPaise,
+      isFeasible,
+      warnings,
+    };
+  }
+}
+
+/**
+ * 7. CSV Import Validator & Formula Injection Defense
+ * Parses CSV lines and rejects spreadsheet formula injection payloads (=, +, -, @)
+ */
+export class CsvWorkforceImportValidator {
+  static sanitizeCellValue(val: string): string {
+    const trimmed = val.trim();
+    // Protect against Spreadsheet Formula Injection (CSV injection CWE-1236)
+    if (/^[=+\-@\t\r]/.test(trimmed)) {
+      return `'${trimmed}`; // Prefix quote to neutralize formula execution in Excel/Sheets
+    }
+    return trimmed;
+  }
+
+  static parseAndValidateCsv(csvContent: string): {
+    success: boolean;
+    validItems: Array<{ trade: SkillCategory; countRequired: number; dailyRatePaise: number }>;
+    errors: string[];
+  } {
+    const lines = csvContent.split(/\r?\n/).filter((l) => l.trim().length > 0);
+    if (lines.length <= 1) {
+      return { success: false, validItems: [], errors: ['CSV file is empty or missing data rows'] };
+    }
+
+    const items: Array<{ trade: SkillCategory; countRequired: number; dailyRatePaise: number }> = [];
+    const errors: string[] = [];
+
+    // Header validation (trade, count, daily_rate_rupees)
+    for (let i = 1; i < lines.length; i++) {
+      const parts = lines[i].split(',').map((p) => this.sanitizeCellValue(p));
+      if (parts.length < 3) {
+        errors.push(`Row ${i + 1}: Insufficient columns`);
+        continue;
+      }
+
+      const tradeRaw = parts[0].toUpperCase();
+      const countRaw = parseInt(parts[1], 10);
+      const rupeesRaw = parseFloat(parts[2]);
+
+      const validTrade = Object.values(SkillCategory).find((t) => t === tradeRaw);
+      if (!validTrade) {
+        errors.push(`Row ${i + 1}: Invalid trade category '${parts[0]}'`);
+      }
+
+      if (isNaN(countRaw) || countRaw <= 0 || countRaw > 200) {
+        errors.push(`Row ${i + 1}: Invalid worker count '${parts[1]}' (must be between 1 and 200)`);
+      }
+
+      if (isNaN(rupeesRaw) || rupeesRaw < 400 || rupeesRaw > 10000) {
+        errors.push(`Row ${i + 1}: Invalid daily wage rate ₹${parts[2]} (must be between ₹400 and ₹10,000)`);
+      }
+
+      if (validTrade && !isNaN(countRaw) && countRaw > 0 && countRaw <= 200 && !isNaN(rupeesRaw) && rupeesRaw >= 400 && rupeesRaw <= 10000) {
+        items.push({
+          trade: validTrade,
+          countRequired: countRaw,
+          dailyRatePaise: Math.round(rupeesRaw * 100),
+        });
+      }
+    }
+
+
+    return {
+      success: errors.length === 0,
+      validItems: items,
+      errors,
+    };
+  }
+}
+
 

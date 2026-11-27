@@ -401,3 +401,153 @@ export const VoiceOnboardingUpdateSchema = z.object({
   currentProfile: z.record(z.unknown()).optional(),
 });
 
+/**
+ * Phase 6 Enterprise Workforce Validation Schemas
+ */
+
+export const CreateOrganizationSchema = z.object({
+  name: z.string().min(2).max(128),
+  organizationType: z.enum([
+    'HOUSEHOLD',
+    'CONTRACTOR',
+    'SMALL_BUSINESS',
+    'ENTERPRISE',
+    'NGO',
+    'TRAINING_INSTITUTE',
+  ]).default('CONTRACTOR'),
+  businessContactPhone: PhoneNumberSchema,
+  businessEmail: z.string().email().optional(),
+  registeredAddress: z.string().min(5).max(255).optional(),
+  operationalCity: z.string().min(2).max(64).default('Bengaluru'),
+});
+
+export const InviteOrganizationMemberSchema = z.object({
+  organizationId: z.string(),
+  phone: PhoneNumberSchema,
+  name: z.string().min(2).max(100),
+  email: z.string().email().optional(),
+  role: z.enum([
+    'ORGANIZATION_ADMIN',
+    'WORKFORCE_MANAGER',
+    'OPERATIONS_MANAGER',
+    'DISPATCHER',
+    'CONTRACTOR',
+    'WORKSITE_SUPERVISOR',
+    'FINANCE_MANAGER',
+    'SAFETY_OFFICER',
+    'READ_ONLY_AUDITOR',
+  ]).default('WORKFORCE_MANAGER'),
+  assignedWorksiteIds: z.array(z.string()).default([]),
+});
+
+export const CreateEnterpriseWorksiteSchema = z.object({
+  organizationId: z.string(),
+  name: z.string().min(3).max(128),
+  worksiteCode: z.string().min(2).max(32).optional(),
+  address: z.string().min(5).max(255),
+  city: z.string().default('Bengaluru'),
+  state: z.string().default('Karnataka'),
+  postalCode: z.string().default('560001'),
+  location: GeoPointSchema,
+  geofenceRadiusMeters: z.number().int().min(30).max(500).default(75),
+  entranceInstructions: z.string().max(500).optional(),
+  maxWorkforceCapacity: z.number().int().min(1).max(5000).default(50),
+  operatingHours: z.object({
+    open: z.string().regex(/^\d{2}:\d{2}$/).default('08:00'),
+    close: z.string().regex(/^\d{2}:\d{2}$/).default('18:00'),
+  }).optional(),
+  safetyRequirements: z.array(z.string()).default(['HELMET', 'BOOTS']),
+  emergencyContact: z.object({
+    name: z.string().min(2),
+    phone: PhoneNumberSchema,
+  }),
+});
+
+export const CreateWorkforceRequestSchema = z.object({
+  organizationId: z.string(),
+  worksiteId: z.string(),
+  title: z.string().min(3).max(128),
+  shiftDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be YYYY-MM-DD'),
+  shiftStartTime: z.string().regex(/^\d{2}:\d{2}$/, 'Must be HH:mm').default('08:30'),
+  shiftEndTime: z.string().regex(/^\d{2}:\d{2}$/, 'Must be HH:mm').default('17:30'),
+  reportingTime: z.string().regex(/^\d{2}:\d{2}$/, 'Must be HH:mm').default('08:15'),
+  hiringDeadline: z.string().datetime().or(z.string().regex(/^\d{4}-\d{2}-\d{2}/)),
+  priority: z.enum(['LOW', 'NORMAL', 'HIGH', 'CRITICAL']).default('NORMAL'),
+  requirements: z.array(z.object({
+    trade: z.nativeEnum(SkillCategory),
+    countRequired: z.number().int().min(1).max(100),
+    dailyRatePaise: z.number().int().min(40000).max(1000000), // ₹400 to ₹10,000
+    preferredProficiency: z.enum(['HELPER', 'BEGINNER', 'BASIC', 'INTERMEDIATE', 'SKILLED', 'EXPERT', 'MASTER']).default('INTERMEDIATE'),
+  })).min(1, 'At least one skill requirement is required'),
+});
+
+export const BulkImportWorkforceItemSchema = z.object({
+  trade: z.nativeEnum(SkillCategory),
+  countRequired: z.coerce.number().int().min(1).max(100),
+  dailyRatePaise: z.coerce.number().int().min(40000).max(1000000),
+  preferredProficiency: z.enum(['HELPER', 'BEGINNER', 'BASIC', 'INTERMEDIATE', 'SKILLED', 'EXPERT', 'MASTER']).default('SKILLED'),
+});
+
+export const CreateShiftSchema = z.object({
+  organizationId: z.string(),
+  worksiteId: z.string(),
+  name: z.string().min(2).max(100),
+  shiftType: z.enum(['MORNING', 'AFTERNOON', 'EVENING', 'NIGHT', 'OVERNIGHT', 'CUSTOM', 'SPLIT', 'FLEXIBLE']).default('MORNING'),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startTime: z.string().regex(/^\d{2}:\d{2}$/),
+  endTime: z.string().regex(/^\d{2}:\d{2}$/),
+  timezone: z.string().default('Asia/Kolkata'),
+  breakDurationMinutes: z.number().int().min(0).max(180).default(60),
+  requiredHeadcount: z.number().int().min(1).max(500),
+  supervisorId: z.string().optional(),
+});
+
+export const RecurringShiftRuleSchema = z.object({
+  shiftTemplateId: z.string(),
+  frequency: z.enum(['DAILY', 'WEEKLY', 'WEEKDAYS', 'CUSTOM']),
+  daysOfWeek: z.array(z.number().int().min(0).max(6)).default([1, 2, 3, 4, 5]), // Mon-Fri
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  excludeHolidays: z.boolean().default(true),
+});
+
+export const WorkerAvailabilityCalendarSchema = z.object({
+  workerId: z.string(),
+  windows: z.array(z.object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    dayOfWeek: z.number().int().min(0).max(6).optional(),
+    startTime: z.string().regex(/^\d{2}:\d{2}$/),
+    endTime: z.string().regex(/^\d{2}:\d{2}$/),
+    isUnavailable: z.boolean().default(false),
+    reason: z.string().max(200).optional(),
+  })).min(1),
+});
+
+export const DispatchPlanSchema = z.object({
+  workforceRequestId: z.string(),
+  organizationId: z.string(),
+  maxCandidateCount: z.number().int().min(1).max(200).default(50),
+  maxTravelDistanceKm: z.number().min(1).max(50).default(15),
+});
+
+export const ConfirmDispatchBatchSchema = z.object({
+  batchId: z.string(),
+  invitationIds: z.array(z.string()).min(1),
+  expiryMinutes: z.number().int().min(5).max(1440).default(120),
+});
+
+export const RespondInvitationSchema = z.object({
+  invitationId: z.string(),
+  accept: z.boolean(),
+  reason: z.string().max(255).optional(),
+});
+
+export const WorkforceSimulationRequestSchema = z.object({
+  organizationId: z.string(),
+  title: z.string().min(2).max(100),
+  demandSurgePct: z.number().min(-50).max(200).default(20),
+  absenteeismRatePct: z.number().min(0).max(80).default(10),
+  adjustedBudgetPaise: z.number().int().min(100000).max(100000000),
+});
+
+

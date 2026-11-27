@@ -1165,3 +1165,210 @@ model RiskSignalRecord {
   @@index([severity, createdAt])
 }
 
+// ---------------------------------------------------------------------------
+// Phase 6: Enterprise Workforce Dispatch, Shifts, Multi-Worksite & Control Tower
+// ---------------------------------------------------------------------------
+
+enum ShiftType {
+  MORNING
+  AFTERNOON
+  EVENING
+  NIGHT
+  OVERNIGHT
+  CUSTOM
+  SPLIT
+  FLEXIBLE
+}
+
+enum ShiftStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum WorkforceRequestStatus {
+  DRAFT
+  PUBLISHED
+  RECRUITING
+  PARTIALLY_FILLED
+  FILLED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  EXPIRED
+}
+
+enum DispatchBatchStatus {
+  CREATED
+  MATCHING
+  REVIEW_REQUIRED
+  INVITING
+  PARTIALLY_ACCEPTED
+  FULFILLED
+  FAILED
+  CANCELLED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  CANCELLED
+}
+
+model OrganizationMember {
+  id                 String   @id @default(uuid())
+  organizationId     String
+  userId             String
+  role               String   @default("WORKFORCE_MANAGER")
+  assignedWorksiteIds String[] @default([])
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([organizationId, userId])
+}
+
+model EnterpriseWorksite {
+  id                   String   @id @default(uuid())
+  organizationId       String
+  worksiteCode         String?
+  name                 String
+  address              String
+  city                 String   @default("Bengaluru")
+  state                String   @default("Karnataka")
+  postalCode           String   @default("560001")
+  latitude             Float
+  longitude            Float
+  geofenceRadiusMeters Int      @default(75)
+  maxCapacity          Int      @default(50)
+  status               String   @default("ACTIVE")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([organizationId, status])
+}
+
+model WorkforceRequest {
+  id                   String                 @id @default(uuid())
+  organizationId       String
+  worksiteId           String
+  title                String
+  status               WorkforceRequestStatus @default(DRAFT)
+  shiftDate            DateTime
+  shiftStartTime       String
+  shiftEndTime         String
+  reportingTime        String
+  hiringDeadline       DateTime
+  priority             String                 @default("NORMAL")
+  totalWorkersRequired Int                    @default(1)
+  totalWorkersFilled   Int                    @default(0)
+  totalBudgetPaise     BigInt                 @default(0)
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  items                WorkforceRequestItem[]
+
+  @@index([organizationId, status])
+}
+
+model WorkforceRequestItem {
+  id                   String           @id @default(uuid())
+  requestId            String
+  request              WorkforceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  trade                SkillCategory
+  countRequired        Int
+  countFilled          Int              @default(0)
+  dailyRatePaise       Int
+  preferredProficiency String           @default("INTERMEDIATE")
+
+  @@index([requestId, trade])
+}
+
+model ShiftSchedule {
+  id                   String      @id @default(uuid())
+  organizationId       String
+  worksiteId           String
+  name                 String
+  shiftType            ShiftType   @default(MORNING)
+  date                 DateTime
+  startTime            String
+  endTime              String
+  timezone             String      @default("Asia/Kolkata")
+  breakDurationMinutes Int         @default(60)
+  requiredHeadcount    Int         @default(1)
+  assignedHeadcount    Int         @default(0)
+  supervisorId         String?
+  status               ShiftStatus @default(SCHEDULED)
+  isOvernight          Boolean     @default(false)
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  @@index([organizationId, worksiteId, date])
+}
+
+model DispatchBatch {
+  id                 String              @id @default(uuid())
+  organizationId     String
+  workforceRequestId String
+  status             DispatchBatchStatus @default(CREATED)
+  invitationsCount   Int                 @default(0)
+  acceptedCount      Int                 @default(0)
+  declinedCount      Int                 @default(0)
+  expiresAt          DateTime
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  invitations        DispatchInvitation[]
+
+  @@index([organizationId, workforceRequestId])
+}
+
+model DispatchInvitation {
+  id                    String           @id @default(uuid())
+  batchId               String
+  batch                 DispatchBatch    @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  workforceRequestId    String
+  workerId              String
+  trade                 SkillCategory
+  offeredDailyWagePaise Int
+  status                InvitationStatus @default(PENDING)
+  expiresAt             DateTime
+  sentAt                DateTime         @default(now())
+  respondedAt           DateTime?
+
+  @@index([batchId, workerId])
+  @@index([workerId, status])
+}
+
+model WorkforceWaitlist {
+  id                 String        @id @default(uuid())
+  workforceRequestId String
+  shiftId            String?
+  workerId           String
+  trade              SkillCategory
+  reliabilityScore   Float         @default(0.9)
+  joinedAt           DateTime      @default(now())
+  status             String        @default("ACTIVE")
+
+  @@index([workforceRequestId, trade])
+}
+
+model WorkforceSimulation {
+  id                 String   @id @default(uuid())
+  organizationId     String
+  title              String
+  demandSurgePct     Float
+  absenteeismRatePct Float
+  projectedCostPaise BigInt
+  isFeasible         Boolean  @default(true)
+  createdAt          DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+}
+
+

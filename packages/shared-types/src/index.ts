@@ -1128,3 +1128,304 @@ export interface RiskSignalDto {
   createdAt: string;
 }
 
+/**
+ * ============================================================================
+ * Phase 6: Enterprise Workforce Dispatch, Shifts, Multi-Worksite & Control Tower
+ * ============================================================================
+ */
+
+export const EnterpriseRole = {
+  ORGANIZATION_OWNER: 'ORGANIZATION_OWNER',
+  ORGANIZATION_ADMIN: 'ORGANIZATION_ADMIN',
+  WORKFORCE_MANAGER: 'WORKFORCE_MANAGER',
+  HR_MANAGER: 'HR_MANAGER',
+  OPERATIONS_MANAGER: 'OPERATIONS_MANAGER',
+  DISPATCHER: 'DISPATCHER',
+  CONTRACTOR: 'CONTRACTOR',
+  WORKSITE_SUPERVISOR: 'WORKSITE_SUPERVISOR',
+  FINANCE_MANAGER: 'FINANCE_MANAGER',
+  SAFETY_OFFICER: 'SAFETY_OFFICER',
+  READ_ONLY_AUDITOR: 'READ_ONLY_AUDITOR',
+  WORKER: 'WORKER',
+  PLATFORM_ADMIN: 'PLATFORM_ADMIN',
+} as const;
+export type EnterpriseRole = (typeof EnterpriseRole)[keyof typeof EnterpriseRole];
+
+export const ShiftType = {
+  MORNING: 'MORNING',
+  AFTERNOON: 'AFTERNOON',
+  EVENING: 'EVENING',
+  NIGHT: 'NIGHT',
+  OVERNIGHT: 'OVERNIGHT',
+  CUSTOM: 'CUSTOM',
+  SPLIT: 'SPLIT',
+  FLEXIBLE: 'FLEXIBLE',
+} as const;
+export type ShiftType = (typeof ShiftType)[keyof typeof ShiftType];
+
+export const ShiftStatus = {
+  DRAFT: 'DRAFT',
+  SCHEDULED: 'SCHEDULED',
+  PUBLISHED: 'PUBLISHED',
+  IN_PROGRESS: 'IN_PROGRESS',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED',
+} as const;
+export type ShiftStatus = (typeof ShiftStatus)[keyof typeof ShiftStatus];
+
+export const WorkforceRequestStatus = {
+  DRAFT: 'DRAFT',
+  PUBLISHED: 'PUBLISHED',
+  RECRUITING: 'RECRUITING',
+  PARTIALLY_FILLED: 'PARTIALLY_FILLED',
+  FILLED: 'FILLED',
+  IN_PROGRESS: 'IN_PROGRESS',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED',
+  EXPIRED: 'EXPIRED',
+} as const;
+export type WorkforceRequestStatus = (typeof WorkforceRequestStatus)[keyof typeof WorkforceRequestStatus];
+
+export const DispatchBatchStatus = {
+  CREATED: 'CREATED',
+  MATCHING: 'MATCHING',
+  REVIEW_REQUIRED: 'REVIEW_REQUIRED',
+  INVITING: 'INVITING',
+  PARTIALLY_ACCEPTED: 'PARTIALLY_ACCEPTED',
+  FULFILLED: 'FULFILLED',
+  FAILED: 'FAILED',
+  CANCELLED: 'CANCELLED',
+} as const;
+export type DispatchBatchStatus = (typeof DispatchBatchStatus)[keyof typeof DispatchBatchStatus];
+
+export const InvitationStatus = {
+  PENDING: 'PENDING',
+  ACCEPTED: 'ACCEPTED',
+  DECLINED: 'DECLINED',
+  EXPIRED: 'EXPIRED',
+  CANCELLED: 'CANCELLED',
+} as const;
+export type InvitationStatus = (typeof InvitationStatus)[keyof typeof InvitationStatus];
+
+export const RecurrenceFrequency = {
+  DAILY: 'DAILY',
+  WEEKLY: 'WEEKLY',
+  WEEKDAYS: 'WEEKDAYS',
+  CUSTOM: 'CUSTOM',
+} as const;
+export type RecurrenceFrequency = (typeof RecurrenceFrequency)[keyof typeof RecurrenceFrequency];
+
+export interface OrganizationMemberDto {
+  id: string;
+  organizationId: string;
+  userId: string;
+  userName: string;
+  userEmail?: string;
+  userPhone: string;
+  role: EnterpriseRole;
+  assignedWorksiteIds?: string[];
+  invitedAt: string;
+  isActive: boolean;
+}
+
+export interface EnterpriseWorksiteDto {
+  id: string;
+  organizationId: string;
+  worksiteCode: string;
+  name: string;
+  address: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  location: GeoPoint;
+  geofenceRadiusMeters: number;
+  entranceInstructions?: string;
+  maxWorkforceCapacity: number;
+  operatingHours: { open: string; close: string };
+  assignedSupervisorIds: string[];
+  safetyRequirements: string[];
+  emergencyContact: { name: string; phone: string };
+  status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
+  createdAt: string;
+}
+
+export interface WorkforceRequirementItemDto {
+  trade: SkillCategory;
+  countRequired: number;
+  countFilled: number;
+  preferredProficiency?: 'HELPER' | 'BEGINNER' | 'BASIC' | 'INTERMEDIATE' | 'SKILLED' | 'EXPERT' | 'MASTER';
+  dailyRatePaise: number;
+}
+
+export interface WorkforceRequestDto {
+  id: string;
+  organizationId: string;
+  title: string;
+  worksiteId: string;
+  worksiteName: string;
+  status: WorkforceRequestStatus;
+  items: WorkforceRequirementItemDto[];
+  totalWorkersRequired: number;
+  totalWorkersFilled: number;
+  shiftDate: string;
+  shiftStartTime: string;
+  shiftEndTime: string;
+  reportingTime: string;
+  hiringDeadline: string;
+  priority: 'LOW' | 'NORMAL' | 'HIGH' | 'CRITICAL';
+  totalBudgetPaise: number;
+  createdAt: string;
+}
+
+export interface ShiftDto {
+  id: string;
+  organizationId: string;
+  worksiteId: string;
+  name: string;
+  shiftType: ShiftType;
+  date: string;
+  startTime: string; // HH:mm
+  endTime: string;   // HH:mm
+  timezone: string;
+  breakDurationMinutes: number;
+  requiredHeadcount: number;
+  assignedHeadcount: number;
+  supervisorId?: string;
+  status: ShiftStatus;
+  isOvernight: boolean;
+  createdAt: string;
+}
+
+export interface ShiftRecurrenceRuleDto {
+  id: string;
+  shiftTemplateId: string;
+  frequency: RecurrenceFrequency;
+  daysOfWeek: number[]; // 0 = Sunday, 1 = Monday, etc.
+  startDate: string;
+  endDate?: string;
+  excludeHolidays: boolean;
+}
+
+export interface WorkerAvailabilityWindowDto {
+  id: string;
+  workerId: string;
+  dayOfWeek?: number;
+  date?: string; // YYYY-MM-DD
+  startTime: string; // HH:mm
+  endTime: string;   // HH:mm
+  isUnavailable: boolean;
+  reason?: string;
+}
+
+export interface DispatchInvitationDto {
+  id: string;
+  batchId: string;
+  workforceRequestId: string;
+  shiftId?: string;
+  workerId: string;
+  workerName: string;
+  workerPhone: string;
+  trade: SkillCategory;
+  offeredDailyWagePaise: number;
+  status: InvitationStatus;
+  expiresAt: string;
+  sentAt: string;
+  respondedAt?: string;
+}
+
+export interface DispatchBatchDto {
+  id: string;
+  organizationId: string;
+  workforceRequestId: string;
+  status: DispatchBatchStatus;
+  invitationsCount: number;
+  acceptedCount: number;
+  declinedCount: number;
+  invitations: DispatchInvitationDto[];
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface WorkforceWaitlistEntryDto {
+  id: string;
+  workforceRequestId: string;
+  shiftId?: string;
+  workerId: string;
+  workerName: string;
+  trade: SkillCategory;
+  reliabilityScore: number;
+  distanceKm: number;
+  joinedAt: string;
+  status: 'ACTIVE' | 'OFFERED' | 'EXPIRED' | 'WITHDRAWN';
+}
+
+export interface ReplacementRecommendationDto {
+  originalAssignmentId: string;
+  workerId: string;
+  workerName: string;
+  trade: SkillCategory;
+  dailyRatePaise: number;
+  reliabilityScore: number;
+  estimatedArrivalMinutes: number;
+  matchScore: number;
+  reason: string;
+}
+
+export interface ContractorProfileDto {
+  id: string;
+  organizationId: string;
+  contractorName: string;
+  contactPerson: string;
+  phone: string;
+  email?: string;
+  assignedWorksiteIds: string[];
+  activeWorkersCount: number;
+  verificationStatus: VerificationStatus;
+  rating: number;
+}
+
+export interface WorkforceCapacitySnapshotDto {
+  organizationId: string;
+  worksiteId?: string;
+  date: string;
+  totalRequired: number;
+  totalConfirmed: number;
+  totalEnRoute: number;
+  totalArrived: number;
+  unfilledVacancies: number;
+  capacityUtilizationPct: number;
+  skillShortages: Array<{ trade: SkillCategory; deficit: number }>;
+}
+
+export interface EnterpriseControlTowerMetricsDto {
+  organizationId: string;
+  timestamp: string;
+  activeWorkforceCount: number;
+  activeWorksitesCount: number;
+  todayShiftsCount: number;
+  requiredHeadcount: number;
+  confirmedHeadcount: number;
+  enRouteHeadcount: number;
+  arrivedHeadcount: number;
+  openVacanciesCount: number;
+  pendingInvitationsCount: number;
+  fillRatePct: number;
+  delayedArrivalsCount: number;
+  estimatedDailyCostPaise: number;
+}
+
+export interface WorkforceSimulationScenarioDto {
+  id: string;
+  title: string;
+  organizationId: string;
+  demandSurgePct: number;
+  absenteeismRatePct: number;
+  adjustedBudgetPaise: number;
+  simulatedShiftCoveragePct: number;
+  estimatedStaffingDeficit: number;
+  projectedCostPaise: number;
+  isFeasible: boolean;
+  warnings: string[];
+}
+
+

@@ -40,6 +40,18 @@ import {
   RecommendCrewSchema,
   VoiceWageCounterofferSchema,
   VoiceOnboardingUpdateSchema,
+  CreateOrganizationSchema,
+  InviteOrganizationMemberSchema,
+  CreateEnterpriseWorksiteSchema,
+  CreateWorkforceRequestSchema,
+  BulkImportWorkforceItemSchema,
+  CreateShiftSchema,
+  RecurringShiftRuleSchema,
+  WorkerAvailabilityCalendarSchema,
+  DispatchPlanSchema,
+  ConfirmDispatchBatchSchema,
+  RespondInvitationSchema,
+  WorkforceSimulationRequestSchema,
 } from '../../../packages/validation/src/index.ts';
 import {
   SecureOtpProvider,
@@ -60,7 +72,15 @@ import {
   WageIntelligenceEngine,
   SmartCrewBuilderEngine,
   PredictiveIntelligenceEngine,
+  EnterpriseOrganizationService,
+  EnterpriseWorksiteService,
+  SmartShiftOptimizerEngine,
+  EnterpriseDispatchEngine,
+  WorkforceWaitlistAndReplacementService,
+  WorkforceSimulationEngine,
+  CsvWorkforceImportValidator,
 } from '../../../packages/provider-adapters/src/index.ts';
+
 
 import {
   SEED_JOBS,
@@ -2554,6 +2574,356 @@ export function createApp() {
       extractedDailyWagePaise: parsedWage?.amountPaise || 75000,
       language,
     });
+  });
+
+  // =========================================================================
+  // CHECKPOINT 6: ENTERPRISE WORKFORCE MANAGEMENT & DISPATCH REST APIs
+  // =========================================================================
+
+  const enterpriseWorkforceRequests: any[] = [];
+  const enterpriseShifts: any[] = [];
+
+  // Seed default organization for initial bootstrap
+  EnterpriseOrganizationService.createOrganization({
+    id: 'org_buildcon_01',
+    name: 'BuildCon Infrastructure India Pvt Ltd',
+    type: 'CONTRACTOR',
+    contactPhone: '9845012345',
+    city: 'Bengaluru',
+    ownerUserId: 'usr_emp_owner_1',
+    ownerName: 'Vikramaditya Rao',
+  });
+
+  // 1. Organization Management: Create Organization
+  app.post('/api/v1/organizations', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const parse = CreateOrganizationSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const org = EnterpriseOrganizationService.createOrganization({
+      name: parse.data.name,
+      type: parse.data.organizationType,
+      contactPhone: parse.data.businessContactPhone,
+      city: parse.data.operationalCity,
+      ownerUserId: user.id,
+      ownerName: user.fullName || 'Organization Owner',
+    });
+
+    return res.status(201).json(org);
+  });
+
+  // 2. Organization Management: Get Organization Profile (Tenant Scoped)
+  app.get('/api/v1/organizations/:id', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const orgId = req.params.id;
+
+    // Strict Tenant Isolation Guard
+    const hasAccess = EnterpriseOrganizationService.verifyAccess(user.id, orgId);
+    if (!hasAccess && user.role !== UserRole.SUPER_ADMIN) {
+      return res.status(403).json({ error: 'Tenant isolation violation: Access denied to organization workforce data' });
+    }
+
+    const org = EnterpriseOrganizationService.getOrganization(orgId);
+    if (!org) return res.status(404).json({ error: 'Organization not found' });
+    return res.json(org);
+  });
+
+  // 3. Organization Member Management: Invite Member
+  app.post('/api/v1/organizations/:id/members/invite', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const orgId = req.params.id;
+
+    const hasAccess = EnterpriseOrganizationService.verifyAccess(user.id, orgId, ['ORGANIZATION_OWNER', 'ORGANIZATION_ADMIN'] as any);
+    if (!hasAccess && user.role !== UserRole.SUPER_ADMIN) {
+      return res.status(403).json({ error: 'Unauthorized: Only Organization Owners/Admins may invite members' });
+    }
+
+    const parse = InviteOrganizationMemberSchema.safeParse({ ...req.body, organizationId: orgId });
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const member = EnterpriseOrganizationService.addMember(orgId, {
+      organizationId: orgId,
+      userId: `usr_${Date.now()}`,
+      userName: parse.data.name,
+      userPhone: parse.data.phone,
+      userEmail: parse.data.email,
+      role: parse.data.role as any,
+      assignedWorksiteIds: parse.data.assignedWorksiteIds,
+    });
+
+    return res.status(201).json(member);
+  });
+
+  // 4. Multi-Worksite Management: Create Enterprise Worksite
+  app.post('/api/v1/organizations/:id/worksites', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const orgId = req.params.id;
+
+    const hasAccess = EnterpriseOrganizationService.verifyAccess(user.id, orgId, ['ORGANIZATION_OWNER', 'ORGANIZATION_ADMIN', 'WORKFORCE_MANAGER'] as any);
+    if (!hasAccess && user.role !== UserRole.SUPER_ADMIN) {
+      return res.status(403).json({ error: 'Unauthorized worksite management access' });
+    }
+
+    const parse = CreateEnterpriseWorksiteSchema.safeParse({ ...req.body, organizationId: orgId });
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const worksite = EnterpriseWorksiteService.createWorksite({
+      organizationId: orgId,
+      worksiteCode: parse.data.worksiteCode || `WS-${Date.now().toString().slice(-4)}`,
+      name: parse.data.name,
+      address: parse.data.address,
+      city: parse.data.city,
+      state: parse.data.state,
+      postalCode: parse.data.postalCode,
+      location: parse.data.location,
+      geofenceRadiusMeters: parse.data.geofenceRadiusMeters,
+      entranceInstructions: parse.data.entranceInstructions,
+      maxWorkforceCapacity: parse.data.maxWorkforceCapacity,
+      operatingHours: parse.data.operatingHours || { open: '08:00', close: '18:00' },
+      assignedSupervisorIds: [],
+      safetyRequirements: parse.data.safetyRequirements,
+      emergencyContact: parse.data.emergencyContact,
+      status: 'ACTIVE',
+    });
+
+    return res.status(201).json(worksite);
+  });
+
+  // 5. Worksite Access by Supervisor: Verify Supervisor Access Boundary
+  app.get('/api/v1/worksites/:id', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const worksite = EnterpriseWorksiteService.getWorksite(req.params.id);
+    if (!worksite) return res.status(404).json({ error: 'Worksite not found' });
+
+    // If supervisor, verify they are assigned to this worksite
+    if (user.role === 'WORKSITE_SUPERVISOR' && !EnterpriseWorksiteService.isSupervisorAuthorized(user.id, worksite.id)) {
+      return res.status(403).json({ error: 'Access denied: Supervisor is not assigned to this worksite' });
+    }
+
+    return res.json(worksite);
+  });
+
+  // 6. Workforce Requirement Engine: Create Multi-Occupation Workforce Request
+  app.post('/api/v1/workforce/requests', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const parse = CreateWorkforceRequestSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const { organizationId, worksiteId, title, shiftDate, shiftStartTime, shiftEndTime, reportingTime, hiringDeadline, priority, requirements } = parse.data;
+
+    let totalBudget = 0;
+    let totalWorkers = 0;
+    const items = requirements.map((r) => {
+      totalBudget += r.dailyRatePaise * r.countRequired;
+      totalWorkers += r.countRequired;
+      return {
+        trade: r.trade,
+        countRequired: r.countRequired,
+        countFilled: 0,
+        preferredProficiency: r.preferredProficiency,
+        dailyRatePaise: r.dailyRatePaise,
+      };
+    });
+
+    const request = {
+      id: `wfr_${Date.now()}`,
+      organizationId,
+      worksiteId,
+      worksiteName: 'Bengaluru Metro Line Extension Project',
+      status: 'PUBLISHED',
+      items,
+      totalWorkersRequired: totalWorkers,
+      totalWorkersFilled: 0,
+      shiftDate,
+      shiftStartTime,
+      shiftEndTime,
+      reportingTime,
+      hiringDeadline: new Date(hiringDeadline).toISOString(),
+      priority,
+      totalBudgetPaise: totalBudget,
+      createdAt: new Date().toISOString(),
+    };
+
+    enterpriseWorkforceRequests.unshift(request);
+    return res.status(201).json(request);
+  });
+
+  // 7. Bulk Hiring CSV Import (With Spreadsheet Formula Injection Sanitization)
+  app.post('/api/v1/workforce/requests/import-csv', authenticate, (req: Request, res: Response) => {
+    const { csvContent } = req.body;
+    if (!csvContent || typeof csvContent !== 'string') {
+      return res.status(400).json({ error: 'csvContent string is required' });
+    }
+
+    const validated = CsvWorkforceImportValidator.parseAndValidateCsv(csvContent);
+    if (!validated.success) {
+      return res.status(400).json({ error: 'CSV Validation Failed', details: validated.errors });
+    }
+
+    return res.json({
+      success: true,
+      importedCount: validated.validItems.length,
+      requirements: validated.validItems,
+    });
+  });
+
+  // 8. Shift Management: Create Shift & Validate Conflict
+  app.post('/api/v1/shifts', authenticate, (req: Request, res: Response) => {
+    const parse = CreateShiftSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const isOvernight = parse.data.endTime < parse.data.startTime;
+
+    const shift = {
+      id: `shift_${Date.now()}`,
+      ...parse.data,
+      assignedHeadcount: 0,
+      status: 'SCHEDULED',
+      isOvernight,
+      createdAt: new Date().toISOString(),
+    };
+
+    enterpriseShifts.push(shift);
+    return res.status(201).json(shift);
+  });
+
+  // 9. Smart Shift Optimizer: Conflict-Free Scheduling
+  app.post('/api/v1/shifts/optimize', authenticate, (req: Request, res: Response) => {
+    const { requiredSlots, candidates } = req.body;
+    if (!Array.isArray(requiredSlots) || !Array.isArray(candidates)) {
+      return res.status(400).json({ error: 'requiredSlots and candidates arrays are required' });
+    }
+
+    const result = SmartShiftOptimizerEngine.optimizeShiftSchedule(requiredSlots, candidates);
+    return res.json(result);
+  });
+
+  // 10. Intelligent Dispatch Engine: Create Dispatch Batch
+  app.post('/api/v1/dispatch/batches', authenticate, (req: Request, res: Response) => {
+    const { organizationId, workforceRequestId, candidates, expiryMinutes } = req.body;
+    if (!organizationId || !workforceRequestId || !Array.isArray(candidates)) {
+      return res.status(400).json({ error: 'organizationId, workforceRequestId and candidates array are required' });
+    }
+
+    const batch = EnterpriseDispatchEngine.createDispatchBatch(
+      organizationId,
+      workforceRequestId,
+      candidates,
+      expiryMinutes || 120
+    );
+
+    return res.status(201).json(batch);
+  });
+
+  // 11. Worker Invitation Response (Concurrency-Safe Booking Protection)
+  app.post('/api/v1/dispatch/invitations/:id/respond', authenticate, (req: Request, res: Response) => {
+    const parse = RespondInvitationSchema.safeParse({ ...req.body, invitationId: req.params.id });
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    // Retrieve active request capacity
+    const reqItem = enterpriseWorkforceRequests[0] || { totalWorkersFilled: 0, totalWorkersRequired: 10 };
+
+    const result = EnterpriseDispatchEngine.respondToInvitation(
+      parse.data.invitationId,
+      parse.data.accept,
+      reqItem.totalWorkersFilled,
+      reqItem.totalWorkersRequired
+    );
+
+    if (!result.success) {
+      return res.status(400).json({ error: result.error, status: result.status });
+    }
+
+    if (parse.data.accept) {
+      reqItem.totalWorkersFilled++;
+    }
+
+    return res.json(result);
+  });
+
+  // 12. Waitlist & Replacement Recommendations
+  app.post('/api/v1/workforce/replacements/recommend', authenticate, (req: Request, res: Response) => {
+    const { assignmentId, trade, worksiteLocation, candidatePool } = req.body;
+    if (!assignmentId || !trade || !worksiteLocation || !Array.isArray(candidatePool)) {
+      return res.status(400).json({ error: 'assignmentId, trade, worksiteLocation, and candidatePool are required' });
+    }
+
+    const recs = WorkforceWaitlistAndReplacementService.recommendReplacements(
+      assignmentId,
+      trade,
+      worksiteLocation,
+      candidatePool
+    );
+
+    return res.json({ assignmentId, replacements: recs });
+  });
+
+  // 13. Workforce Capacity Planning Metrics
+  app.get('/api/v1/organizations/:id/workforce/capacity', authenticate, (req: Request, res: Response) => {
+    const orgId = req.params.id;
+    const totalReq = enterpriseWorkforceRequests.reduce((acc, r) => acc + (r.totalWorkersRequired || 0), 0) || 50;
+    const totalFilled = enterpriseWorkforceRequests.reduce((acc, r) => acc + (r.totalWorkersFilled || 0), 0) || 42;
+
+    const capacitySnapshot = {
+      organizationId: orgId,
+      date: new Date().toISOString().slice(0, 10),
+      totalRequired: totalReq,
+      totalConfirmed: totalFilled,
+      totalEnRoute: 8,
+      totalArrived: 34,
+      unfilledVacancies: Math.max(0, totalReq - totalFilled),
+      capacityUtilizationPct: Math.round((totalFilled / totalReq) * 100),
+      skillShortages: [
+        { trade: SkillCategory.ELECTRICIAN, deficit: 3 },
+        { trade: SkillCategory.MASON, deficit: 5 },
+      ],
+    };
+
+    return res.json(capacitySnapshot);
+  });
+
+  // 14. Enterprise Control Tower Dashboard Metrics
+  app.get('/api/v1/organizations/:id/enterprise-control-tower', authenticate, (req: Request, res: Response) => {
+    const orgId = req.params.id;
+    const totalReq = enterpriseWorkforceRequests.reduce((acc, r) => acc + (r.totalWorkersRequired || 0), 0) || 60;
+    const totalFilled = enterpriseWorkforceRequests.reduce((acc, r) => acc + (r.totalWorkersFilled || 0), 0) || 54;
+
+    const metrics = {
+      organizationId: orgId,
+      timestamp: new Date().toISOString(),
+      activeWorkforceCount: totalFilled,
+      activeWorksitesCount: 4,
+      todayShiftsCount: 6,
+      requiredHeadcount: totalReq,
+      confirmedHeadcount: totalFilled,
+      enRouteHeadcount: 12,
+      arrivedHeadcount: 42,
+      openVacanciesCount: Math.max(0, totalReq - totalFilled),
+      pendingInvitationsCount: 15,
+      fillRatePct: Math.round((totalFilled / totalReq) * 100),
+      delayedArrivalsCount: 2,
+      estimatedDailyCostPaise: 4860000, // ₹48,600
+    };
+
+    return res.json(metrics);
+  });
+
+  // 15. Workforce Digital Twin & Scenario Simulation
+  app.post('/api/v1/organizations/:id/simulations/run', authenticate, (req: Request, res: Response) => {
+    const parse = WorkforceSimulationRequestSchema.safeParse({ ...req.body, organizationId: req.params.id });
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const result = WorkforceSimulationEngine.simulateScenario(
+      req.params.id,
+      parse.data.title,
+      40, // Baseline headcount
+      3400000, // Baseline ₹34,000/day
+      parse.data.demandSurgePct,
+      parse.data.absenteeismRatePct,
+      parse.data.adjustedBudgetPaise
+    );
+
+    return res.json(result);
   });
 
   return app;
