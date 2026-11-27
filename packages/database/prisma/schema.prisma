@@ -1965,6 +1965,130 @@ model EmployerTrustRecord {
   @@index([verificationStatus])
 }
 
+// ========================================================
+// PHASE 11: KAAMSETU SKILLOS, LEARN & WELFARE ENTITIES
+// ========================================================
+
+model SkillTaxonomyItem {
+  id                 String   @id @default(uuid())
+  industry           String
+  occupation         String
+  trade              String
+  skillName          String
+  subskills          String[]
+  safetyRequirements String[]
+  version            Int      @default(1)
+  createdAt          DateTime @default(now())
+
+  @@index([trade, version])
+}
+
+model WorkerSkillRecord {
+  id                 String   @id @default(uuid())
+  workerId           String
+  skillId            String
+  skillName          String
+  competencyLevel    String   @default("INTERMEDIATE")
+  verificationMethod String   @default("SELF_DECLARED")
+  yearsExperience    Float    @default(1.0)
+  evidenceUrls       String[]
+  attestedByEntityId String?
+  verifiedAt         DateTime?
+  isSelfDeclared     Boolean  @default(true)
+  createdAt          DateTime @default(now())
+
+  @@index([workerId, skillId])
+}
+
+model DigitalSkillPassport {
+  id                   String   @id @default(uuid())
+  workerId             String   @unique
+  primaryTrade         String
+  totalHoursVerified   Int      @default(0)
+  shareToken           String   @unique
+  shareExpiresAt       DateTime
+  isSharingRevoked     Boolean  @default(false)
+  sha256Fingerprint    String
+  updatedAt            DateTime @updatedAt
+
+  @@index([workerId, shareToken])
+}
+
+model LearningCourse {
+  id                 String   @id @default(uuid())
+  title              String
+  tradeCategory      String
+  description        String
+  durationMinutes    Int      @default(30)
+  isMicrolearning    Boolean  @default(true)
+  level              String   @default("INTERMEDIATE")
+  providerName       String   @default("KaamSetu Academy")
+  createdAt          DateTime @default(now())
+
+  @@index([tradeCategory, level])
+}
+
+model LessonEnrollmentProgress {
+  id                 String   @id @default(uuid())
+  workerId           String
+  courseId           String
+  lessonId           String
+  isCompleted        Boolean  @default(false)
+  scorePercent       Float?
+  completedAt        DateTime @default(now())
+  syncedFromOffline  Boolean  @default(false)
+
+  @@index([workerId, courseId])
+}
+
+model VocationalTrainingCenter {
+  id                 String   @id @default(uuid())
+  name               String
+  organizationName   String
+  address            String
+  city               String
+  locality           String
+  latitude           Float
+  longitude          Float
+  tradesOffered      String[]
+  contactPhone       String
+  isVerified         Boolean  @default(true)
+  createdAt          DateTime @default(now())
+
+  @@index([city, locality])
+}
+
+model ApprenticeshipListing {
+  id                   String   @id @default(uuid())
+  employerId           String
+  employerName         String
+  trade                String
+  title                String
+  worksiteLocation     String
+  durationMonths       Int      @default(6)
+  stipendPaisePerMonth Int      @default(1200000)
+  positionsAvailable   Int      @default(5)
+  positionsFilled      Int      @default(0)
+  createdAt            DateTime @default(now())
+
+  @@index([trade, employerId])
+}
+
+model WelfareSchemeCatalog {
+  id                 String   @id @default(uuid())
+  schemeCode         String   @unique
+  name               String
+  ministryAuthority  String
+  category           String
+  description        String
+  officialPortalUrl  String
+  eligibilitySummary String
+  sourceVerifiedAt   DateTime @default(now())
+
+  @@index([schemeCode, category])
+}
+
+
 
 
 

@@ -2264,6 +2264,188 @@ export interface EmergencyResourceDto {
   verifiedAt: string;
 }
 
+// ========================================================
+// PHASE 11: KAAMSETU SKILLOS, LEARN & WELFARE TYPES
+// ========================================================
+
+export const CompetencyLevel = {
+  BEGINNER: 'BEGINNER',
+  INTERMEDIATE: 'INTERMEDIATE',
+  ADVANCED: 'ADVANCED',
+  MASTER: 'MASTER',
+} as const;
+export type CompetencyLevel = (typeof CompetencyLevel)[keyof typeof CompetencyLevel];
+
+export const VerificationMethod = {
+  SELF_DECLARED: 'SELF_DECLARED',
+  EMPLOYER_ATTESTED: 'EMPLOYER_ATTESTED',
+  PLATFORM_ASSESSED: 'PLATFORM_ASSESSED',
+  ACCREDITED_PARTNER: 'ACCREDITED_PARTNER',
+} as const;
+export type VerificationMethod = (typeof VerificationMethod)[keyof typeof VerificationMethod];
+
+export const CredentialStatus = {
+  ACTIVE: 'ACTIVE',
+  EXPIRED: 'EXPIRED',
+  REVOKED: 'REVOKED',
+  SUSPENDED: 'SUSPENDED',
+} as const;
+export type CredentialStatus = (typeof CredentialStatus)[keyof typeof CredentialStatus];
+
+export const AssessmentType = {
+  QUIZ: 'QUIZ',
+  VOICE_INTERVIEW: 'VOICE_INTERVIEW',
+  PRACTICAL_DEMO: 'PRACTICAL_DEMO',
+  PORTFOLIO_REVIEW: 'PORTFOLIO_REVIEW',
+} as const;
+export type AssessmentType = (typeof AssessmentType)[keyof typeof AssessmentType];
+
+export const WelfareCategory = {
+  SOCIAL_SECURITY: 'SOCIAL_SECURITY',
+  ACCIDENT_INSURANCE: 'ACCIDENT_INSURANCE',
+  HEALTH_COVERAGE: 'HEALTH_COVERAGE',
+  SKILL_DEVELOPMENT: 'SKILL_DEVELOPMENT',
+  CONSTRUCTION_BOCW: 'CONSTRUCTION_BOCW',
+  PENSION: 'PENSION',
+} as const;
+export type WelfareCategory = (typeof WelfareCategory)[keyof typeof WelfareCategory];
+
+export interface SkillTaxonomyItemDto {
+  id: string;
+  industry: string;
+  occupation: string;
+  trade: string;
+  skillName: string;
+  subskills: string[];
+  safetyRequirements: string[];
+  multilingualLabels: {
+    en: string;
+    hi: string;
+    kn: string;
+  };
+  version: number;
+}
+
+export interface WorkerSkillRecordDto {
+  id: string;
+  workerId: string;
+  skillId: string;
+  skillName: string;
+  competencyLevel: CompetencyLevel;
+  verificationMethod: VerificationMethod;
+  yearsExperience: number;
+  evidenceUrls: string[];
+  attestedByEntityId?: string;
+  verifiedAt?: string;
+  isSelfDeclared: boolean;
+}
+
+export interface DigitalSkillPassportDto {
+  passportId: string;
+  workerId: string;
+  fullName: string;
+  photoUrl?: string;
+  primaryTrade: string;
+  skills: WorkerSkillRecordDto[];
+  credentialsCount: number;
+  totalWorkHoursVerified: number;
+  safetyCertifications: string[];
+  shareToken: string;
+  shareExpiresAt: string;
+  isSharingRevoked: boolean;
+  sha256Fingerprint: string;
+  updatedAt: string;
+}
+
+export interface CourseDto {
+  id: string;
+  title: string;
+  tradeCategory: string;
+  description: string;
+  durationMinutes: number;
+  isMicrolearning: boolean;
+  languagesSupported: string[];
+  modulesCount: number;
+  lessonsCount: number;
+  level: CompetencyLevel;
+  providerName: string;
+  isOfflineAvailable: boolean;
+}
+
+export interface LessonProgressDto {
+  id: string;
+  workerId: string;
+  courseId: string;
+  lessonId: string;
+  isCompleted: boolean;
+  scorePercent?: number;
+  completedAt: string;
+  syncedFromOffline: boolean;
+}
+
+export interface SkillGapAnalysisDto {
+  workerId: string;
+  targetTrade: string;
+  currentCompetencyScore: number;
+  requiredCompetencyScore: number;
+  missingSkills: string[];
+  recommendedCourses: Array<{ courseId: string; title: string; durationMinutes: number }>;
+  careerMilestones: string[];
+}
+
+export interface TrainingCenterDto {
+  id: string;
+  name: string;
+  organizationName: string;
+  address: string;
+  city: string;
+  locality: string;
+  latitude: number;
+  longitude: number;
+  tradesOffered: string[];
+  contactPhone: string;
+  isVerified: boolean;
+}
+
+export interface ApprenticeshipOpportunityDto {
+  id: string;
+  employerId: string;
+  employerName: string;
+  trade: string;
+  title: string;
+  worksiteLocation: string;
+  durationMonths: number;
+  stipendPaisePerMonth: number;
+  mentorAssigned: string;
+  positionsAvailable: number;
+  positionsFilled: number;
+}
+
+export interface WelfareSchemeDto {
+  id: string;
+  schemeCode: string;
+  name: string;
+  ministryAuthority: string;
+  category: WelfareCategory;
+  description: string;
+  officialPortalUrl: string;
+  eligibilitySummary: string;
+  requiredDocuments: string[];
+  sourceVerifiedAt: string;
+}
+
+export interface WelfareEligibilityResultDto {
+  workerId: string;
+  schemeId: string;
+  schemeName: string;
+  isPotentiallyEligible: boolean;
+  matchedCriteria: string[];
+  unmetCriteria: string[];
+  explanation: string;
+  applicationGuidance: string;
+}
+
+
 
 
 

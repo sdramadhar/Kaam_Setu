@@ -84,6 +84,14 @@ import {
   SubmitSafetyChecklistSchema,
   SubmitIncidentReportSchema,
   StartSafeJourneySchema,
+  AddWorkerSkillSchema,
+  ShareSkillPassportSchema,
+  EnrollCourseSchema,
+  SyncLessonProgressSchema,
+  SkillGapQuerySchema,
+  DiscoverTrainingCentersSchema,
+  ApplyApprenticeshipSchema,
+  WelfareEligibilityCheckSchema,
 } from '../../../packages/validation/src/index.ts';
 import {
   SecureOtpProvider,
@@ -131,6 +139,11 @@ import {
   WorksiteSafetyService,
   IncidentReportingAndProtectionService,
   DigitalTrustAndFraudPreventionService,
+  SkillTaxonomyService,
+  SkillPassportService,
+  KaamSetuLearnService,
+  TrainingAndApprenticeshipService,
+  WelfareAndCommunityService,
 } from '../../../packages/provider-adapters/src/index.ts';
 
 
@@ -3773,6 +3786,178 @@ export function createApp() {
       isVerified: true,
     });
     return res.json(indicator);
+  });
+
+  // ==========================================
+  // PHASE 11: KAAMSETU SKILLOS, LEARN & WELFARE
+  // ==========================================
+
+  // 1. List Skill Taxonomy by Trade
+  app.get('/api/v1/skills', (req: Request, res: Response) => {
+    const trade = (req.query.trade as string) || 'MASON';
+    const skills = SkillTaxonomyService.listTaxonomyByTrade(trade);
+    return res.json(skills);
+  });
+
+  // 2. Add Worker Self-Declared Skill
+  app.post('/api/v1/workers/me/skills', authenticate, (req: Request, res: Response) => {
+    const parse = AddWorkerSkillSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const user = (req as any).user;
+    const workerId = user?.id || 'usr_ramesh_01';
+    const skill = SkillTaxonomyService.addWorkerSkill({
+      workerId,
+      skillId: parse.data.skillId,
+      skillName: parse.data.skillName,
+      competencyLevel: parse.data.competencyLevel,
+      yearsExperience: parse.data.yearsExperience,
+      evidenceUrls: parse.data.evidenceUrls,
+    });
+    return res.status(201).json(skill);
+  });
+
+  // 3. List Worker Skills
+  app.get('/api/v1/workers/me/skills', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const workerId = (req.query.workerId as string) || user?.id || 'usr_ramesh_01';
+    const skills = SkillTaxonomyService.getWorkerSkills(workerId);
+    return res.json(skills);
+  });
+
+  // 4. Get Worker Digital Skill Passport
+  app.get('/api/v1/skills/passport/me', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const passport = SkillPassportService.getOrCreatePassport({
+      workerId: user?.id || 'usr_ramesh_01',
+      fullName: user?.fullName || 'Ramesh Kumar',
+      primaryTrade: 'MASON',
+    });
+    return res.json(passport);
+  });
+
+  // 5. Verify Digital Skill Passport via QR / Public Share Token
+  app.get('/api/v1/credentials/:token/verify', (req: Request, res: Response) => {
+    try {
+      const verified = SkillPassportService.verifyPassportByToken(req.params.token);
+      return res.json(verified);
+    } catch (err: any) {
+      return res.status(400).json({ error: err.message });
+    }
+  });
+
+  // 6. Revoke Passport Sharing Access
+  app.post('/api/v1/skills/passport/revoke-sharing', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const workerId = user?.id || 'usr_ramesh_01';
+    try {
+      const psp = SkillPassportService.revokeSharing(workerId);
+      return res.json(psp);
+    } catch (err: any) {
+      return res.status(400).json({ error: err.message });
+    }
+  });
+
+  // 7. List Microlearning Courses
+  app.get('/api/v1/learning/courses', (req: Request, res: Response) => {
+    const trade = req.query.trade as string | undefined;
+    const courses = KaamSetuLearnService.listCourses(trade);
+    return res.json(courses);
+  });
+
+  // 8. Enroll in Course
+  app.post('/api/v1/learning/courses/:id/enroll', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const workerId = user?.id || 'usr_ramesh_01';
+    const { preferredLanguage } = req.body;
+    try {
+      const enrollment = KaamSetuLearnService.enrollWorker(workerId, req.params.id, preferredLanguage || 'en');
+      return res.status(201).json(enrollment);
+    } catch (err: any) {
+      return res.status(400).json({ error: err.message });
+    }
+  });
+
+  // 9. Sync Lesson Progress (Online & Offline synchronization)
+  app.post('/api/v1/learning/lessons/progress', authenticate, (req: Request, res: Response) => {
+    const parse = SyncLessonProgressSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const progress = KaamSetuLearnService.syncLessonProgress({
+      workerId: parse.data.workerId,
+      courseId: parse.data.courseId,
+      lessonId: parse.data.lessonId,
+      isCompleted: parse.data.isCompleted,
+      scorePercent: parse.data.scorePercent,
+      syncedFromOffline: parse.data.syncedFromOffline,
+    });
+    return res.status(201).json(progress);
+  });
+
+  // 10. AI Skill Gap Analysis
+  app.get('/api/v1/career/skill-gaps', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const workerId = (req.query.workerId as string) || user?.id || 'usr_ramesh_01';
+    const targetTrade = (req.query.targetTrade as string) || 'MASON';
+    const gaps = KaamSetuLearnService.analyzeSkillGaps(workerId, targetTrade);
+    return res.json(gaps);
+  });
+
+  // 11. Discover Training Centers Nearby
+  app.get('/api/v1/training/centers/nearby', (req: Request, res: Response) => {
+    const centers = TrainingAndApprenticeshipService.discoverCentersNearby();
+    return res.json(centers);
+  });
+
+  // 12. List Apprenticeship Opportunities
+  app.get('/api/v1/apprenticeships', (req: Request, res: Response) => {
+    const trade = req.query.trade as string | undefined;
+    const opps = TrainingAndApprenticeshipService.listApprenticeships(trade);
+    return res.json(opps);
+  });
+
+  // 13. Apply for Apprenticeship
+  app.post('/api/v1/apprenticeships/:id/apply', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const workerId = user?.id || 'usr_ramesh_01';
+    const { coverNote } = req.body;
+    try {
+      const application = TrainingAndApprenticeshipService.applyForApprenticeship({
+        apprenticeshipId: req.params.id,
+        workerId,
+        coverNote,
+      });
+      return res.status(201).json(application);
+    } catch (err: any) {
+      return res.status(400).json({ error: err.message });
+    }
+  });
+
+  // 14. List Government Welfare Schemes
+  app.get('/api/v1/welfare/schemes', (req: Request, res: Response) => {
+    const category = req.query.category as string | undefined;
+    const schemes = WelfareAndCommunityService.listSchemes(category);
+    return res.json(schemes);
+  });
+
+  // 15. Welfare Scheme Preliminary Eligibility Check
+  app.post('/api/v1/welfare/eligibility-check', authenticate, (req: Request, res: Response) => {
+    const parse = WelfareEligibilityCheckSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    try {
+      const result = WelfareAndCommunityService.evaluateEligibility({
+        schemeId: parse.data.schemeId,
+        workerId: parse.data.workerId,
+        ageYears: parse.data.ageYears,
+        occupation: parse.data.occupation,
+        hasBocwRegistration: parse.data.hasBocwRegistration,
+        monthlyIncomePaise: parse.data.monthlyIncomePaise,
+      });
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(400).json({ error: err.message });
+    }
   });
 
   return app;

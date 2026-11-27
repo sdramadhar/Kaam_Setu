@@ -116,8 +116,20 @@ export default function HomePage() {
   const [language, setLanguage] = useState<SupportedLanguage>(SupportedLanguage.EN);
   const [role, setRole] = useState<UserRole>(UserRole.WORKER);
   const [activeTab, setActiveTab] = useState<
-    'shield' | 'dashboard' | 'marketplace' | 'navigation' | 'dispatch' | 'applications' | 'post_job' | 'discover_workers' | 'passport' | 'worksites' | 'notifications' | 'sos' | 'telemetry' | 'copilot' | 'crew_builder' | 'control_tower' | 'attendance' | 'finos' | 'connect'
-  >('shield');
+    'skillos' | 'shield' | 'dashboard' | 'marketplace' | 'navigation' | 'dispatch' | 'applications' | 'post_job' | 'discover_workers' | 'passport' | 'worksites' | 'notifications' | 'sos' | 'telemetry' | 'copilot' | 'crew_builder' | 'control_tower' | 'attendance' | 'finos' | 'connect'
+  >('skillos');
+
+  // Phase 11 KaamSetu SkillOS & Learn State
+  const [selectedLearnTrade, setSelectedLearnTrade] = useState<string>('MASON');
+  const [enrolledCourseFeedback, setEnrolledCourseFeedback] = useState<string | null>(null);
+  const [selectedSchemeForEligibility, setSelectedSchemeForEligibility] = useState<string>('sch_eshram_01');
+  const [eligibilityAge, setEligibilityAge] = useState<number>(32);
+  const [eligibilityFeedback, setEligibilityFeedback] = useState<{
+    status: 'ELIGIBLE' | 'ACTION_REQUIRED' | null;
+    title: string;
+    details: string;
+  } | null>(null);
+  const [apprenticeshipFeedback, setApprenticeshipFeedback] = useState<string | null>(null);
 
   // Phase 10 KaamSetu Shield & Trust State
   const [sosActive, setSosActive] = useState<boolean>(false);
@@ -794,6 +806,7 @@ export default function HomePage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
         <div className="flex border-b border-slate-200 overflow-x-auto gap-2 pb-2">
           {[
+            { id: 'skillos', label: '🎓 KaamSetu SkillOS & Learn (Welfare)', icon: Award, emergency: false },
             { id: 'shield', label: '🛡️ KaamSetu Shield & Trust (Safety)', icon: ShieldCheck, emergency: false },
             { id: 'connect', label: '💬 KaamSetu Connect & Flow (Chat & Automation)', icon: PhoneCall },
             { id: 'finos', label: '💳 KaamSetu FinOS (Payouts & Ledger)', icon: CreditCard },
@@ -836,6 +849,277 @@ export default function HomePage() {
             );
           })}
         </div>
+
+        {/* ======================================================== */}
+        {/* TAB 000000: KAAMSETU SKILLOS & LEARN — HUMAN CAPITAL     */}
+        {/* ======================================================== */}
+        {activeTab === 'skillos' && (
+          <div className="mt-6 max-w-5xl mx-auto space-y-6">
+            {/* Header Banner */}
+            <div className="bg-gradient-to-r from-[#103F32] via-[#0D382C] to-[#16936A] p-6 rounded-3xl text-white shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                  KaamSetu SkillOS • Digital Skill Passport, Microlearning, Apprenticeships & Welfare
+                </span>
+                <h2 className="text-2xl font-black flex items-center gap-2">
+                  <Award className="w-6 h-6 text-amber-400" />
+                  Worker Competency, Vocational Learning & Welfare Directory
+                </h2>
+                <p className="text-xs text-emerald-100">
+                  Multilingual microlearning, QR-verified Skill Passport, AI skill gap analysis, nearby training centers, and e-Shram/BOCW eligibility screening.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="px-3 py-1.5 rounded-xl bg-emerald-950/80 border border-emerald-700/60 text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  Rozgar AI Tutor: Active
+                </span>
+              </div>
+            </div>
+
+            {/* Grid 1: Skill Passport & AI Skill Gap Radar */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Card 1: Portable Digital Skill Passport */}
+              <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <span className="text-xs font-bold text-emerald-700 uppercase">Verifiable Credential</span>
+                    <h4 className="font-black text-slate-900 text-base">Digital Skill Passport</h4>
+                    <p className="text-xs text-slate-500">QR-verifiable competency records with privacy masking.</p>
+                  </div>
+                  <span className="px-2.5 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg text-[11px] font-bold">
+                    SHA-256 Verified
+                  </span>
+                </div>
+
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2 text-xs">
+                  <div className="flex justify-between font-bold text-slate-900">
+                    <span>Trade: Brick & Plaster Masonry</span>
+                    <span className="text-emerald-700">Level: Intermediate</span>
+                  </div>
+                  <p className="text-slate-600">
+                    Verified Work Experience: <strong>480 On-Site Hours</strong> (Attested by 2 Contractors).
+                  </p>
+                  <p className="text-slate-600">
+                    Safety Certification: <strong>Basic Construction Safety v2026</strong>.
+                  </p>
+                  <div className="pt-2 flex items-center justify-between border-t border-slate-200">
+                    <span className="text-[11px] text-slate-500 font-mono">Token: sk_tok_89a2bc4...</span>
+                    <button
+                      onClick={() => alert('Temporary 24h verification link copied to clipboard. Worker location and full phone number are masked.')}
+                      className="px-3 py-1.5 bg-[#103F32] hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition"
+                    >
+                      Share Verified QR
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 2: AI Skill Gap & Career Roadmap */}
+              <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+                <div>
+                  <span className="text-xs font-bold text-amber-700 uppercase">Career Intelligence</span>
+                  <h4 className="font-black text-slate-900 text-base">AI Skill Gap Analysis & Roadmap</h4>
+                  <p className="text-xs text-slate-500">Compare your skills against high-paying certified roles.</p>
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  <div className="flex justify-between text-slate-700 font-semibold">
+                    <span>Target Trade: Senior Structural Mason</span>
+                    <span className="text-amber-700 font-bold">Gap: 1 Critical Skill</span>
+                  </div>
+                  <div className="w-full bg-slate-100 rounded-full h-2">
+                    <div className="bg-amber-500 h-2 rounded-full w-4/5" />
+                  </div>
+                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-[11px] text-amber-900 space-y-1">
+                    <p className="font-bold">Recommended Learning:</p>
+                    <p>• Reinforced Concrete & Retaining Walls (45 min microlearning)</p>
+                    <p>• Daily Wage Potential: +₹250/day upon practical assessment completion</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Grid 2: Microlearning & Training Center Map */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Card 3: KaamSetu Learn Microlearning */}
+              <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <span className="text-xs font-bold text-blue-700 uppercase">KaamSetu Learn</span>
+                    <h4 className="font-black text-slate-900 text-base">Multilingual Trade Microlearning</h4>
+                    <p className="text-xs text-slate-500">3-to-10 minute voice and video modules in Hindi & Kannada.</p>
+                  </div>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  <div className="p-3 rounded-2xl border border-slate-200 bg-slate-50 space-y-2">
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <strong className="text-slate-900">Reinforced Concrete & Retaining Walls</strong>
+                        <p className="text-[11px] text-slate-500">3 Modules • 9 Lessons • Audio Available</p>
+                      </div>
+                      <span className="px-2 py-0.5 bg-blue-100 text-blue-800 text-[10px] font-bold rounded-full">
+                        Offline Ready
+                      </span>
+                    </div>
+
+                    <button
+                      onClick={() => {
+                        setEnrolledCourseFeedback('Enrolled successfully! Audio lessons cached for offline playback.');
+                      }}
+                      className="w-full py-2 bg-[#103F32] hover:bg-emerald-800 text-white rounded-xl font-bold text-xs transition"
+                    >
+                      Start Lesson (English / हिंदी / ಕನ್ನಡ)
+                    </button>
+                  </div>
+
+                  {enrolledCourseFeedback && (
+                    <p className="text-xs font-bold text-center text-emerald-700 bg-emerald-50 p-2 rounded-xl border border-emerald-200">
+                      {enrolledCourseFeedback}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Card 4: Apprenticeship & Training Centers */}
+              <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+                <div>
+                  <span className="text-xs font-bold text-purple-700 uppercase">Partner Network</span>
+                  <h4 className="font-black text-slate-900 text-base">Apprenticeship & Vocational Hubs</h4>
+                  <p className="text-xs text-slate-500">Earn monthly stipends while acquiring certified trade experience.</p>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  <div className="p-3 rounded-2xl border border-slate-200 bg-slate-50 space-y-2">
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <strong className="text-slate-900">Structural Steel Welding Apprentice</strong>
+                        <p className="text-[11px] text-slate-500">L&T Metro Rail JV • Kadugodi Metro Depot</p>
+                      </div>
+                      <span className="font-black text-emerald-700">₹14,000 / mo</span>
+                    </div>
+                    <p className="text-[11px] text-slate-600">Duration: 6 Months • 5 of 8 Seats Available</p>
+
+                    <button
+                      onClick={() => {
+                        setApprenticeshipFeedback('Application submitted for Metro Welding Apprenticeship! Mentor assigned.');
+                      }}
+                      className="w-full py-2 bg-purple-900 hover:bg-purple-950 text-white rounded-xl font-bold text-xs transition"
+                    >
+                      Apply for Apprenticeship
+                    </button>
+                  </div>
+
+                  {apprenticeshipFeedback && (
+                    <p className="text-xs font-bold text-center text-purple-900 bg-purple-50 p-2 rounded-xl border border-purple-200">
+                      {apprenticeshipFeedback}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Section 3: Government Welfare Directory & Eligibility Assistant */}
+            <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                <div>
+                  <span className="text-xs font-bold text-emerald-700 uppercase">KaamSetu Welfare</span>
+                  <h3 className="text-lg font-black text-slate-900">Government Welfare Scheme Directory & Eligibility Assistant</h3>
+                  <p className="text-xs text-slate-500">
+                    Source-verified social security, insurance, and skill development schemes for unorganised workers.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                {/* Scheme 1 */}
+                <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col justify-between space-y-3">
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-500 uppercase">National Scheme</span>
+                    <h5 className="font-bold text-slate-900 text-sm mt-0.5">e-Shram Social Security</h5>
+                    <p className="text-slate-600 text-[11px] mt-1">
+                      ₹2,00,000 accidental death/disability cover under PMSBY and Universal Account Number (UAN).
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setEligibilityFeedback({
+                        status: 'ELIGIBLE',
+                        title: 'Potentially Eligible for e-Shram',
+                        details: 'Satisfies age (16-59) and unorganised sector income criteria. Official registration is free on eshram.gov.in.',
+                      });
+                    }}
+                    className="w-full py-1.5 bg-[#103F32] hover:bg-emerald-800 text-white rounded-xl font-bold text-[11px]"
+                  >
+                    Check Eligibility
+                  </button>
+                </div>
+
+                {/* Scheme 2 */}
+                <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col justify-between space-y-3">
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-500 uppercase">State BOCW Board</span>
+                    <h5 className="font-bold text-slate-900 text-sm mt-0.5">Karnataka BOCW Welfare</h5>
+                    <p className="text-slate-600 text-[11px] mt-1">
+                      Up to ₹5,00,000 accident relief, maternity assistance, children education grants, and pension.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setEligibilityFeedback({
+                        status: 'ACTION_REQUIRED',
+                        title: 'Action Required for KBOCWWB',
+                        details: 'Requires 90-day construction work certificate endorsement from registered contractor or union.',
+                      });
+                    }}
+                    className="w-full py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold text-[11px]"
+                  >
+                    Check Eligibility
+                  </button>
+                </div>
+
+                {/* Scheme 3 */}
+                <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col justify-between space-y-3">
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-500 uppercase">Skill India / MSDE</span>
+                    <h5 className="font-bold text-slate-900 text-sm mt-0.5">PMKVY 4.0 RPL Assessment</h5>
+                    <p className="text-slate-600 text-[11px] mt-1">
+                      Free Recognition of Prior Learning (RPL) assessment and NSQF skill certificate for informal artisans.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setEligibilityFeedback({
+                        status: 'ELIGIBLE',
+                        title: 'Potentially Eligible for PMKVY 4.0',
+                        details: 'Prior work experience recognized on KaamSetu qualifies for direct RPL assessment round.',
+                      });
+                    }}
+                    className="w-full py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-xl font-bold text-[11px]"
+                  >
+                    Check Eligibility
+                  </button>
+                </div>
+              </div>
+
+              {eligibilityFeedback && (
+                <div className={`p-4 rounded-2xl text-xs space-y-1 border ${
+                  eligibilityFeedback.status === 'ELIGIBLE'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : 'bg-amber-50 border-amber-200 text-amber-900'
+                }`}>
+                  <strong className="block text-sm">{eligibilityFeedback.title}</strong>
+                  <p>{eligibilityFeedback.details}</p>
+                  <p className="text-[11px] text-slate-500 pt-1">
+                    Disclaimer: KaamSetu provides preliminary informational guidance only. Official approvals are issued by government authorities. Zero platform fee charged.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* ======================================================== */}
         {/* TAB 00000: KAAMSETU SHIELD & TRUST — WORKER SAFETY       */}

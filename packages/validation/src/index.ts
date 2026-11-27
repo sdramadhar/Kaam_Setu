@@ -907,6 +907,68 @@ export const StartSafeJourneySchema = z.object({
   checkInIntervalMinutes: z.number().int().min(5).max(120).default(15),
 });
 
+// ========================================================
+// PHASE 11: KAAMSETU SKILLOS, LEARN & WELFARE SCHEMAS
+// ========================================================
+
+export const AddWorkerSkillSchema = z.object({
+  skillId: z.string().min(2).max(64),
+  skillName: z.string().min(2).max(128),
+  competencyLevel: z.enum(['BEGINNER', 'INTERMEDIATE', 'ADVANCED', 'MASTER']).default('INTERMEDIATE'),
+  yearsExperience: z.number().min(0).max(50).default(1),
+  evidenceUrls: z.array(z.string().url()).default([]),
+});
+
+export const ShareSkillPassportSchema = z.object({
+  workerId: z.string(),
+  expiresInHours: z.number().int().min(1).max(720).default(24), // 24-hour default
+  discloseWorkHistory: z.boolean().default(true),
+  discloseSafetyCerts: z.boolean().default(true),
+});
+
+export const EnrollCourseSchema = z.object({
+  courseId: z.string(),
+  workerId: z.string(),
+  preferredLanguage: z.enum(['en', 'hi', 'kn']).default('en'),
+});
+
+export const SyncLessonProgressSchema = z.object({
+  courseId: z.string(),
+  lessonId: z.string(),
+  workerId: z.string(),
+  isCompleted: z.boolean(),
+  scorePercent: z.number().min(0).max(100).optional(),
+  syncedFromOffline: z.boolean().default(false),
+});
+
+export const SkillGapQuerySchema = z.object({
+  workerId: z.string(),
+  targetTrade: z.string().min(2).max(64),
+});
+
+export const DiscoverTrainingCentersSchema = z.object({
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
+  radiusKm: z.number().min(1).max(100).default(25),
+  trade: z.string().optional(),
+});
+
+export const ApplyApprenticeshipSchema = z.object({
+  apprenticeshipId: z.string(),
+  workerId: z.string(),
+  coverNote: z.string().max(500).optional(),
+});
+
+export const WelfareEligibilityCheckSchema = z.object({
+  schemeId: z.string(),
+  workerId: z.string(),
+  ageYears: z.number().int().min(14).max(90),
+  occupation: z.string(),
+  hasBocwRegistration: z.boolean().default(false),
+  monthlyIncomePaise: z.number().int().min(0),
+});
+
+
 
 
 
