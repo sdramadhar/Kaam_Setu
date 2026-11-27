@@ -1,0 +1,151 @@
+[
+  {
+    "id": "wp-ramesh-01",
+    "userId": "usr-ramesh-01",
+    "fullName": "Ramesh Kumar",
+    "phoneNumber": "9845012345",
+    "headline": "Master Bricklayer & Plaster Specialist (12 yrs exp)",
+    "primaryOccupation": "MASON",
+    "skills": [
+      {
+        "id": "ws-01",
+        "skillId": "skill-04",
+        "skillCode": "MASON",
+        "name": "Mason / Brickwork & Plaster",
+        "proficiencyLevel": "MASTER",
+        "yearsExperience": 12,
+        "isVerified": true,
+        "verificationSource": "PMKVY Certified"
+      },
+      {
+        "id": "ws-02",
+        "skillId": "skill-06",
+        "skillCode": "CONSTRUCTION_HELPER",
+        "name": "Construction Helper / Beldar",
+        "proficiencyLevel": "EXPERT",
+        "yearsExperience": 12,
+        "isVerified": true
+      }
+    ],
+    "experienceYears": 12,
+    "dailyRateExpectedPaise": 90000,
+    "hourlyRateExpectedPaise": 15000,
+    "preferredWorkTimings": "DAY",
+    "serviceRadiusMeters": 10000,
+    "homeLocation": {
+      "latitude": 12.9815,
+      "longitude": 77.729
+    },
+    "currentLocation": {
+      "latitude": 12.982,
+      "longitude": 77.731
+    },
+    "lastLocationUpdateAt": "2026-11-27T16:12:53.637Z",
+    "availabilityStatus": "AVAILABLE",
+    "isAvailableNow": true,
+    "verificationStatus": "VERIFIED",
+    "verifiedBadge": true,
+    "profileCompletionScore": 95,
+    "averageRating": 4.88,
+    "totalReviewsCount": 74,
+    "completedJobsCount": 142,
+    "emergencyContact": {
+      "name": "Sunita Devi",
+      "relationship": "Spouse",
+      "phone": "9845099887"
+    }
+  },
+  {
+    "id": "wp-shankar-02",
+    "userId": "usr-shankar-02",
+    "fullName": "Shankar Gowda",
+    "phoneNumber": "9845054321",
+    "headline": "Certified Woodworker & Modular Furniture Assembler",
+    "primaryOccupation": "CARPENTER",
+    "skills": [
+      {
+        "id": "ws-03",
+        "skillId": "skill-03",
+        "skillCode": "CARPENTER",
+        "name": "Carpenter / Woodwork",
+        "proficiencyLevel": "EXPERT",
+        "yearsExperience": 8.5,
+        "isVerified": true,
+        "verificationSource": "ITI Certificate"
+      }
+    ],
+    "experienceYears": 8.5,
+    "dailyRateExpectedPaise": 105000,
+    "hourlyRateExpectedPaise": 18000,
+    "preferredWorkTimings": "DAY",
+    "serviceRadiusMeters": 8000,
+    "homeLocation": {
+      "latitude": 12.968,
+      "longitude": 77.635
+    },
+    "currentLocation": {
+      "latitude": 12.97,
+      "longitude": 77.638
+    },
+    "lastLocationUpdateAt": "2026-11-27T16:12:53.637Z",
+    "availabilityStatus": "AVAILABLE",
+    "isAvailableNow": true,
+    "verificationStatus": "VERIFIED",
+    "verifiedBadge": true,
+    "profileCompletionScore": 90,
+    "averageRating": 4.92,
+    "totalReviewsCount": 51,
+    "completedJobsCount": 88,
+    "emergencyContact": {
+      "name": "Manjunath Gowda",
+      "relationship": "Brother",
+      "phone": "9845066778"
+    }
+  },
+  {
+    "id": "wp-lakshmi-03",
+    "userId": "usr-lakshmi-03",
+    "fullName": "Lakshmi Bai",
+    "phoneNumber": "9845098765",
+    "headline": "Interior Surface Preparation & Emulsion Painting Specialist",
+    "primaryOccupation": "PAINTER",
+    "skills": [
+      {
+        "id": "ws-04",
+        "skillId": "skill-05",
+        "skillCode": "PAINTER",
+        "name": "Painter / Whitewashing",
+        "proficiencyLevel": "EXPERT",
+        "yearsExperience": 6,
+        "isVerified": true
+      }
+    ],
+    "experienceYears": 6,
+    "dailyRateExpectedPaise": 80000,
+    "hourlyRateExpectedPaise": 13000,
+    "preferredWorkTimings": "DAY",
+    "serviceRadiusMeters": 6000,
+    "homeLocation": {
+      "latitude": 12.931,
+      "longitude": 77.62
+    },
+    "currentLocation": {
+      "latitude": 12.933,
+      "longitude": 77.622
+    },
+    "lastLocationUpdateAt": "2026-11-27T16:12:53.637Z",
+    "availabilityStatus": "AVAILABLE",
+    "isAvailableNow": true,
+    "verificationStatus": "VERIFIED",
+    "verifiedBadge": true,
+    "profileCompletionScore": 85,
+    "averageRating": 4.81,
+    "totalReviewsCount": 39,
+    "completedJobsCount": 65,
+    "emergencyContact": {
+      "name": "Venkatesh Bai",
+      "relationship": "Spouse",
+      "phone": "9845077889"
+    }
+  }
+]

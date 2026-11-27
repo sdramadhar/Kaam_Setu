@@ -1,0 +1,20 @@
+[
+  {
+    "id": "ep-vikram-01",
+    "userId": "emp-vikram-01",
+    "employerType": "CONTRACTOR",
+    "businessName": "Vikram Builders & Civil Contractors",
+    "industry": "Civil Construction & Masonry",
+    "verificationStatus": "VERIFIED",
+    "totalHiresCount": 18
+  },
+  {
+    "id": "ep-sneha-03",
+    "userId": "emp-sneha-03",
+    "employerType": "INDIVIDUAL",
+    "businessName": "Sneha Household Services",
+    "industry": "Residential Renovation",
+    "verificationStatus": "VERIFIED",
+    "totalHiresCount": 5
+  }
+]

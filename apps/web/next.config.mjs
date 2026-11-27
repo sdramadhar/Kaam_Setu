@@ -5,7 +5,6 @@ const nextConfig = {
     '@shramsetu/config',
     '@shramsetu/database',
     '@shramsetu/i18n',
-    '@shramsetu/provider-adapters',
     '@shramsetu/shared-types',
     '@shramsetu/validation',
   ],

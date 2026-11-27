@@ -52,6 +52,8 @@ import {
   ArrowUp,
   CornerUpRight,
   CornerUpLeft,
+  BarChart3,
+  Award,
 } from 'lucide-react';
 import {
   SupportedLanguage,
@@ -102,22 +104,13 @@ import {
   SEED_TRACKING_SESSIONS,
   SEED_ROUTES,
 } from '@shramsetu/database';
-import {
-  SandboxRoutingAdapter,
-  SecureOtpProvider,
-  SecureSessionManager,
-  ProductionRoutingAdapter,
-  GeofenceEngine,
-  DynamicETAEngine,
-  EmergencyLocationSharingService,
-} from '@shramsetu/provider-adapters';
-
+// Note: Provider adapters run in backend API; client UI routes use pure shared calculation or API calls
 export default function HomePage() {
   const [language, setLanguage] = useState<SupportedLanguage>(SupportedLanguage.EN);
   const [role, setRole] = useState<UserRole>(UserRole.WORKER);
   const [activeTab, setActiveTab] = useState<
-    'command' | 'skillos' | 'shield' | 'dashboard' | 'marketplace' | 'navigation' | 'dispatch' | 'applications' | 'post_job' | 'discover_workers' | 'passport' | 'worksites' | 'notifications' | 'sos' | 'telemetry' | 'copilot' | 'crew_builder' | 'control_tower' | 'attendance' | 'finos' | 'connect'
-  >('command');
+    'launch_pilot' | 'command' | 'skillos' | 'shield' | 'dashboard' | 'marketplace' | 'navigation' | 'dispatch' | 'applications' | 'post_job' | 'discover_workers' | 'passport' | 'worksites' | 'notifications' | 'sos' | 'telemetry' | 'copilot' | 'crew_builder' | 'control_tower' | 'attendance' | 'finos' | 'connect'
+  >('launch_pilot');
 
   // Phase 12 Enterprise Intelligence & Command State
   const [intelCity, setIntelCity] = useState<string>('Bengaluru');
@@ -320,7 +313,6 @@ export default function HomePage() {
   const [workerSimDistance, setWorkerSimDistance] = useState<number>(1800);
   const [geofenceCheckedIn, setGeofenceCheckedIn] = useState<boolean>(false);
   const [assignmentState, setAssignmentState] = useState<AssignmentStatus>(AssignmentStatus.REQUESTED);
-  const [sosActive, setSosActive] = useState<boolean>(false);
   const [voiceQuery, setVoiceQuery] = useState<string>('');
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
   const [detectedIntent, setDetectedIntent] = useState<any>(null);
@@ -452,14 +444,27 @@ export default function HomePage() {
   };
 
   const handleTravelModeChange = (mode: TravelMode) => {
-
     setSelectedTravelMode(mode);
-    const newRoute = ProductionRoutingAdapter.calculateRoute(
-      currentRoute.origin,
-      currentRoute.destination,
-      mode,
-      false
-    );
+    const speedMap: Record<TravelMode, number> = {
+      [TravelMode.WALKING]: 4.5,
+      [TravelMode.BICYCLE]: 14.0,
+      [TravelMode.TWO_WHEELER]: 28.0,
+      [TravelMode.AUTO_RICKSHAW]: 22.0,
+      [TravelMode.CAR]: 24.0,
+      [TravelMode.BUS]: 16.0,
+      [TravelMode.METRO]: 32.0,
+      [TravelMode.TRANSIT]: 18.0,
+    };
+    const speedKmh = speedMap[mode] || 25.0;
+    const distanceM = currentRoute.distanceMeters || 10800;
+    const durationSec = Math.round((distanceM / 1000 / speedKmh) * 3600);
+
+    const newRoute = {
+      ...currentRoute,
+      travelMode: mode,
+      durationSeconds: durationSec,
+      calculatedAt: new Date().toISOString(),
+    };
     setCurrentRoute(newRoute);
     setNavigationStepIndex(0);
 
@@ -2067,7 +2072,7 @@ export default function HomePage() {
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex justify-between items-center">
                       <div>
                         <strong className="text-slate-800 block">Delayed Arrival Reroute Workflow</strong>
-                        <span className="text-[10px] text-slate-500">Trigger: ETA_DELAY_DETECTED (>15m)</span>
+                        <span className="text-[10px] text-slate-500">Trigger: ETA_DELAY_DETECTED (&gt;15m)</span>
                       </div>
                       <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">
                         Executed 3x

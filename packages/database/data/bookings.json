@@ -1,0 +1,58 @@
+[
+  {
+    "id": "book-01",
+    "jobId": "job-blr-painter-03",
+    "workerId": "usr-venkatesh-04",
+    "employerId": "emp-sneha-03",
+    "status": "CONFIRMED",
+    "idempotencyKey": "idemp_seed_book_01",
+    "agreedWagePaise": 85000,
+    "slotStartTime": "2026-11-28T09:00:00Z",
+    "slotEndTime": "2026-11-28T17:00:00Z",
+    "expiresAt": "2026-11-28T09:00:00Z",
+    "confirmedAt": "2026-11-27T16:12:53.637Z",
+    "createdAt": "2026-11-27T16:12:53.637Z"
+  },
+  {
+    "id": "book-1795796732650",
+    "jobId": "job-1795796732620",
+    "workerId": "usr-ramesh-01",
+    "employerId": "emp-vikram-01",
+    "status": "CONFIRMED",
+    "idempotencyKey": "idemp_offer_offer-1795796732643",
+    "agreedWagePaise": 95000,
+    "slotStartTime": "2026-12-05T08:30:00Z",
+    "slotEndTime": "2026-11-28T00:25:32.650Z",
+    "expiresAt": "2026-11-28T16:25:32.650Z",
+    "confirmedAt": "2026-11-27T16:25:32.650Z",
+    "createdAt": "2026-11-27T16:25:32.650Z"
+  },
+  {
+    "id": "book-1795796804954",
+    "jobId": "job-1795796804913",
+    "workerId": "usr-ramesh-01",
+    "employerId": "emp-vikram-01",
+    "status": "CONFIRMED",
+    "idempotencyKey": "idemp_offer_offer-1795796804942",
+    "agreedWagePaise": 95000,
+    "slotStartTime": "2026-12-05T08:30:00Z",
+    "slotEndTime": "2026-11-28T00:26:44.954Z",
+    "expiresAt": "2026-11-28T16:26:44.954Z",
+    "confirmedAt": "2026-11-27T16:26:44.954Z",
+    "createdAt": "2026-11-27T16:26:44.954Z"
+  },
+  {
+    "id": "book-1795796824606",
+    "jobId": "job-1795796824560",
+    "workerId": "usr-ramesh-01",
+    "employerId": "emp-vikram-01",
+    "status": "CONFIRMED",
+    "idempotencyKey": "idemp_offer_offer-1795796824595",
+    "agreedWagePaise": 95000,
+    "slotStartTime": "2026-12-05T08:30:00Z",
+    "slotEndTime": "2026-11-28T00:27:04.606Z",
+    "expiresAt": "2026-11-28T16:27:04.606Z",
+    "confirmedAt": "2026-11-27T16:27:04.606Z",
+    "createdAt": "2026-11-27T16:27:04.606Z"
+  }
+]

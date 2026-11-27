@@ -1,0 +1,62 @@
+[
+  {
+    "id": "app-01",
+    "jobId": "job-blr-mason-01",
+    "workerId": "usr-ramesh-01",
+    "workerName": "Ramesh Kumar",
+    "workerPhone": "9845012345",
+    "workerOccupation": "MASON",
+    "status": "SUBMITTED",
+    "expectedWagePaise": 95000,
+    "workerNote": "Over 8 years experience in brickwork & plastering across Bengaluru.",
+    "appliedAt": "2026-11-27T15:12:53.637Z"
+  },
+  {
+    "id": "app-1795796427878",
+    "jobId": "job-1795796427862",
+    "workerId": "usr-ramesh-01",
+    "workerName": "Ramesh Kumar",
+    "workerPhone": "9845012345",
+    "workerOccupation": "MASON",
+    "status": "SUBMITTED",
+    "expectedWagePaise": 95000,
+    "workerNote": "Ready with trowel, spirit level, and plumb bob.",
+    "appliedAt": "2026-11-27T16:20:27.878Z"
+  },
+  {
+    "id": "app-1795796732636",
+    "jobId": "job-1795796732620",
+    "workerId": "usr-ramesh-01",
+    "workerName": "Ramesh Kumar",
+    "workerPhone": "9845012345",
+    "workerOccupation": "MASON",
+    "status": "SUBMITTED",
+    "expectedWagePaise": 95000,
+    "workerNote": "Ready with trowel, spirit level, and plumb bob.",
+    "appliedAt": "2026-11-27T16:25:32.636Z"
+  },
+  {
+    "id": "app-1795796804930",
+    "jobId": "job-1795796804913",
+    "workerId": "usr-ramesh-01",
+    "workerName": "Ramesh Kumar",
+    "workerPhone": "9845012345",
+    "workerOccupation": "MASON",
+    "status": "SUBMITTED",
+    "expectedWagePaise": 95000,
+    "workerNote": "Ready with trowel, spirit level, and plumb bob.",
+    "appliedAt": "2026-11-27T16:26:44.930Z"
+  },
+  {
+    "id": "app-1795796824580",
+    "jobId": "job-1795796824560",
+    "workerId": "usr-ramesh-01",
+    "workerName": "Ramesh Kumar",
+    "workerPhone": "9845012345",
+    "workerOccupation": "MASON",
+    "status": "SUBMITTED",
+    "expectedWagePaise": 95000,
+    "workerNote": "Ready with trowel, spirit level, and plumb bob.",
+    "appliedAt": "2026-11-27T16:27:04.580Z"
+  }
+]

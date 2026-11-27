@@ -5289,7 +5289,7 @@ export class StartupLaunchService {
     decisionNotes: string;
   }): { success: boolean; audit: any; error?: string } {
     if (params.confirmationToken !== 'SIGN_OFF_CONFIRMED') {
-      return { success: false, error: 'Invalid confirmation token. Provide SIGN_OFF_CONFIRMED' };
+      return { success: false, audit: this.getAuditStatus(), error: 'Invalid confirmation token. Provide SIGN_OFF_CONFIRMED' };
     }
 
     if (params.approverRole === 'LEAD_ENGINEER') {

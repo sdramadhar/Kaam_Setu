@@ -1,0 +1,30 @@
+[
+  {
+    "id": "agr-01",
+    "bookingId": "book-01",
+    "jobId": "job-blr-painter-03",
+    "workerId": "usr-venkatesh-04",
+    "employerId": "emp-sneha-03",
+    "workerName": "Venkatesh Rao",
+    "employerName": "Sneha Reddy",
+    "jobTitle": "Interior Wall Painting & Primer Application",
+    "worksiteAddress": "80 Feet Road, 4th Block, Koramangala",
+    "agreedWagePaise": 85000,
+    "wageType": "DAILY",
+    "hoursPerDay": 8,
+    "overtimeRatePaise": 0,
+    "safetyEquipmentMandated": [
+      "MASK",
+      "GLOVES"
+    ],
+    "toolsProvided": true,
+    "transportProvided": false,
+    "cancellationNoticeHours": 6,
+    "sha256Checksum": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "version": 1,
+    "status": "ACCEPTED",
+    "workerAcceptedAt": "2026-11-27T16:12:53.637Z",
+    "employerAcceptedAt": "2026-11-27T16:12:53.637Z",
+    "createdAt": "2026-11-27T16:12:53.637Z"
+  }
+]

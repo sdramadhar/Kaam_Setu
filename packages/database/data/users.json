@@ -1,0 +1,50 @@
+[
+  {
+    "id": "usr-ramesh-01",
+    "phoneNumber": "9845012345",
+    "fullName": "Ramesh Kumar",
+    "preferredLanguage": "en",
+    "primaryRole": "WORKER",
+    "isActive": true,
+    "isSuspended": false,
+    "onboardingCompleted": true,
+    "createdAt": "2026-11-27T16:12:53.695Z",
+    "updatedAt": "2026-11-27T16:12:53.695Z"
+  },
+  {
+    "id": "emp-vikram-01",
+    "phoneNumber": "9845011223",
+    "fullName": "Vikram Sharma",
+    "preferredLanguage": "en",
+    "primaryRole": "CONTRACTOR",
+    "isActive": true,
+    "isSuspended": false,
+    "onboardingCompleted": true,
+    "createdAt": "2026-11-27T16:12:53.695Z",
+    "updatedAt": "2026-11-27T16:12:53.695Z"
+  },
+  {
+    "id": "emp-sneha-03",
+    "phoneNumber": "9845033445",
+    "fullName": "Sneha Reddy",
+    "preferredLanguage": "kn",
+    "primaryRole": "INDIVIDUAL_EMPLOYER",
+    "isActive": true,
+    "isSuspended": false,
+    "onboardingCompleted": true,
+    "createdAt": "2026-11-27T16:12:53.695Z",
+    "updatedAt": "2026-11-27T16:12:53.695Z"
+  },
+  {
+    "id": "admin-01",
+    "phoneNumber": "9845099999",
+    "fullName": "Super Administrator",
+    "preferredLanguage": "en",
+    "primaryRole": "SUPER_ADMIN",
+    "isActive": true,
+    "isSuspended": false,
+    "onboardingCompleted": true,
+    "createdAt": "2026-11-27T16:12:53.695Z",
+    "updatedAt": "2026-11-27T16:12:53.695Z"
+  }
+]

@@ -715,3 +715,6 @@ export const SEED_ROUTES: RouteDto[] = [
     calculatedAt: new Date().toISOString(),
   },
 ];
+
+export { JsonFileRepository } from './persistence.ts';
+

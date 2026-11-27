@@ -186,6 +186,7 @@ import {
   SEED_NOTIFICATIONS,
   SEED_TRACKING_SESSIONS,
   SEED_ROUTES,
+  JsonFileRepository,
 } from '../../../packages/database/src/index.ts';
 import {
   AssignmentStatus,
@@ -318,13 +319,25 @@ export function createApp() {
     },
   ];
 
+  // Persistent Database Repositories
+  const usersRepo = new JsonFileRepository<any>('users', users);
+  const workerProfilesRepo = new JsonFileRepository<WorkerProfileDto>('worker_profiles', workerProfiles);
+  const employerProfilesRepo = new JsonFileRepository<any>('employer_profiles', employerProfiles);
+  const jobsRepo = new JsonFileRepository<JobDto>('jobs', SEED_JOBS);
+  const applicationsRepo = new JsonFileRepository<JobApplicationDto>('applications', SEED_APPLICATIONS);
+  const bookingsRepo = new JsonFileRepository<BookingDto>('bookings', SEED_BOOKINGS);
+  const agreementsRepo = new JsonFileRepository<WorkAgreementDto>('agreements', SEED_AGREEMENTS);
+
+  users = usersRepo.findAll();
+  workerProfiles = workerProfilesRepo.findAll();
+  employerProfiles = employerProfilesRepo.findAll();
   let organizations = [...SEED_ORGANIZATIONS];
   let worksites = [...SEED_WORKSITES];
-  let jobs: JobDto[] = [...SEED_JOBS];
-  let applications: JobApplicationDto[] = [...SEED_APPLICATIONS];
+  let jobs: JobDto[] = jobsRepo.findAll();
+  let applications: JobApplicationDto[] = applicationsRepo.findAll();
   let jobOffers: JobOfferDto[] = [...SEED_OFFERS];
-  let bookings: BookingDto[] = [...SEED_BOOKINGS];
-  let workAgreements: WorkAgreementDto[] = [...SEED_AGREEMENTS];
+  let bookings: BookingDto[] = bookingsRepo.findAll();
+  let workAgreements: WorkAgreementDto[] = agreementsRepo.findAll();
   let notifications: NotificationDto[] = [...SEED_NOTIFICATIONS];
   let verificationRequests: any[] = [];
   let userConsents: any[] = [];
@@ -660,6 +673,7 @@ export function createApp() {
     };
 
     jobs.unshift(newJob);
+    jobsRepo.save(newJob);
     jobActivityLogs.push({
       id: `log-${Date.now()}`,
       jobId: newJob.id,
@@ -779,6 +793,7 @@ export function createApp() {
       updatedAt: new Date().toISOString(),
     };
     jobs.unshift(duplicate);
+    jobsRepo.save(duplicate);
     return res.status(201).json(duplicate);
   });
 
@@ -1157,6 +1172,7 @@ export function createApp() {
     };
 
     applications.push(newApp);
+    applicationsRepo.save(newApp);
 
     notifications.push({
       id: `notif-${Date.now()}`,
@@ -1392,6 +1408,7 @@ export function createApp() {
       createdAt: new Date().toISOString(),
     };
     bookings.push(newBooking);
+    bookingsRepo.save(newBooking);
 
     const workerUser = users.find((u) => u.id === offer.workerId);
     const employerUser = users.find((u) => u.id === offer.employerId);
@@ -1504,6 +1521,7 @@ export function createApp() {
     };
 
     bookings.push(newBooking);
+    bookingsRepo.save(newBooking);
 
     notifications.push({
       id: `notif-${Date.now()}`,
@@ -3225,6 +3243,9 @@ export function createApp() {
 
   app.post('/api/v1/attendance/corrections/:id/review', authenticate, (req: Request, res: Response) => {
     const user = (req as any).user;
+    if (user.primaryRole === UserRole.WORKER) {
+      return res.status(403).json({ error: 'Workers are not authorized to review attendance corrections' });
+    }
     const parse = ReviewAttendanceCorrectionSchema.safeParse({ ...req.body, correctionId: req.params.id });
     if (!parse.success) return res.status(400).json({ error: parse.error.format() });
 
