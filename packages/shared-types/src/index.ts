@@ -1657,5 +1657,250 @@ export function canTransitionAttendance(
   return transitions[current]?.includes(target) ?? false;
 }
 
+// ========================================================
+// PHASE 8: KAAMSETU FINOS — FINANCIAL OPERATING SYSTEM
+// ========================================================
+
+export const PaymentOrderStatus = {
+  CREATED: 'CREATED',
+  PAYMENT_PENDING: 'PAYMENT_PENDING',
+  PROCESSING: 'PROCESSING',
+  AUTHORIZED: 'AUTHORIZED',
+  CAPTURED: 'CAPTURED',
+  FAILED: 'FAILED',
+  EXPIRED: 'EXPIRED',
+  CANCELLED: 'CANCELLED',
+  PARTIALLY_REFUNDED: 'PARTIALLY_REFUNDED',
+  REFUNDED: 'REFUNDED',
+  DISPUTED: 'DISPUTED',
+} as const;
+export type PaymentOrderStatus = (typeof PaymentOrderStatus)[keyof typeof PaymentOrderStatus];
+
+export const WorkerPayoutStatus = {
+  NOT_ELIGIBLE: 'NOT_ELIGIBLE',
+  ELIGIBLE: 'ELIGIBLE',
+  APPROVAL_PENDING: 'APPROVAL_PENDING',
+  APPROVED: 'APPROVED',
+  QUEUED: 'QUEUED',
+  SUBMITTED: 'SUBMITTED',
+  PROCESSING: 'PROCESSING',
+  SUCCEEDED: 'SUCCEEDED',
+  FAILED: 'FAILED',
+  REVERSED: 'REVERSED',
+  RECONCILIATION_REQUIRED: 'RECONCILIATION_REQUIRED',
+} as const;
+export type WorkerPayoutStatus = (typeof WorkerPayoutStatus)[keyof typeof WorkerPayoutStatus];
+
+export const BeneficiaryStatus = {
+  NOT_CONFIGURED: 'NOT_CONFIGURED',
+  VERIFICATION_PENDING: 'VERIFICATION_PENDING',
+  VERIFIED: 'VERIFIED',
+  VERIFICATION_FAILED: 'VERIFICATION_FAILED',
+  UPDATE_PENDING: 'UPDATE_PENDING',
+  DISABLED: 'DISABLED',
+} as const;
+export type BeneficiaryStatus = (typeof BeneficiaryStatus)[keyof typeof BeneficiaryStatus];
+
+export const BeneficiaryAccountType = {
+  BANK_ACCOUNT: 'BANK_ACCOUNT',
+  VPA_UPI: 'VPA_UPI',
+} as const;
+export type BeneficiaryAccountType = (typeof BeneficiaryAccountType)[keyof typeof BeneficiaryAccountType];
+
+export const LedgerAccountType = {
+  ASSET: 'ASSET',
+  LIABILITY: 'LIABILITY',
+  EQUITY: 'EQUITY',
+  REVENUE: 'REVENUE',
+  EXPENSE: 'EXPENSE',
+} as const;
+export type LedgerAccountType = (typeof LedgerAccountType)[keyof typeof LedgerAccountType];
+
+export const LedgerEntryDirection = {
+  DEBIT: 'DEBIT',
+  CREDIT: 'CREDIT',
+} as const;
+export type LedgerEntryDirection = (typeof LedgerEntryDirection)[keyof typeof LedgerEntryDirection];
+
+export const FinancialReconciliationStatus = {
+  MATCHED: 'MATCHED',
+  DISCREPANCY_DETECTED: 'DISCREPANCY_DETECTED',
+  INVESTIGATION_REQUIRED: 'INVESTIGATION_REQUIRED',
+  RESOLVED: 'RESOLVED',
+} as const;
+export type FinancialReconciliationStatus = (typeof FinancialReconciliationStatus)[keyof typeof FinancialReconciliationStatus];
+
+export const PaymentDisputeStatus = {
+  OPEN: 'OPEN',
+  UNDER_REVIEW: 'UNDER_REVIEW',
+  EVIDENCE_SUBMITTED: 'EVIDENCE_SUBMITTED',
+  RESOLVED_WORKER: 'RESOLVED_WORKER',
+  RESOLVED_EMPLOYER: 'RESOLVED_EMPLOYER',
+  DISMISSED: 'DISMISSED',
+} as const;
+export type PaymentDisputeStatus = (typeof PaymentDisputeStatus)[keyof typeof PaymentDisputeStatus];
+
+export const PaymentProtectionStatus = {
+  UNFUNDED: 'UNFUNDED',
+  FUNDED_IN_PROTECTION: 'FUNDED_IN_PROTECTION',
+  DISBURSEMENT_ELIGIBLE: 'DISBURSEMENT_ELIGIBLE',
+  DISBURSED: 'DISBURSED',
+  REFUNDED: 'REFUNDED',
+  LOCKED_IN_DISPUTE: 'LOCKED_IN_DISPUTE',
+} as const;
+export type PaymentProtectionStatus = (typeof PaymentProtectionStatus)[keyof typeof PaymentProtectionStatus];
+
+export interface PaymentOrderDto {
+  id: string;
+  orderReference: string;
+  employerId: string;
+  organizationId?: string;
+  wageObligationId?: string;
+  timesheetId?: string;
+  amountPaise: number;
+  currency: 'INR';
+  provider: 'SANDBOX' | 'RAZORPAY' | 'CASHFREE';
+  providerOrderId?: string;
+  status: PaymentOrderStatus;
+  upiPaymentLink?: string;
+  qrPayload?: string;
+  idempotencyKey: string;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PayoutBeneficiaryDto {
+  id: string;
+  workerId: string;
+  accountType: BeneficiaryAccountType;
+  maskedAccountNumber: string; // e.g. "•••• •••• 4219" or "mu••••@okhdfcbank"
+  ifscOrProviderRouting?: string; // e.g. "HDFC0001234"
+  beneficiaryName: string;
+  status: BeneficiaryStatus;
+  providerBeneficiaryId?: string;
+  isDefault: boolean;
+  coolingPeriodEndsAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkerPayoutRequestDto {
+  id: string;
+  workerId: string;
+  timesheetId: string;
+  wageObligationId: string;
+  beneficiaryId: string;
+  amountPaise: number;
+  currency: 'INR';
+  status: WorkerPayoutStatus;
+  provider: 'SANDBOX' | 'RAZORPAYX' | 'CASHFREE';
+  providerPayoutId?: string;
+  failureReason?: string;
+  idempotencyKey: string;
+  submittedAt?: string;
+  succeededAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LedgerAccountDto {
+  id: string;
+  accountCode: string; // e.g. "1010-PROVIDER-CLEARING", "2010-WAGE-PAYABLES"
+  accountName: string;
+  accountType: LedgerAccountType;
+  currency: 'INR';
+  balancePaise: number;
+}
+
+export interface LedgerEntryDto {
+  id: string;
+  accountId: string;
+  accountCode: string;
+  direction: LedgerEntryDirection;
+  amountPaise: number;
+}
+
+export interface LedgerJournalDto {
+  id: string;
+  journalReference: string;
+  sourceEvent: string; // e.g. "EMPLOYER_PAYMENT_CAPTURED", "WORKER_PAYOUT_SUCCEEDED"
+  sourceReferenceId: string;
+  entries: LedgerEntryDto[];
+  totalDebitPaise: number;
+  totalCreditPaise: number;
+  isBalanced: boolean;
+  isImmutable: boolean;
+  reversalOfJournalId?: string;
+  createdAt: string;
+}
+
+export interface WageObligationDto {
+  id: string;
+  timesheetId: string;
+  assignmentId: string;
+  workerId: string;
+  employerId: string;
+  organizationId?: string;
+  grossAmountPaise: number;
+  deductionsPaise: number;
+  netPayablePaise: number;
+  currency: 'INR';
+  protectionStatus: PaymentProtectionStatus;
+  isFunded: boolean;
+  fundingReference?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DigitalWageReceiptDto {
+  id: string;
+  receiptNumber: string;
+  workerId: string;
+  workerName: string;
+  employerId: string;
+  employerName: string;
+  assignmentId: string;
+  timesheetId: string;
+  payoutId: string;
+  workPeriodStart: string;
+  workPeriodEnd: string;
+  regularWagesPaise: number;
+  overtimeWagesPaise: number;
+  allowancesPaise: number;
+  grossEarnedPaise: number;
+  deductionsPaise: number;
+  netPaidPaise: number;
+  maskedDestination: string;
+  providerTransactionRef: string;
+  paidAt: string;
+  sha256VerificationHash: string;
+}
+
+export interface FinancialReconciliationCaseDto {
+  id: string;
+  orderId?: string;
+  payoutId?: string;
+  providerReference?: string;
+  expectedAmountPaise: number;
+  recordedAmountPaise: number;
+  discrepancyPaise: number;
+  status: FinancialReconciliationStatus;
+  notes?: string;
+  resolvedAt?: string;
+  createdAt: string;
+}
+
+export interface EarnedWageAccessEligibilityDto {
+  workerId: string;
+  totalEarnedUnpaidPaise: number;
+  maxEligibleDrawPaise: number;
+  availableFundingPaise: number;
+  isEligibleForImmediatePayout: boolean;
+  ineligibilityReason?: string;
+  transparentProcessingFeePaise: number;
+}
+
+
 
 

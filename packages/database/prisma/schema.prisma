@@ -1595,5 +1595,175 @@ model PayrollPreparation {
   @@index([organizationId, workerId])
 }
 
+// ========================================================
+// PHASE 8: KAAMSETU FINOS — FINANCIAL OPERATING SYSTEM
+// ========================================================
+
+model PaymentOrder {
+  id                   String   @id @default(uuid())
+  orderReference       String   @unique
+  employerId           String
+  organizationId       String?
+  wageObligationId     String?
+  timesheetId          String?
+  amountPaise          Int
+  currency             String   @default("INR")
+  provider             String   @default("SANDBOX")
+  providerOrderId      String?
+  status               String   @default("CREATED")
+  upiPaymentLink       String?
+  qrPayload            String?
+  idempotencyKey       String   @unique
+  expiresAt            DateTime
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([employerId, status])
+  @@index([organizationId, status])
+}
+
+model PayoutBeneficiary {
+  id                   String   @id @default(uuid())
+  workerId             String
+  accountType          String   @default("BANK_ACCOUNT") // BANK_ACCOUNT or VPA_UPI
+  maskedAccountNumber  String
+  ifscOrRouting        String?
+  beneficiaryName      String
+  status               String   @default("VERIFIED")
+  providerBeneficiaryId String?
+  isDefault            Boolean  @default(true)
+  coolingPeriodEndsAt  DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([workerId, status])
+}
+
+model WorkerPayoutRequest {
+  id                   String   @id @default(uuid())
+  workerId             String
+  timesheetId          String
+  wageObligationId     String
+  beneficiaryId        String
+  amountPaise          Int
+  currency             String   @default("INR")
+  status               String   @default("SUBMITTED")
+  provider             String   @default("SANDBOX")
+  providerPayoutId     String?
+  failureReason        String?
+  idempotencyKey       String   @unique
+  submittedAt          DateTime @default(now())
+  succeededAt          DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([workerId, status])
+  @@index([timesheetId])
+}
+
+model WageObligation {
+  id                   String   @id @default(uuid())
+  timesheetId          String   @unique
+  assignmentId         String
+  workerId             String
+  employerId           String
+  organizationId       String?
+  grossAmountPaise     Int
+  deductionsPaise      Int      @default(0)
+  netPayablePaise      Int
+  currency             String   @default("INR")
+  protectionStatus     String   @default("FUNDED_IN_PROTECTION")
+  isFunded             Boolean  @default(true)
+  fundingReference     String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([workerId, isFunded])
+  @@index([employerId])
+}
+
+model LedgerAccount {
+  id                   String   @id @default(uuid())
+  accountCode          String   @unique
+  accountName          String
+  accountType          String
+  currency             String   @default("INR")
+  balancePaise         Int      @default(0)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model LedgerJournal {
+  id                   String   @id @default(uuid())
+  journalReference     String   @unique
+  sourceEvent          String
+  sourceReferenceId    String
+  totalDebitPaise      Int
+  totalCreditPaise     Int
+  isBalanced           Boolean  @default(true)
+  isImmutable          Boolean  @default(true)
+  reversalOfJournalId  String?
+  createdAt            DateTime @default(now())
+
+  @@index([sourceReferenceId])
+}
+
+model LedgerEntry {
+  id                   String   @id @default(uuid())
+  journalId            String
+  accountId            String
+  accountCode          String
+  direction            String   // DEBIT or CREDIT
+  amountPaise          Int
+  createdAt            DateTime @default(now())
+
+  @@index([journalId])
+  @@index([accountCode])
+}
+
+model DigitalWageReceipt {
+  id                   String   @id @default(uuid())
+  receiptNumber        String   @unique
+  workerId             String
+  workerName           String
+  employerId           String
+  employerName         String
+  assignmentId         String
+  timesheetId          String
+  payoutId             String
+  workPeriodStart      String
+  workPeriodEnd        String
+  regularWagesPaise    Int
+  overtimeWagesPaise   Int
+  allowancesPaise      Int
+  grossEarnedPaise     Int
+  deductionsPaise      Int
+  netPaidPaise         Int
+  maskedDestination    String
+  providerTxRef        String
+  paidAt               DateTime @default(now())
+  verificationHash     String
+
+  @@index([workerId])
+  @@index([payoutId])
+}
+
+model FinancialReconciliationCase {
+  id                   String   @id @default(uuid())
+  orderId              String?
+  payoutId             String?
+  providerReference    String?
+  expectedAmountPaise  Int
+  recordedAmountPaise  Int
+  discrepancyPaise     Int
+  status               String   @default("OPEN")
+  notes                String?
+  resolvedAt           DateTime?
+  createdAt            DateTime @default(now())
+
+  @@index([status])
+}
+
+
 
 

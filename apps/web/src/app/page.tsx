@@ -116,8 +116,16 @@ export default function HomePage() {
   const [language, setLanguage] = useState<SupportedLanguage>(SupportedLanguage.EN);
   const [role, setRole] = useState<UserRole>(UserRole.WORKER);
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'marketplace' | 'navigation' | 'dispatch' | 'applications' | 'post_job' | 'discover_workers' | 'passport' | 'worksites' | 'notifications' | 'sos' | 'telemetry' | 'copilot' | 'crew_builder' | 'control_tower' | 'attendance'
-  >('attendance');
+    'dashboard' | 'marketplace' | 'navigation' | 'dispatch' | 'applications' | 'post_job' | 'discover_workers' | 'passport' | 'worksites' | 'notifications' | 'sos' | 'telemetry' | 'copilot' | 'crew_builder' | 'control_tower' | 'attendance' | 'finos'
+  >('finos');
+
+  // Phase 8 KaamSetu FinOS State
+  const [finosPayoutStatus, setFinosPayoutStatus] = useState<'IDLE' | 'PROCESSING' | 'SUCCEEDED'>('IDLE');
+  const [finosReceiptData, setFinosReceiptData] = useState<any>(null);
+  const [selectedBeneficiaryIndex, setSelectedBeneficiaryIndex] = useState<number>(0);
+  const [ewaAmountRequested, setEwaAmountRequested] = useState<number>(800);
+  const [finosDisputeReason, setFinosDisputeReason] = useState<string>('');
+  const [finosDisputeFeedback, setFinosDisputeFeedback] = useState<string | null>(null);
 
   // Phase 7 Attendance & Timesheets State
   const [attendanceState, setAttendanceState] = useState<'IDLE' | 'CHECKED_IN' | 'ON_BREAK' | 'CHECKED_OUT'>('CHECKED_IN');
@@ -722,6 +730,7 @@ export default function HomePage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
         <div className="flex border-b border-slate-200 overflow-x-auto gap-2 pb-2">
           {[
+            { id: 'finos', label: '💳 KaamSetu FinOS (Payouts & Ledger)', icon: CreditCard },
             { id: 'attendance', label: '⏱️ Digital Attendance & Timesheets', icon: Clock },
             { id: 'control_tower', label: '🏢 Enterprise Control Tower', icon: Building },
             { id: 'copilot', label: '🤖 Rozgar Copilot (Voice AI)', icon: Sparkles },
@@ -761,6 +770,387 @@ export default function HomePage() {
             );
           })}
         </div>
+
+        {/* ======================================================== */}
+        {/* TAB 000: KAAMSETU FINOS — PAYOUTS, LEDGER & WAGE ACCESS  */}
+        {/* ======================================================== */}
+        {activeTab === 'finos' && (
+          <div className="mt-6 max-w-5xl mx-auto space-y-6">
+            {/* Header Banner */}
+            <div className="bg-gradient-to-r from-[#103F32] via-[#0D4033] to-[#16936A] p-6 rounded-3xl text-white shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-emerald-300">
+                  KaamSetu FinOS • Server-Authoritative Financial Operating System
+                </span>
+                <h2 className="text-2xl font-black flex items-center gap-2">
+                  <CreditCard className="w-6 h-6 text-amber-400" />
+                  Worker Payouts, Double-Entry Ledger & Earned Wage Access
+                </h2>
+                <p className="text-xs text-emerald-100">
+                  Integer paise precision, balanced double-entry journals, masked beneficiaries, and instant UPI payouts.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="px-3 py-1.5 rounded-xl bg-emerald-950/80 border border-emerald-700/60 text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" />
+                  Environment: SANDBOX (Noncommercial Pilot)
+                </span>
+              </div>
+            </div>
+
+            {/* Financial Overview Metrics */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <span className="text-xs text-slate-500 block">Total Approved Unpaid</span>
+                <strong className="text-2xl font-black text-[#103F32]">₹950.00</strong>
+                <span className="text-[10px] text-emerald-700 font-mono block mt-1">95,000 paise (Timesheet #TS-777)</span>
+              </div>
+
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <span className="text-xs text-slate-500 block">Payment Protection Status</span>
+                <strong className="text-lg font-black text-emerald-700 flex items-center gap-1">
+                  <CheckCircle className="w-4 h-4 text-emerald-600" /> FUNDED
+                </strong>
+                <span className="text-[10px] text-slate-400 block mt-1">Held in Provider Clearing</span>
+              </div>
+
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <span className="text-xs text-slate-500 block">EWA Max Eligible Draw</span>
+                <strong className="text-2xl font-black text-amber-600">₹760.00</strong>
+                <span className="text-[10px] text-amber-700 block mt-1">80% of earned wages (₹0 fee)</span>
+              </div>
+
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <span className="text-xs text-slate-500 block">Double-Entry Invariant</span>
+                <strong className="text-lg font-black text-emerald-700">BALANCED</strong>
+                <span className="text-[10px] text-slate-400 block mt-1">Debits = Credits = ₹1,750</span>
+              </div>
+            </div>
+
+            {/* Action Cards Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {/* Beneficiary Management Card */}
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div>
+                  <div className="flex justify-between items-start mb-3">
+                    <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                      Payout Beneficiary
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-100 text-emerald-800 font-bold">
+                      VERIFIED
+                    </span>
+                  </div>
+
+                  <h3 className="font-bold text-slate-900 mb-1">Mukesh Kumar</h3>
+                  <span className="text-xs text-slate-500 block mb-4">
+                    Protected with 24h cooling period & tokenized routing
+                  </span>
+
+                  <div className="space-y-2 mb-4">
+                    <div
+                      onClick={() => setSelectedBeneficiaryIndex(0)}
+                      className={`p-3 rounded-xl border cursor-pointer transition ${
+                        selectedBeneficiaryIndex === 0
+                          ? 'border-[#103F32] bg-emerald-50/50'
+                          : 'border-slate-100 bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex justify-between text-xs font-bold text-slate-800">
+                        <span>HDFC Bank Savings</span>
+                        <span className="text-emerald-700">DEFAULT</span>
+                      </div>
+                      <span className="text-xs font-mono text-slate-500 block mt-0.5">•••• •••• 4219</span>
+                      <span className="text-[10px] text-slate-400 block">IFSC: HDFC0001234</span>
+                    </div>
+
+                    <div
+                      onClick={() => setSelectedBeneficiaryIndex(1)}
+                      className={`p-3 rounded-xl border cursor-pointer transition ${
+                        selectedBeneficiaryIndex === 1
+                          ? 'border-[#103F32] bg-emerald-50/50'
+                          : 'border-slate-100 bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex justify-between text-xs font-bold text-slate-800">
+                        <span>UPI Virtual Address</span>
+                        <span className="text-slate-400">SECONDARY</span>
+                      </div>
+                      <span className="text-xs font-mono text-slate-500 block mt-0.5">mu••••@okhdfcbank</span>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => alert('New payout beneficiary wizard with IFSC validation launched.')}
+                  className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition flex items-center justify-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Add Payout Destination
+                </button>
+              </div>
+
+              {/* Instant Payout Execution Card */}
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div>
+                  <div className="flex justify-between items-start mb-3">
+                    <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                      Direct Payout Request
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-800 font-bold">
+                      IDEMPOTENT LOCK
+                    </span>
+                  </div>
+
+                  <h3 className="font-bold text-slate-900 mb-1">Disburse Approved Wages</h3>
+                  <p className="text-xs text-slate-500 mb-4">
+                    Protected against duplicate transfers; requires finalized timesheet.
+                  </p>
+
+                  <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 space-y-2 mb-4 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Gross Payable Amount:</span>
+                      <strong className="text-slate-900 font-mono">₹950.00</strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Platform Convenience Fee:</span>
+                      <strong className="text-emerald-700 font-bold">₹0.00 (Free for Workers)</strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Destination Account:</span>
+                      <span className="font-mono text-slate-700">•••• •••• 4219</span>
+                    </div>
+                    <div className="flex justify-between pt-1 border-t border-slate-200 font-bold">
+                      <span className="text-slate-800">Net Credit to Worker:</span>
+                      <span className="text-[#103F32] font-black text-sm">₹950.00</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <button
+                    onClick={() => {
+                      setFinosPayoutStatus('PROCESSING');
+                      setTimeout(() => {
+                        setFinosPayoutStatus('SUCCEEDED');
+                        setFinosReceiptData({
+                          receiptNumber: `RCP-KS-${Date.now().toString().slice(-6)}`,
+                          amount: '₹950.00',
+                          date: new Date().toLocaleString(),
+                          hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+                        });
+                        alert('Sandbox Payout Successful! ₹950.00 disbursed to •••• •••• 4219. Double-entry journal JNL-POUT posted.');
+                      }, 1000);
+                    }}
+                    disabled={finosPayoutStatus === 'PROCESSING'}
+                    className="w-full py-2.5 rounded-xl bg-[#103F32] hover:bg-[#0D352A] text-white text-xs font-black transition flex items-center justify-center gap-1.5"
+                  >
+                    <DollarSign className="w-4 h-4" />
+                    {finosPayoutStatus === 'PROCESSING'
+                      ? 'Processing Transfer...'
+                      : finosPayoutStatus === 'SUCCEEDED'
+                      ? 'Payout Succeeded (Disbursed)'
+                      : 'Request Instant Payout (₹950)'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Earned Wage Access (EWA) On-Demand Draw */}
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div>
+                  <div className="flex justify-between items-start mb-3">
+                    <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                      Earned Wage Access (EWA)
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-100 text-emerald-800 font-bold">
+                      NON-CREDIT
+                    </span>
+                  </div>
+
+                  <h3 className="font-bold text-slate-900 mb-1">On-Demand Early Wage Draw</h3>
+                  <p className="text-xs text-slate-500 mb-4">
+                    Access already earned, verified wages before regular weekly cycle. Zero interest.
+                  </p>
+
+                  <div className="space-y-3 mb-4">
+                    <div>
+                      <div className="flex justify-between text-xs mb-1">
+                        <span className="text-slate-600 font-medium">Draw Amount (Max ₹760):</span>
+                        <strong className="text-slate-900 font-mono">₹{ewaAmountRequested}</strong>
+                      </div>
+                      <input
+                        type="range"
+                        min={100}
+                        max={760}
+                        step={50}
+                        value={ewaAmountRequested}
+                        onChange={(e) => setEwaAmountRequested(Number(e.target.value))}
+                        className="w-full accent-[#103F32]"
+                      />
+                    </div>
+
+                    <div className="p-3 bg-amber-50 rounded-xl border border-amber-100 text-[11px] text-amber-900 space-y-1">
+                      <div className="flex justify-between">
+                        <span>Transparent Draw Fee:</span>
+                        <strong className="text-emerald-800">₹0 (Zero Fees)</strong>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Remaining Balance in Protection:</span>
+                        <strong className="font-mono">₹{950 - ewaAmountRequested}</strong>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => alert(`₹${ewaAmountRequested} early draw requested under EWA non-credit protocol.`)}
+                  className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs transition"
+                >
+                  Draw ₹{ewaAmountRequested} Now
+                </button>
+              </div>
+            </div>
+
+            {/* Digital Wage Receipt Display (When Payout Succeeded) */}
+            {finosReceiptData && (
+              <div className="bg-emerald-50 border-2 border-emerald-300 p-6 rounded-2xl shadow-sm">
+                <div className="flex justify-between items-start mb-3">
+                  <div>
+                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 bg-emerald-200 px-2.5 py-0.5 rounded-full">
+                      Cryptographically Verified Wage Receipt
+                    </span>
+                    <h3 className="text-lg font-black text-slate-900 mt-1">
+                      Wage Disbursement Receipt #{finosReceiptData.receiptNumber}
+                    </h3>
+                  </div>
+                  <strong className="text-xl font-black text-[#103F32]">{finosReceiptData.amount}</strong>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-white/80 p-3 rounded-xl border border-emerald-200 mb-3">
+                  <div>
+                    <span className="text-slate-500 block">Worker:</span>
+                    <strong className="text-slate-800">Mukesh Kumar</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Employer:</span>
+                    <strong className="text-slate-800">Metro Infra Ltd</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Destination:</span>
+                    <strong className="text-slate-800 font-mono">•••• •••• 4219</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Disbursed At:</span>
+                    <strong className="text-slate-800 font-mono">{finosReceiptData.date}</strong>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between text-[11px] text-slate-600 font-mono">
+                  <span className="truncate pr-4">SHA-256 Hash: {finosReceiptData.hash}</span>
+                  <button
+                    onClick={() => alert('Digital wage receipt PDF download started.')}
+                    className="px-3 py-1 bg-white hover:bg-slate-100 rounded-lg border border-slate-300 text-slate-900 font-bold whitespace-nowrap transition"
+                  >
+                    Download PDF Receipt
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Financial Ledger Trial Balance Card */}
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+              <div className="flex justify-between items-center mb-3">
+                <h3 className="font-black text-slate-900 text-base flex items-center gap-2">
+                  <Activity className="w-5 h-5 text-[#103F32]" />
+                  Double-Entry Ledger Trial Balance (KaamSetu FinOS)
+                </h3>
+                <span className="text-xs font-mono text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full font-bold">
+                  Debits == Credits (₹1,750)
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mb-4">
+                Immutable double-entry accounting records with integer paise balances and zero floating-point rounding errors.
+              </p>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-500 border-b border-slate-100 uppercase">
+                    <tr>
+                      <th className="p-3">Account Code</th>
+                      <th className="p-3">Account Name</th>
+                      <th className="p-3">Classification</th>
+                      <th className="p-3 text-right">Debit Balance</th>
+                      <th className="p-3 text-right">Credit Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-mono">
+                    <tr>
+                      <td className="p-3 font-bold text-slate-900">1010-PROVIDER-CLEARING</td>
+                      <td className="p-3 text-slate-700 font-sans">Payment Provider Clearing</td>
+                      <td className="p-3 text-slate-500 font-sans">Asset</td>
+                      <td className="p-3 text-right text-emerald-700 font-bold">₹800.00 (80,000p)</td>
+                      <td className="p-3 text-right text-slate-400">-</td>
+                    </tr>
+                    <tr>
+                      <td className="p-3 font-bold text-slate-900">2010-WAGE-PAYABLES</td>
+                      <td className="p-3 text-slate-700 font-sans">Worker Wage Obligations Payable</td>
+                      <td className="p-3 text-slate-500 font-sans">Liability</td>
+                      <td className="p-3 text-right text-slate-400">-</td>
+                      <td className="p-3 text-right text-emerald-700 font-bold">₹800.00 (80,000p)</td>
+                    </tr>
+                    <tr>
+                      <td className="p-3 font-bold text-slate-900">4010-PLATFORM-FEE-REVENUE</td>
+                      <td className="p-3 text-slate-700 font-sans">Platform Fee Revenue</td>
+                      <td className="p-3 text-slate-500 font-sans">Revenue</td>
+                      <td className="p-3 text-right text-slate-400">-</td>
+                      <td className="p-3 text-right text-slate-700">₹0.00 (0p)</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Financial Dispute Desk */}
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+              <h3 className="font-black text-slate-900 text-base mb-1 flex items-center gap-2">
+                <AlertCircle className="w-5 h-5 text-amber-500" />
+                Payment & Wage Dispute Resolution Desk
+              </h3>
+              <p className="text-xs text-slate-500 mb-4">
+                Raise formal complaints regarding missing transfers, incorrect amounts, or disputed deductions with full audit protection.
+              </p>
+
+              <div className="flex flex-col sm:flex-row gap-3">
+                <input
+                  type="text"
+                  value={finosDisputeReason}
+                  onChange={(e) => setFinosDisputeReason(e.target.value)}
+                  placeholder="e.g. Uncredited overtime wage of ₹150 for concrete pouring shift on 27 Nov"
+                  className="flex-1 px-4 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#103F32]"
+                />
+                <button
+                  onClick={() => {
+                    if (!finosDisputeReason.trim()) {
+                      alert('Please specify the dispute reason.');
+                      return;
+                    }
+                    setFinosDisputeFeedback(`Financial dispute case #DISP-PAY-${Date.now().toString().slice(-4)} created and assigned to mediator.`);
+                    setFinosDisputeReason('');
+                  }}
+                  className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs transition"
+                >
+                  Submit Payment Dispute
+                </button>
+              </div>
+
+              {finosDisputeFeedback && (
+                <div className="mt-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center gap-2">
+                  <Check className="w-4 h-4 text-emerald-600" />
+                  {finosDisputeFeedback}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* ======================================================== */}
         {/* TAB 00: DIGITAL ATTENDANCE, TIMESHEETS & WORK VERIFY      */}

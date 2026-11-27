@@ -681,5 +681,73 @@ export const PreparePayrollSchema = z.object({
   idempotencyKey: z.string().min(10).max(128),
 });
 
+// ========================================================
+// PHASE 8: KAAMSETU FINOS VALIDATION SCHEMAS
+// ========================================================
+
+export const CreateFinosPaymentOrderSchema = z.object({
+  employerId: z.string(),
+  organizationId: z.string().optional(),
+  wageObligationId: z.string().optional(),
+  timesheetId: z.string().optional(),
+  amountPaise: z.number().int().positive('Payment amount must be positive integer paise'),
+  currency: z.literal('INR').default('INR'),
+  provider: z.enum(['SANDBOX', 'RAZORPAY', 'CASHFREE']).default('SANDBOX'),
+  idempotencyKey: z.string().min(8).max(128),
+});
+
+export const RegisterBeneficiarySchema = z.object({
+  workerId: z.string(),
+  accountType: z.enum(['BANK_ACCOUNT', 'VPA_UPI']),
+  accountNumber: z.string().min(6).max(34),
+  ifscOrProviderRouting: z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Invalid IFSC code').optional(),
+  beneficiaryName: z.string().min(3).max(128),
+  isDefault: z.boolean().default(true),
+});
+
+export const RequestWorkerPayoutSchema = z.object({
+  workerId: z.string(),
+  timesheetId: z.string(),
+  wageObligationId: z.string(),
+  beneficiaryId: z.string(),
+  amountPaise: z.number().int().positive('Payout amount must be positive integer paise'),
+  idempotencyKey: z.string().min(8).max(128),
+});
+
+export const CreatePayrollBatchSchema = z.object({
+  organizationId: z.string(),
+  batchTitle: z.string().min(3).max(128),
+  timesheetIds: z.array(z.string()).min(1),
+  scheduledPayoutDate: z.string().optional(),
+  idempotencyKey: z.string().min(8).max(128),
+});
+
+export const SubmitPaymentDisputeSchema = z.object({
+  raisedByUserId: z.string(),
+  orderId: z.string().optional(),
+  payoutId: z.string().optional(),
+  timesheetId: z.string().optional(),
+  reason: z.enum([
+    'PAYMENT_NOT_RECEIVED',
+    'INCORRECT_AMOUNT',
+    'UNAUTHORIZED_DEDUCTION',
+    'DOUBLE_CHARGE',
+    'BENEFICIARY_MISMATCH',
+    'OTHER',
+  ]),
+  description: z.string().min(10).max(1000),
+  claimedAmountPaise: z.number().int().positive(),
+  evidenceUrls: z.array(z.string().url()).default([]),
+});
+
+export const WebhookEventSchema = z.object({
+  provider: z.enum(['SANDBOX', 'RAZORPAY', 'CASHFREE']),
+  eventId: z.string().min(4),
+  eventType: z.string().min(2),
+  payload: z.record(z.any()),
+  signature: z.string().optional(),
+});
+
+
 
 
