@@ -195,11 +195,36 @@
 | **CLD-023**   | Pessimistic Concurrency Invariant    | 🟢 Verified Locally | Database locks and idempotency keys preserved across all cloud dispatch services | Zero double-booking guarantee |
 | **CLD-024**   | Integer Paise Monetary Precision     | 🟢 Verified Locally | All financial ledgers and transit deduction models strictly use integer paise | Zero floating-point rounding errors |
 | **CLD-025**   | Full Regression Suite Verification   | 🟢 Verified Locally | 144 / 144 unit and integration tests passing across 31 test suites | 100% test pass rate maintained |
+| **PIL-001**   | Pilot Readiness Matrix & Subsystems  | 🟢 Verified Locally | Classified all 20 subsystems in `docs/PILOT_READINESS_MATRIX.md` | Clear audit of operational boundaries |
+| **PIL-002**   | Controlled Community Pilot Strategy  | 🟢 Verified Locally | 4-stage staged plan (Internal -> Team Device -> 10 Workers -> 50 Workers) | Authored in `docs/COMMUNITY_PILOT_PLAN.md` |
+| **PIL-003**   | Environment Operating Modes          | 🟢 Verified Locally | Backend restrictions for `COMMUNITY_PILOT` (live payments disabled) | Non-bypassable platform bounds |
+| **PIL-004**   | Multilingual Informed Consent System | 🟢 Verified Locally | 3-language consent flows (EN, HI, KN) with revocation in `docs/PARTICIPANT_CONSENT_GUIDE.md` | DPDP Act 2023 compliant |
+| **PIL-005**   | Participant Management & Privacy     | 🟢 Verified Locally | Pseudonymous research IDs (`PARTICIPANT_W01`) with personal data stripped | Ethical research standards enforced |
+| **PIL-006**   | Mobile Device Compatibility Matrix   | 🟢 Verified Locally | 6-tier hardware matrix in `docs/MOBILE_DEVICE_TEST_MATRIX.md` (2GB RAM Go to iOS) | Low-end mobile benchmark established |
+| **PIL-007**   | Two-Phone Physical Testing Runbook   | 🟢 Verified Locally | Step-by-step 2-phone walking trial instructions in `docs/PHYSICAL_DEVICE_TEST_GUIDE.md` | Practical founder testing protocol |
+| **PIL-008**   | PWA Installability & Performance     | 🟢 Verified Locally | Web manifest, standalone display mode, `49.7 kB` route bundle, service worker | Low-memory execution verified |
+| **PIL-009**   | GPS Quality Filters & Teleport Guard | 🟢 Verified Locally | $\le 120\text{m}$ cap, 180s freshness, 140 km/h teleport rejection, moving avg | Authored in `docs/GPS_FIELD_TEST_PROTOCOL.md` |
+| **PIL-010**   | Dynamic ETA Benchmark Methodology    | 🟢 Verified Locally | Blended speed algorithm ($0.6 v_{obs} + 0.4 v_{base}$), MAE formula | Authored in `docs/ETA_ACCURACY_REPORT.md` |
+| **PIL-011**   | Geofence Arrival & Exit Hysteresis   | 🟢 Verified Locally | 75m perimeter check with 15m exit hysteresis and 15s dwell confirmation | Digital attendance assistance verified |
+| **PIL-012**   | Low-Connectivity & Offline Buffer    | 🟢 Verified Locally | 500-coordinate bounded queue with batch synchronization on reconnect | Authored in `docs/LOW_CONNECTIVITY_TEST_REPORT.md` |
+| **PIL-013**   | Worker Onboarding Field UX           | 🟢 Verified Locally | 5-step multilingual wizard with audio prompts and integer paise wage picker | Tested across viewports |
+| **PIL-014**   | Employer Worksite & Job Quality      | 🟢 Verified Locally | 28-field job postings, worksite geofences, statutory wage floor checks | Verified in core engine |
+| **PIL-015**   | Hyperlocal Job Discovery & Privacy   | 🟢 Verified Locally | Geodesic radius queries with 300m–500m coordinate jitter on public endpoints | Prevents worker stalking |
+| **PIL-016**   | 6-Factor AI Matching Field Model     | 🟢 Verified Locally | Skills (30%), Proximity (20%), Availability (20%), Wage (15%), Prefs (10%), Exp (5%) | Multilingual explanation output |
+| **PIL-017**   | Net Earnings & Transit Optimizer     | 🟢 Verified Locally | Deducts transit commute fare to show real net take-home earnings in integer paise | BMTC transit model verified |
+| **PIL-018**   | Concurrency-Safe Marketplace Booking | 🟢 Verified Locally | Pessimistic capacity locks (`headcountFilled < headcountRequired`) | Zero double-booking guarantee |
+| **PIL-019**   | Digital Attendance & Timesheet Engine| 🟢 Verified Locally | HMAC-SHA256 dynamic QR (60s lifetime) with 1.5x overtime integer paise model | Verified in attendance suite |
+| **PIL-020**   | Financial Sandbox Field Rehearsal    | 🟢 Verified Locally | Double-entry balanced journal with zero real money risk (`FIN-001`) | Sandbox payments strictly verified |
+| **PIL-021**   | Multilingual Voice AI Safeguards     | 🟢 Verified Locally | Phonetic Hindi/Kannada parser; short-lived action confirmation tokens (`act_...`)| Prevents unconsented AI execution |
+| **PIL-022**   | Worker Safety Field Protocol         | 🟢 Verified Locally | Cryptographic time-limited SOS link (`sos_...`); emergency services uncalled | Verified in safety suite |
+| **PIL-023**   | Qualitative Survey Instruments       | 🟢 Verified Locally | Standardized worker and employer surveys in `docs/research/WORKER_SURVEY.md` | Independent research tools created |
+| **PIL-024**   | Social Impact Assessment & SDG-8     | 🟢 Verified Locally | Baseline and target indicators in `docs/SOCIAL_IMPACT_FRAMEWORK.md` | Aligned with UN SDG-8.5 and 8.8 |
+| **PIL-025**   | Academic Viva Evidence & Defense     | 🟢 Verified Locally | Architecture defense, Viva Q&A guide in `docs/ACADEMIC_PROJECT_EVIDENCE_GUIDE.md` | Capstone examination readiness |
 
 ---
 
 ## 2. Milestone Verification Ledger
-- **Phase 0 through Phase 17 Complete:** All 17 engineering phases verified, tested, documented, containerized, and synchronized with `origin/main`.
+- **Phase 0 through Phase 18 Complete:** All 18 engineering phases verified, tested, documented, containerized, and synchronized with `origin/main`.
 
 
 

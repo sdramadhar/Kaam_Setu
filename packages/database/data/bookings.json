@@ -68,5 +68,47 @@
     "expiresAt": "2026-11-28T16:45:55.759Z",
     "confirmedAt": "2026-11-27T16:45:55.759Z",
     "createdAt": "2026-11-27T16:45:55.759Z"
+  },
+  {
+    "id": "book-1795798711000",
+    "jobId": "job-1795798710888",
+    "workerId": "usr-ramesh-01",
+    "employerId": "emp-vikram-01",
+    "status": "CONFIRMED",
+    "idempotencyKey": "idemp_offer_offer-1795798710955",
+    "agreedWagePaise": 95000,
+    "slotStartTime": "2026-12-05T08:30:00Z",
+    "slotEndTime": "2026-11-28T00:58:31.000Z",
+    "expiresAt": "2026-11-28T16:58:31.000Z",
+    "confirmedAt": "2026-11-27T16:58:31.000Z",
+    "createdAt": "2026-11-27T16:58:31.000Z"
+  },
+  {
+    "id": "book-1795799232147",
+    "jobId": "job-1795799231836",
+    "workerId": "usr-ramesh-01",
+    "employerId": "emp-vikram-01",
+    "status": "CONFIRMED",
+    "idempotencyKey": "idemp_offer_offer-1795799231907",
+    "agreedWagePaise": 95000,
+    "slotStartTime": "2026-12-05T08:30:00Z",
+    "slotEndTime": "2026-11-28T01:07:12.147Z",
+    "expiresAt": "2026-11-28T17:07:12.147Z",
+    "confirmedAt": "2026-11-27T17:07:12.147Z",
+    "createdAt": "2026-11-27T17:07:12.147Z"
+  },
+  {
+    "id": "book-1795800059875",
+    "jobId": "job-1795800059569",
+    "workerId": "usr-ramesh-01",
+    "employerId": "emp-vikram-01",
+    "status": "CONFIRMED",
+    "idempotencyKey": "idemp_offer_offer-1795800059826",
+    "agreedWagePaise": 95000,
+    "slotStartTime": "2026-12-05T08:30:00Z",
+    "slotEndTime": "2026-11-28T01:20:59.875Z",
+    "expiresAt": "2026-11-28T17:20:59.875Z",
+    "confirmedAt": "2026-11-27T17:20:59.875Z",
+    "createdAt": "2026-11-27T17:20:59.875Z"
   }
 ]
