@@ -116,8 +116,33 @@ export default function HomePage() {
   const [language, setLanguage] = useState<SupportedLanguage>(SupportedLanguage.EN);
   const [role, setRole] = useState<UserRole>(UserRole.WORKER);
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'marketplace' | 'navigation' | 'dispatch' | 'applications' | 'post_job' | 'discover_workers' | 'passport' | 'worksites' | 'notifications' | 'sos' | 'telemetry' | 'copilot' | 'crew_builder' | 'control_tower' | 'attendance' | 'finos'
-  >('finos');
+    'dashboard' | 'marketplace' | 'navigation' | 'dispatch' | 'applications' | 'post_job' | 'discover_workers' | 'passport' | 'worksites' | 'notifications' | 'sos' | 'telemetry' | 'copilot' | 'crew_builder' | 'control_tower' | 'attendance' | 'finos' | 'connect'
+  >('connect');
+
+  // Phase 9 KaamSetu Connect & Flow State
+  const [chatMessagesList, setChatMessagesList] = useState<Array<{ id: string; sender: string; text: string; time: string; translated?: string; isVoice?: boolean; isLocation?: boolean }>>([
+    {
+      id: 'm1',
+      sender: 'Vikram Sharma (Contractor)',
+      text: 'Namaste Ramesh, reporting time tomorrow is 8:30 AM at Entry Gate 2.',
+      time: '06:15 PM',
+      translated: 'नमस्ते रमेश, कल सुबह 8:30 बजे एंट्री गेट 2 पर रिपोर्टिंग का समय है।',
+    },
+    {
+      id: 'm2',
+      sender: 'Ramesh Kumar (You)',
+      text: 'Ji sir, I have my safety boots and masonry trowel ready. Live location shared.',
+      time: '06:20 PM',
+      isLocation: true,
+    },
+  ]);
+  const [chatInputText, setChatInputText] = useState<string>('');
+  const [chatVoiceRecording, setChatVoiceRecording] = useState<boolean>(false);
+  const [supportTicketCategory, setSupportTicketCategory] = useState<string>('PAYMENT_WAGES');
+  const [supportTicketSubject, setSupportTicketSubject] = useState<string>('');
+  const [supportTicketDesc, setSupportTicketDesc] = useState<string>('');
+  const [supportTicketFeedback, setSupportTicketFeedback] = useState<string | null>(null);
+  const [flowAutomationActive, setFlowAutomationActive] = useState<boolean>(true);
 
   // Phase 8 KaamSetu FinOS State
   const [finosPayoutStatus, setFinosPayoutStatus] = useState<'IDLE' | 'PROCESSING' | 'SUCCEEDED'>('IDLE');
@@ -730,6 +755,7 @@ export default function HomePage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
         <div className="flex border-b border-slate-200 overflow-x-auto gap-2 pb-2">
           {[
+            { id: 'connect', label: '💬 KaamSetu Connect & Flow (Chat & Automation)', icon: PhoneCall },
             { id: 'finos', label: '💳 KaamSetu FinOS (Payouts & Ledger)', icon: CreditCard },
             { id: 'attendance', label: '⏱️ Digital Attendance & Timesheets', icon: Clock },
             { id: 'control_tower', label: '🏢 Enterprise Control Tower', icon: Building },
@@ -770,6 +796,316 @@ export default function HomePage() {
             );
           })}
         </div>
+
+        {/* ======================================================== */}
+        {/* TAB 0000: KAAMSETU CONNECT & FLOW — CHAT & AUTOMATION    */}
+        {/* ======================================================== */}
+        {activeTab === 'connect' && (
+          <div className="mt-6 max-w-5xl mx-auto space-y-6">
+            {/* Header Banner */}
+            <div className="bg-gradient-to-r from-[#103F32] via-[#0E3B2E] to-[#16936A] p-6 rounded-3xl text-white shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-emerald-300">
+                  KaamSetu Connect & Flow • Real-Time Multilingual Communication & Workflow Automation
+                </span>
+                <h2 className="text-2xl font-black flex items-center gap-2">
+                  <PhoneCall className="w-6 h-6 text-amber-400" />
+                  Worker–Employer Chat, WhatsApp Link & Automation Engine
+                </h2>
+                <p className="text-xs text-emerald-100">
+                  Instant message translation (Hindi/Kannada/English), voice notes, live location sharing, and automated shift workflows.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="px-3 py-1.5 rounded-xl bg-emerald-950/80 border border-emerald-700/60 text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                  Channel: Socket.IO Gateway Connected
+                </span>
+              </div>
+            </div>
+
+            {/* Chat & Messaging Workspace */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {/* Active Conversations Sidebar */}
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div>
+                  <h3 className="font-bold text-slate-900 mb-3 text-sm flex items-center justify-between">
+                    <span>Conversations</span>
+                    <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
+                      2 Active
+                    </span>
+                  </h3>
+
+                  <div className="space-y-2">
+                    <div className="p-3 rounded-xl border border-[#103F32] bg-emerald-50/50 cursor-pointer">
+                      <div className="flex justify-between items-start">
+                        <strong className="text-xs text-slate-900">Vikram Sharma (Contractor)</strong>
+                        <span className="text-[10px] text-slate-400">06:20 PM</span>
+                      </div>
+                      <span className="text-[11px] text-emerald-800 block mt-0.5">ASN-BLR-8924 • Whitefield Site</span>
+                      <p className="text-[11px] text-slate-500 truncate mt-1">Live location shared • ETA 12 min</p>
+                    </div>
+
+                    <div className="p-3 rounded-xl border border-slate-100 bg-slate-50 cursor-pointer hover:bg-slate-100 transition">
+                      <div className="flex justify-between items-start">
+                        <strong className="text-xs text-slate-800">Support Desk (#KS-SUP-901)</strong>
+                        <span className="text-[10px] text-slate-400">Yesterday</span>
+                      </div>
+                      <span className="text-[11px] text-slate-500 block mt-0.5">Payment & Wage Assistance</span>
+                      <p className="text-[11px] text-slate-500 truncate mt-1">Overtime credited to wage obligation.</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 pt-3 border-t border-slate-100">
+                  <div className="flex items-center justify-between text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                    <span className="flex items-center gap-1.5 font-medium">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500" /> WhatsApp Opt-In
+                    </span>
+                    <strong className="text-emerald-700 font-bold">ACTIVE</strong>
+                  </div>
+                </div>
+              </div>
+
+              {/* Chat Thread & Input Panel */}
+              <div className="md:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between h-[450px]">
+                {/* Message Stream */}
+                <div className="overflow-y-auto space-y-3 pr-2 flex-1">
+                  {chatMessagesList.map((m) => (
+                    <div
+                      key={m.id}
+                      className={`flex flex-col ${m.sender.includes('You') ? 'items-end' : 'items-start'}`}
+                    >
+                      <span className="text-[10px] font-bold text-slate-400 mb-1">{m.sender} • {m.time}</span>
+                      <div
+                        className={`p-3.5 rounded-2xl max-w-[85%] text-xs shadow-sm ${
+                          m.sender.includes('You')
+                            ? 'bg-[#103F32] text-white rounded-br-none'
+                            : 'bg-slate-100 text-slate-800 rounded-bl-none'
+                        }`}
+                      >
+                        <p className="font-medium">{m.text}</p>
+                        {m.translated && (
+                          <div className="mt-2 pt-1.5 border-t border-slate-200/40 text-[11px] opacity-90 text-amber-800 font-sans">
+                            <span className="font-bold">हिन्दी अनुवाद: </span>
+                            {m.translated}
+                          </div>
+                        )}
+                        {m.isLocation && (
+                          <div className="mt-2 p-2 rounded-xl bg-white/10 flex items-center gap-2">
+                            <MapPin className="w-4 h-4 text-amber-400" />
+                            <span className="text-[11px] font-mono">Live GPS Active • 24m from centroid</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Chat Composer */}
+                <div className="pt-3 border-t border-slate-100 flex items-center gap-2">
+                  <button
+                    onClick={() => {
+                      setChatVoiceRecording(!chatVoiceRecording);
+                      if (!chatVoiceRecording) {
+                        alert('Voice recording started. Speak your message in Hindi, Kannada or English.');
+                      } else {
+                        const newMsg = {
+                          id: `m_${Date.now()}`,
+                          sender: 'Ramesh Kumar (You)',
+                          text: '🎤 [Voice Note: 14s] Sir, arrived at Whitefield site. Reporting at gate.',
+                          time: 'Just now',
+                          isVoice: true,
+                        };
+                        setChatMessagesList([...chatMessagesList, newMsg]);
+                      }
+                    }}
+                    className={`p-2.5 rounded-xl border transition ${
+                      chatVoiceRecording ? 'bg-red-500 text-white animate-pulse' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    <Mic className="w-4 h-4" />
+                  </button>
+
+                  <input
+                    type="text"
+                    value={chatInputText}
+                    onChange={(e) => setChatInputText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && chatInputText.trim()) {
+                        const newMsg = {
+                          id: `m_${Date.now()}`,
+                          sender: 'Ramesh Kumar (You)',
+                          text: chatInputText,
+                          time: 'Just now',
+                        };
+                        setChatMessagesList([...chatMessagesList, newMsg]);
+                        setChatInputText('');
+                      }
+                    }}
+                    placeholder="Type message in Hindi, Kannada or English..."
+                    className="flex-1 px-4 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#103F32]"
+                  />
+
+                  <button
+                    onClick={() => {
+                      if (!chatInputText.trim()) return;
+                      const newMsg = {
+                        id: `m_${Date.now()}`,
+                        sender: 'Ramesh Kumar (You)',
+                        text: chatInputText,
+                        time: 'Just now',
+                      };
+                      setChatMessagesList([...chatMessagesList, newMsg]);
+                      setChatInputText('');
+                    }}
+                    className="p-2.5 rounded-xl bg-[#103F32] hover:bg-[#0D352A] text-white transition"
+                  >
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* KaamSetu Flow: Workflow Automation & Customer Support Desk */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* KaamSetu Flow Automation Engine Card */}
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div>
+                  <div className="flex justify-between items-start mb-3">
+                    <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-amber-500" />
+                      KaamSetu Flow Automation Engine
+                    </h3>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-100 text-emerald-800 font-bold">
+                      ACTIVE (v1)
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mb-4">
+                    Event-driven triggers automatically coordinate shift reminders, arrival alerts, and payment notifications.
+                  </p>
+
+                  <div className="space-y-2 text-xs">
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex justify-between items-center">
+                      <div>
+                        <strong className="text-slate-800 block">T-2h Shift Reminder Workflow</strong>
+                        <span className="text-[10px] text-slate-500">Trigger: SHIFT_REMINDER_T_MINUS_2H</span>
+                      </div>
+                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                        Executed 54x
+                      </span>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex justify-between items-center">
+                      <div>
+                        <strong className="text-slate-800 block">Wage Obligation Funding Reminder</strong>
+                        <span className="text-[10px] text-slate-500">Trigger: PAYMENT_OBLIGATION_PENDING</span>
+                      </div>
+                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                        Executed 12x
+                      </span>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex justify-between items-center">
+                      <div>
+                        <strong className="text-slate-800 block">Delayed Arrival Reroute Workflow</strong>
+                        <span className="text-[10px] text-slate-500">Trigger: ETA_DELAY_DETECTED (>15m)</span>
+                      </div>
+                      <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">
+                        Executed 3x
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 pt-3 border-t border-slate-100">
+                  <button
+                    onClick={() => alert('Workflow trigger simulated: T-2h Shift Reminder sent to all confirmed workers via WhatsApp sandbox.')}
+                    className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs transition"
+                  >
+                    Simulate Workflow Trigger
+                  </button>
+                </div>
+              </div>
+
+              {/* Customer Support Desk & Ticket Submission */}
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm mb-1 flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                    Customer Support & Rozgar Helpdesk
+                  </h3>
+                  <p className="text-xs text-slate-500 mb-3">
+                    Submit helpdesk requests with guaranteed SLA triage and AI Copilot assistance.
+                  </p>
+
+                  <div className="space-y-2 text-xs">
+                    <div>
+                      <label className="text-slate-600 block mb-1 font-medium">Issue Category:</label>
+                      <select
+                        value={supportTicketCategory}
+                        onChange={(e) => setSupportTicketCategory(e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-xl border border-slate-300 text-slate-800 bg-white"
+                      >
+                        <option value="PAYMENT_WAGES">Payment & Wage Disbursement</option>
+                        <option value="ATTENDANCE_HOURS">Attendance & Timesheet Hours</option>
+                        <option value="NAVIGATION_GPS">GPS Navigation & Geofence</option>
+                        <option value="SAFETY_CONCERN">Worksite Safety Concern</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-slate-600 block mb-1 font-medium">Subject:</label>
+                      <input
+                        type="text"
+                        value={supportTicketSubject}
+                        onChange={(e) => setSupportTicketSubject(e.target.value)}
+                        placeholder="e.g. Uncredited 1 hour concrete overtime"
+                        className="w-full px-3 py-1.5 rounded-xl border border-slate-300"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-slate-600 block mb-1 font-medium">Description:</label>
+                      <textarea
+                        value={supportTicketDesc}
+                        onChange={(e) => setSupportTicketDesc(e.target.value)}
+                        rows={2}
+                        placeholder="Details of your request or issue..."
+                        className="w-full px-3 py-1.5 rounded-xl border border-slate-300"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 pt-3 border-t border-slate-100">
+                  <button
+                    onClick={() => {
+                      if (!supportTicketSubject.trim()) {
+                        alert('Please enter a subject.');
+                        return;
+                      }
+                      setSupportTicketFeedback(`Support ticket #KS-SUP-${Date.now().toString().slice(-4)} created. Triage SLA: 30 minutes.`);
+                      setSupportTicketSubject('');
+                      setSupportTicketDesc('');
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-[#103F32] hover:bg-[#0D352A] text-white font-bold text-xs transition"
+                  >
+                    Submit Support Ticket
+                  </button>
+
+                  {supportTicketFeedback && (
+                    <div className="mt-2 p-2 rounded-xl bg-emerald-50 text-emerald-800 text-[11px] font-medium flex items-center gap-1.5">
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      {supportTicketFeedback}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* ======================================================== */}
         {/* TAB 000: KAAMSETU FINOS — PAYOUTS, LEDGER & WAGE ACCESS  */}

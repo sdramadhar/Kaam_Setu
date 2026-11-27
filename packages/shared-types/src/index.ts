@@ -1901,6 +1901,197 @@ export interface EarnedWageAccessEligibilityDto {
   transparentProcessingFeePaise: number;
 }
 
+// ========================================================
+// PHASE 9: KAAMSETU CONNECT & FLOW — COMMUNICATION & WORKFLOW
+// ========================================================
+
+export const ConversationType = {
+  DIRECT: 'DIRECT',
+  ASSIGNMENT: 'ASSIGNMENT',
+  WORKSITE_GROUP: 'WORKSITE_GROUP',
+  ENTERPRISE_TEAM: 'ENTERPRISE_TEAM',
+  SUPPORT: 'SUPPORT',
+} as const;
+export type ConversationType = (typeof ConversationType)[keyof typeof ConversationType];
+
+export const ConversationStatus = {
+  ACTIVE: 'ACTIVE',
+  ARCHIVED: 'ARCHIVED',
+  MUTED: 'MUTED',
+  RESTRICTED: 'RESTRICTED',
+  CLOSED: 'CLOSED',
+} as const;
+export type ConversationStatus = (typeof ConversationStatus)[keyof typeof ConversationStatus];
+
+export const MessageDeliveryStatus = {
+  LOCAL_PENDING: 'LOCAL_PENDING',
+  SERVER_ACCEPTED: 'SERVER_ACCEPTED',
+  QUEUED: 'QUEUED',
+  SENT: 'SENT',
+  DELIVERED: 'DELIVERED',
+  READ: 'READ',
+  FAILED: 'FAILED',
+} as const;
+export type MessageDeliveryStatus = (typeof MessageDeliveryStatus)[keyof typeof MessageDeliveryStatus];
+
+export const MessageType = {
+  TEXT: 'TEXT',
+  VOICE: 'VOICE',
+  MEDIA: 'MEDIA',
+  LOCATION_SHARE: 'LOCATION_SHARE',
+  SYSTEM_UPDATE: 'SYSTEM_UPDATE',
+} as const;
+export type MessageType = (typeof MessageType)[keyof typeof MessageType];
+
+export const WorkflowExecutionStatus = {
+  CREATED: 'CREATED',
+  SCHEDULED: 'SCHEDULED',
+  RUNNING: 'RUNNING',
+  WAITING: 'WAITING',
+  APPROVAL_REQUIRED: 'APPROVAL_REQUIRED',
+  COMPLETED: 'COMPLETED',
+  FAILED: 'FAILED',
+  CANCELLED: 'CANCELLED',
+  EXPIRED: 'EXPIRED',
+} as const;
+export type WorkflowExecutionStatus = (typeof WorkflowExecutionStatus)[keyof typeof WorkflowExecutionStatus];
+
+export const SupportTicketStatus = {
+  OPEN: 'OPEN',
+  TRIAGED: 'TRIAGED',
+  ASSIGNED: 'ASSIGNED',
+  IN_PROGRESS: 'IN_PROGRESS',
+  WAITING_FOR_USER: 'WAITING_FOR_USER',
+  ESCALATED: 'ESCALATED',
+  RESOLVED: 'RESOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+export type SupportTicketStatus = (typeof SupportTicketStatus)[keyof typeof SupportTicketStatus];
+
+export const SupportTicketPriority = {
+  LOW: 'LOW',
+  NORMAL: 'NORMAL',
+  HIGH: 'HIGH',
+  CRITICAL: 'CRITICAL',
+} as const;
+export type SupportTicketPriority = (typeof SupportTicketPriority)[keyof typeof SupportTicketPriority];
+
+export interface ConversationDto {
+  id: string;
+  type: ConversationType;
+  title?: string;
+  assignmentId?: string;
+  worksiteId?: string;
+  organizationId?: string;
+  participantUserIds: string[];
+  status: ConversationStatus;
+  lastMessagePreview?: string;
+  lastMessageTimestamp?: string;
+  unreadCount?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChatMessageDto {
+  id: string;
+  conversationId: string;
+  senderUserId: string;
+  senderName: string;
+  type: MessageType;
+  textContent?: string;
+  originalLanguage?: string;
+  translatedText?: Record<string, string>; // { hi: "...", kn: "...", en: "..." }
+  voiceMediaUrl?: string;
+  voiceDurationSeconds?: number;
+  voiceTranscript?: string;
+  sharedLocation?: {
+    latitude: number;
+    longitude: number;
+    addressLabel?: string;
+    etaMinutes?: number;
+    isLive: boolean;
+    expiresAt?: string;
+  };
+  deliveryStatus: MessageDeliveryStatus;
+  idempotencyKey: string;
+  createdAt: string;
+  deliveredAt?: string;
+  readAt?: string;
+}
+
+export interface MultilingualTranslationResultDto {
+  originalText: string;
+  detectedLanguage: string;
+  translations: {
+    en: string;
+    hi: string;
+    kn: string;
+  };
+  cached: boolean;
+}
+
+export interface VoiceMessageTranscriptionDto {
+  audioUrl: string;
+  language: string;
+  transcriptText: string;
+  confidenceScore: number;
+  durationSeconds: number;
+}
+
+export interface WorkflowDefinitionDto {
+  id: string;
+  organizationId: string;
+  title: string;
+  triggerEvent: string; // e.g. "SHIFT_REMINDER_T_MINUS_2H", "PAYMENT_OBLIGATION_PENDING"
+  conditions: Array<{ field: string; operator: 'EQUALS' | 'GREATER_THAN' | 'IN'; value: any }>;
+  actions: Array<{ actionType: 'SEND_NOTIFICATION' | 'SEND_WHATSAPP' | 'CREATE_TASK' | 'ESCALATE_TICKET'; params: Record<string, any> }>;
+  isActive: boolean;
+  version: number;
+  createdAt: string;
+}
+
+export interface WorkflowExecutionRecordDto {
+  id: string;
+  workflowId: string;
+  triggerContext: Record<string, any>;
+  status: WorkflowExecutionStatus;
+  executedActionsCount: number;
+  failureReason?: string;
+  idempotencyKey: string;
+  startedAt: string;
+  completedAt?: string;
+}
+
+export interface SupportTicketDto {
+  id: string;
+  ticketNumber: string;
+  category: string;
+  subject: string;
+  description: string;
+  raisedByUserId: string;
+  assignedSupportAgentId?: string;
+  priority: SupportTicketPriority;
+  status: SupportTicketStatus;
+  internalNotes?: string[];
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt?: string;
+}
+
+export interface CommunicationConsentRecordDto {
+  id: string;
+  userId: string;
+  whatsappOptIn: boolean;
+  smsOptIn: boolean;
+  emailOptIn: boolean;
+  pushOptIn: boolean;
+  voiceTranscriptionConsent: boolean;
+  locationSharingConsent: boolean;
+  marketingOptIn: boolean;
+  updatedAt: string;
+}
+
+
 
 
 

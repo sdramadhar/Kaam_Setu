@@ -72,6 +72,12 @@ import {
   CreatePayrollBatchSchema,
   SubmitPaymentDisputeSchema,
   WebhookEventSchema,
+  CreateConversationSchema,
+  SendChatMessageSchema,
+  TranslateMessageSchema,
+  CreateSupportTicketSchema,
+  CreateWorkflowSchema,
+  UpdateCommunicationConsentSchema,
 } from '../../../packages/validation/src/index.ts';
 import {
   SecureOtpProvider,
@@ -111,6 +117,10 @@ import {
   WorkerBeneficiaryService,
   WorkerPayoutService,
   FinancialReconciliationAndEwaService,
+  RealtimeConversationService,
+  MultilingualMessageTranslationService,
+  WorkflowAutomationEngine,
+  CustomerSupportTicketService,
 } from '../../../packages/provider-adapters/src/index.ts';
 
 
@@ -3412,6 +3422,150 @@ export function createApp() {
       employerFundedInProtection: true,
     });
     return res.json(ewa);
+  });
+
+  // ========================================================
+  // PHASE 9: KAAMSETU CONNECT & FLOW REST API ROUTES
+  // ========================================================
+
+  // 1. Create Conversation (Direct, Assignment, Worksite Group, Support)
+  app.post('/api/v1/conversations', authenticate, (req: Request, res: Response) => {
+    const parse = CreateConversationSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const user = (req as any).user;
+    const participants = Array.from(new Set([user?.id, ...parse.data.participantUserIds]));
+
+    const conv = RealtimeConversationService.createConversation({
+      type: parse.data.type as any,
+      title: parse.data.title,
+      assignmentId: parse.data.assignmentId,
+      worksiteId: parse.data.worksiteId,
+      organizationId: parse.data.organizationId,
+      participantUserIds: participants,
+    });
+    return res.status(201).json(conv);
+  });
+
+  // 2. Retrieve Conversation Details
+  app.get('/api/v1/conversations/:id', authenticate, (req: Request, res: Response) => {
+    try {
+      const user = (req as any).user;
+      const conv = RealtimeConversationService.getConversation(req.params.id, user?.id);
+      return res.json(conv);
+    } catch (err: any) {
+      return res.status(403).json({ error: err.message });
+    }
+  });
+
+  // 3. Send Message in Conversation (Idempotent, Text/Voice/Location)
+  app.post('/api/v1/conversations/:id/messages', authenticate, (req: Request, res: Response) => {
+    const parse = SendChatMessageSchema.safeParse({
+      ...req.body,
+      conversationId: req.params.id,
+      senderUserId: (req as any).user?.id || 'usr_ramesh_01',
+    });
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    try {
+      const msg = RealtimeConversationService.sendMessage({
+        conversationId: parse.data.conversationId,
+        senderUserId: parse.data.senderUserId,
+        senderName: (req as any).user?.fullName || 'Worker User',
+        type: parse.data.type as any,
+        textContent: parse.data.textContent,
+        originalLanguage: parse.data.originalLanguage,
+        voiceMediaUrl: parse.data.voiceMediaUrl,
+        voiceDurationSeconds: parse.data.voiceDurationSeconds,
+        sharedLocation: parse.data.sharedLocation,
+        idempotencyKey: parse.data.idempotencyKey,
+      });
+      return res.status(201).json(msg);
+    } catch (err: any) {
+      return res.status(403).json({ error: err.message });
+    }
+  });
+
+  // 4. List Messages in Conversation
+  app.get('/api/v1/conversations/:id/messages', authenticate, (req: Request, res: Response) => {
+    try {
+      const user = (req as any).user;
+      const messages = RealtimeConversationService.listMessages(req.params.id, user?.id);
+      return res.json(messages);
+    } catch (err: any) {
+      return res.status(403).json({ error: err.message });
+    }
+  });
+
+  // 5. Mark Message Delivered & Read
+  app.post('/api/v1/messages/:id/read', authenticate, (req: Request, res: Response) => {
+    try {
+      const user = (req as any).user;
+      const msg = RealtimeConversationService.markDeliveredAndRead(req.params.id, user?.id);
+      return res.json(msg);
+    } catch (err: any) {
+      return res.status(404).json({ error: err.message });
+    }
+  });
+
+  // 6. Multilingual Message Translation (Hindi, Kannada, English)
+  app.post('/api/v1/messages/translate', authenticate, (req: Request, res: Response) => {
+    const parse = TranslateMessageSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const translation = MultilingualMessageTranslationService.translateMessage(
+      parse.data.text,
+      parse.data.sourceLanguage
+    );
+    return res.json(translation);
+  });
+
+  // 7. Trigger KaamSetu Flow Automation Workflow
+  app.post('/api/v1/workflows/trigger', authenticate, (req: Request, res: Response) => {
+    const { triggerEvent, organizationId, eventContext, idempotencyKey } = req.body;
+    if (!triggerEvent || !organizationId || !idempotencyKey) {
+      return res.status(400).json({ error: 'triggerEvent, organizationId and idempotencyKey are required' });
+    }
+
+    const result = WorkflowAutomationEngine.triggerWorkflow({
+      triggerEvent,
+      organizationId,
+      eventContext: eventContext || {},
+      idempotencyKey,
+    });
+    return res.json(result);
+  });
+
+  // 8. Create Customer Support Ticket
+  app.post('/api/v1/support/tickets', authenticate, (req: Request, res: Response) => {
+    const parse = CreateSupportTicketSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const user = (req as any).user;
+    const ticket = CustomerSupportTicketService.createTicket({
+      category: parse.data.category,
+      subject: parse.data.subject,
+      description: parse.data.description,
+      raisedByUserId: user?.id || 'usr_ramesh_01',
+      priority: parse.data.priority as any,
+    });
+    return res.status(201).json(ticket);
+  });
+
+  // 9. Resolve Support Ticket
+  app.post('/api/v1/support/tickets/:id/resolve', authenticate, (req: Request, res: Response) => {
+    const { internalNote } = req.body;
+    try {
+      const user = (req as any).user;
+      const ticket = CustomerSupportTicketService.resolveTicket(
+        req.params.id,
+        user?.id || 'agent_01',
+        internalNote || 'Ticket resolved successfully'
+      );
+      return res.json(ticket);
+    } catch (err: any) {
+      return res.status(404).json({ error: err.message });
+    }
   });
 
   return app;

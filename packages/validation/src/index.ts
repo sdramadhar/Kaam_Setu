@@ -748,6 +748,87 @@ export const WebhookEventSchema = z.object({
   signature: z.string().optional(),
 });
 
+// ========================================================
+// PHASE 9: KAAMSETU CONNECT & FLOW VALIDATION SCHEMAS
+// ========================================================
+
+export const CreateConversationSchema = z.object({
+  type: z.enum(['DIRECT', 'ASSIGNMENT', 'WORKSITE_GROUP', 'ENTERPRISE_TEAM', 'SUPPORT']).default('DIRECT'),
+  title: z.string().max(128).optional(),
+  assignmentId: z.string().optional(),
+  worksiteId: z.string().optional(),
+  organizationId: z.string().optional(),
+  participantUserIds: z.array(z.string()).min(1),
+});
+
+export const SendChatMessageSchema = z.object({
+  conversationId: z.string(),
+  senderUserId: z.string(),
+  type: z.enum(['TEXT', 'VOICE', 'MEDIA', 'LOCATION_SHARE', 'SYSTEM_UPDATE']).default('TEXT'),
+  textContent: z.string().max(5000).optional(),
+  originalLanguage: z.string().default('en'),
+  voiceMediaUrl: z.string().url().optional(),
+  voiceDurationSeconds: z.number().int().min(1).max(300).optional(),
+  sharedLocation: z.object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    addressLabel: z.string().optional(),
+    etaMinutes: z.number().optional(),
+    isLive: z.boolean().default(false),
+  }).optional(),
+  idempotencyKey: z.string().min(8).max(128),
+});
+
+export const TranslateMessageSchema = z.object({
+  messageId: z.string(),
+  text: z.string().min(1).max(5000),
+  sourceLanguage: z.string().optional(),
+  targetLanguages: z.array(z.string()).default(['hi', 'kn', 'en']),
+});
+
+export const CreateSupportTicketSchema = z.object({
+  category: z.enum([
+    'ACCOUNT_ACCESS',
+    'WORKER_ONBOARDING',
+    'JOB_APPLICATION',
+    'ASSIGNMENT_ISSUE',
+    'NAVIGATION_GPS',
+    'ATTENDANCE_HOURS',
+    'PAYMENT_WAGES',
+    'TECHNICAL_BUG',
+    'SAFETY_CONCERN',
+  ]),
+  subject: z.string().min(5).max(128),
+  description: z.string().min(10).max(2000),
+  priority: z.enum(['LOW', 'NORMAL', 'HIGH', 'CRITICAL']).default('NORMAL'),
+});
+
+export const CreateWorkflowSchema = z.object({
+  organizationId: z.string(),
+  title: z.string().min(3).max(128),
+  triggerEvent: z.string().min(3),
+  conditions: z.array(z.object({
+    field: z.string(),
+    operator: z.enum(['EQUALS', 'GREATER_THAN', 'IN']),
+    value: z.any(),
+  })).default([]),
+  actions: z.array(z.object({
+    actionType: z.enum(['SEND_NOTIFICATION', 'SEND_WHATSAPP', 'CREATE_TASK', 'ESCALATE_TICKET']),
+    params: z.record(z.any()),
+  })).min(1),
+});
+
+export const UpdateCommunicationConsentSchema = z.object({
+  whatsappOptIn: z.boolean().optional(),
+  smsOptIn: z.boolean().optional(),
+  emailOptIn: z.boolean().optional(),
+  pushOptIn: z.boolean().optional(),
+  voiceTranscriptionConsent: z.boolean().optional(),
+  locationSharingConsent: z.boolean().optional(),
+  marketingOptIn: z.boolean().optional(),
+});
+
+
 
 
 

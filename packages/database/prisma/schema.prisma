@@ -1764,6 +1764,107 @@ model FinancialReconciliationCase {
   @@index([status])
 }
 
+// ========================================================
+// PHASE 9: KAAMSETU CONNECT & FLOW MODELS
+// ========================================================
+
+model Conversation {
+  id                   String   @id @default(uuid())
+  type                 String   @default("DIRECT")
+  title                String?
+  assignmentId         String?
+  worksiteId           String?
+  organizationId       String?
+  participantUserIds   String[]
+  status               String   @default("ACTIVE")
+  lastMessagePreview   String?
+  lastMessageTimestamp DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([assignmentId])
+  @@index([organizationId])
+}
+
+model ChatMessage {
+  id                   String   @id @default(uuid())
+  conversationId       String
+  senderUserId         String
+  senderName           String
+  type                 String   @default("TEXT")
+  textContent          String?
+  originalLanguage     String   @default("en")
+  voiceMediaUrl        String?
+  voiceDurationSeconds Int?
+  voiceTranscript      String?
+  deliveryStatus       String   @default("SENT")
+  idempotencyKey       String   @unique
+  createdAt            DateTime @default(now())
+  deliveredAt          DateTime?
+  readAt               DateTime?
+
+  @@index([conversationId, createdAt])
+  @@index([senderUserId])
+}
+
+model WorkflowDefinition {
+  id                   String   @id @default(uuid())
+  organizationId       String
+  title                String
+  triggerEvent         String
+  isActive             Boolean  @default(true)
+  version              Int      @default(1)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([organizationId, isActive])
+}
+
+model WorkflowExecution {
+  id                   String   @id @default(uuid())
+  workflowId           String
+  status               String   @default("SCHEDULED")
+  executedActionsCount Int      @default(0)
+  failureReason        String?
+  idempotencyKey       String   @unique
+  startedAt            DateTime @default(now())
+  completedAt          DateTime?
+
+  @@index([workflowId, status])
+}
+
+model SupportTicket {
+  id                   String   @id @default(uuid())
+  ticketNumber         String   @unique
+  category             String
+  subject              String
+  description          String
+  raisedByUserId       String
+  assignedSupportAgentId String?
+  priority             String   @default("NORMAL")
+  status               String   @default("OPEN")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  resolvedAt           DateTime?
+
+  @@index([raisedByUserId, status])
+  @@index([priority, status])
+}
+
+model CommunicationConsent {
+  id                   String   @id @default(uuid())
+  userId               String   @unique
+  whatsappOptIn        Boolean  @default(false)
+  smsOptIn             Boolean  @default(true)
+  emailOptIn           Boolean  @default(true)
+  pushOptIn            Boolean  @default(true)
+  voiceTranscriptionConsent Boolean @default(true)
+  locationSharingConsent Boolean @default(true)
+  marketingOptIn       Boolean  @default(false)
+  updatedAt            DateTime @updatedAt
+}
+
+
 
 
 
