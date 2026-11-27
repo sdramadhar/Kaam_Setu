@@ -697,5 +697,61 @@
     "landmark": "Near Whitefield Gate",
     "createdAt": "2026-11-27T17:37:35.314Z",
     "updatedAt": "2026-11-27T17:37:35.314Z"
+  },
+  {
+    "id": "job-1795801746255",
+    "employerId": "emp-vikram-01",
+    "worksiteId": "ws-1795801746255",
+    "worksite": {
+      "id": "ws-1795801746255",
+      "employerId": "emp-vikram-01",
+      "title": "Boundary Wall Brick Mason Specialist",
+      "addressLine": "Plot 42, EPIP Zone, Whitefield, Bengaluru",
+      "landmark": "Near Whitefield Gate",
+      "city": "Bengaluru",
+      "state": "Karnataka",
+      "postalCode": "560001",
+      "location": {
+        "latitude": 12.9863,
+        "longitude": 77.7381
+      },
+      "geofenceRadiusMeters": 75,
+      "isActive": true
+    },
+    "title": "Boundary Wall Brick Mason Specialist",
+    "trade": "MASON",
+    "description": "Require senior mason for 1500 sq.ft compound wall construction with pointing.",
+    "employmentType": "DAILY_WAGE",
+    "urgency": "URGENT",
+    "requiredSkills": [
+      "MASON"
+    ],
+    "preferredProficiency": "SKILLED",
+    "experienceYearsRequired": 1,
+    "wageType": "DAILY",
+    "wageOfferedPaise": 95000,
+    "paymentTerms": "SAME_DAY_UPI",
+    "headcountRequired": 1,
+    "headcountFilled": 0,
+    "startDate": "2026-12-05",
+    "endDate": "2026-12-10",
+    "startTime": "08:30",
+    "estimatedDurationHours": 8,
+    "transportProvided": false,
+    "foodProvided": true,
+    "accommodationProvided": false,
+    "safetyGearRequired": [],
+    "toolsProvided": true,
+    "physicalRequirements": [],
+    "cancellationNoticeHours": 4,
+    "status": "PUBLISHED",
+    "location": {
+      "latitude": 12.9863,
+      "longitude": 77.7381
+    },
+    "addressLine": "Plot 42, EPIP Zone, Whitefield, Bengaluru",
+    "landmark": "Near Whitefield Gate",
+    "createdAt": "2026-11-27T17:49:06.256Z",
+    "updatedAt": "2026-11-27T17:49:06.256Z"
   }
 ]
