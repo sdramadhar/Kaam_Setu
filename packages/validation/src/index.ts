@@ -550,4 +550,136 @@ export const WorkforceSimulationRequestSchema = z.object({
   adjustedBudgetPaise: z.number().int().min(100000).max(100000000),
 });
 
+/**
+ * Phase 7 Digital Attendance, Timesheets & Work Verification Schemas
+ */
+
+export const GenerateQRChallengeSchema = z.object({
+  worksiteId: z.string(),
+  shiftId: z.string().optional(),
+  action: z.enum(['CHECK_IN', 'CHECK_OUT']).default('CHECK_IN'),
+  validitySeconds: z.number().int().min(15).max(600).default(60),
+});
+
+export const RedeemQRChallengeSchema = z.object({
+  challengeId: z.string(),
+  signature: z.string(),
+  nonce: z.string(),
+  assignmentId: z.string(),
+  location: GeoPointSchema.optional(),
+  deviceTimestamp: z.string().datetime().or(z.string().regex(/^\d{4}-\d{2}-\d{2}/)),
+});
+
+export const CheckInAttendanceSchema = z.object({
+  assignmentId: z.string(),
+  shiftId: z.string().optional(),
+  worksiteId: z.string(),
+  verificationMethod: z.enum([
+    'DYNAMIC_QR',
+    'GEOFENCE_GPS',
+    'SUPERVISOR_MANUAL',
+    'WORKER_SELF_DECLARATION',
+    'OFFLINE_SYNC',
+  ]).default('GEOFENCE_GPS'),
+  qrChallengeId: z.string().optional(),
+  location: GeoPointSchema.optional(),
+  deviceTimestamp: z.string().datetime().or(z.string().regex(/^\d{4}-\d{2}-\d{2}/)),
+});
+
+export const CheckOutAttendanceSchema = z.object({
+  sessionId: z.string(),
+  verificationMethod: z.enum([
+    'DYNAMIC_QR',
+    'GEOFENCE_GPS',
+    'SUPERVISOR_MANUAL',
+    'WORKER_SELF_DECLARATION',
+    'OFFLINE_SYNC',
+  ]).default('GEOFENCE_GPS'),
+  qrChallengeId: z.string().optional(),
+  location: GeoPointSchema.optional(),
+  deviceTimestamp: z.string().datetime().or(z.string().regex(/^\d{4}-\d{2}-\d{2}/)),
+  workSummaryNotes: z.string().max(500).optional(),
+});
+
+export const BreakEventSchema = z.object({
+  sessionId: z.string(),
+  isPaid: z.boolean().default(false),
+  reason: z.string().max(200).optional(),
+});
+
+export const OfflineAttendanceSyncBatchSchema = z.object({
+  workerId: z.string(),
+  events: z.array(z.object({
+    clientEventId: z.string(),
+    assignmentId: z.string(),
+    worksiteId: z.string(),
+    eventType: z.enum(['CHECK_IN', 'CHECK_OUT', 'BREAK_START', 'BREAK_END']),
+    clientTimestamp: z.string().datetime().or(z.string().regex(/^\d{4}-\d{2}-\d{2}/)),
+    evidenceLocation: GeoPointSchema.optional(),
+  })).min(1, 'At least one offline event is required'),
+});
+
+export const AttendanceCorrectionRequestSchema = z.object({
+  sessionId: z.string(),
+  proposedCheckIn: z.string().datetime().or(z.string().regex(/^\d{4}-\d{2}-\d{2}/)).optional(),
+  proposedCheckOut: z.string().datetime().or(z.string().regex(/^\d{4}-\d{2}-\d{2}/)).optional(),
+  proposedBreakMinutes: z.number().int().min(0).max(300).optional(),
+  reason: z.string().min(5).max(500),
+});
+
+export const ReviewAttendanceCorrectionSchema = z.object({
+  correctionId: z.string(),
+  approved: z.boolean(),
+  notes: z.string().max(500).optional(),
+});
+
+export const SubmitAttendanceDisputeSchema = z.object({
+  sessionId: z.string(),
+  timesheetId: z.string().optional(),
+  disputeType: z.enum([
+    'MISSING_HOURS',
+    'OVERTIME_DISAGREEMENT',
+    'UNAUTHORIZED_DEDUCTION',
+    'COMPLETION_DISAGREEMENT',
+  ]),
+  description: z.string().min(10).max(1000),
+  disputedAmountPaise: z.number().int().min(0).max(10000000),
+});
+
+export const ResolveAttendanceDisputeSchema = z.object({
+  disputeId: z.string(),
+  resolutionStatus: z.enum(['RESOLVED', 'REJECTED', 'ESCALATED']),
+  resolutionNotes: z.string().min(5).max(1000),
+  adjustedAmountPaise: z.number().int().min(0).optional(),
+});
+
+export const SubmitWorkCompletionSchema = z.object({
+  assignmentId: z.string(),
+  completionNotes: z.string().min(5).max(1000),
+  checklist: z.array(z.object({
+    task: z.string().min(2),
+    completed: z.boolean(),
+  })).default([]),
+  evidencePhotosCount: z.number().int().min(0).max(10).default(0),
+});
+
+export const ApproveWorkCompletionSchema = z.object({
+  declarationId: z.string(),
+  approved: z.boolean(),
+  feedback: z.string().max(500).optional(),
+  rating: z.number().int().min(1).max(5).default(5),
+});
+
+export const GenerateTimesheetSchema = z.object({
+  attendanceSessionId: z.string(),
+  dailyOvertimeThresholdHours: z.number().min(4).max(12).default(8),
+  overtimeMultiplier: z.number().min(1.0).max(3.0).default(1.5),
+});
+
+export const PreparePayrollSchema = z.object({
+  timesheetId: z.string(),
+  idempotencyKey: z.string().min(10).max(128),
+});
+
+
 

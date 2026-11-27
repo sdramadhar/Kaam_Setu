@@ -1371,4 +1371,229 @@ model WorkforceSimulation {
   @@index([organizationId, createdAt])
 }
 
+// ---------------------------------------------------------------------------
+// Phase 7: Intelligent Digital Attendance, Timesheets & Work Verification
+// ---------------------------------------------------------------------------
+
+enum AttendanceState {
+  NOT_STARTED
+  CHECK_IN_PENDING
+  CHECKED_IN
+  ON_BREAK
+  CHECK_OUT_PENDING
+  CHECKED_OUT
+  UNDER_REVIEW
+  VERIFIED
+  CORRECTION_REQUESTED
+  DISPUTED
+  FINALIZED
+}
+
+enum AttendanceVerificationMethod {
+  DYNAMIC_QR
+  GEOFENCE_GPS
+  SUPERVISOR_MANUAL
+  WORKER_SELF_DECLARATION
+  OFFLINE_SYNC
+}
+
+enum TimesheetStatus {
+  DRAFT
+  GENERATED
+  WORKER_REVIEW
+  SUPERVISOR_REVIEW
+  APPROVED
+  CORRECTION_REQUESTED
+  DISPUTED
+  FINALIZED
+  PAYROLL_READY
+}
+
+enum WorkCompletionStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETION_SUBMITTED
+  REVIEW_PENDING
+  PARTIALLY_COMPLETED
+  COMPLETED
+  DISPUTED
+  FINALIZED
+}
+
+enum DisputeStatus {
+  OPEN
+  ACKNOWLEDGED
+  UNDER_REVIEW
+  INFORMATION_REQUESTED
+  RESOLVED
+  ESCALATED
+  CLOSED
+}
+
+model AttendanceSession {
+  id                   String                       @id @default(uuid())
+  workerId             String
+  assignmentId         String
+  shiftId              String?
+  worksiteId           String
+  organizationId       String
+  state                AttendanceState              @default(NOT_STARTED)
+  checkInTimestamp     DateTime?
+  checkInMethod        AttendanceVerificationMethod?
+  checkOutTimestamp    DateTime?
+  checkOutMethod       AttendanceVerificationMethod?
+  breakDurationMinutes Int                          @default(0)
+  totalWorkingMinutes  Int                          @default(0)
+  overtimeMinutes      Int                          @default(0)
+  isVerified           Boolean                      @default(false)
+  isDisputed           Boolean                      @default(false)
+  createdAt            DateTime                     @default(now())
+  updatedAt            DateTime                     @updatedAt
+
+  breaks               BreakSession[]
+  timesheets           Timesheet[]
+  corrections          AttendanceCorrection[]
+  disputes             AttendanceDispute[]
+
+  @@index([workerId, state])
+  @@index([worksiteId, checkInTimestamp])
+  @@index([assignmentId])
+}
+
+model BreakSession {
+  id                   String            @id @default(uuid())
+  attendanceSessionId  String
+  session              AttendanceSession @relation(fields: [attendanceSessionId], references: [id], onDelete: Cascade)
+  workerId             String
+  startTime            DateTime
+  endTime              DateTime?
+  durationMinutes      Int               @default(0)
+  isPaid               Boolean           @default(false)
+  reason               String?
+
+  @@index([attendanceSessionId, workerId])
+}
+
+model QRChallenge {
+  id                   String   @id @default(uuid())
+  worksiteId           String
+  shiftId              String?
+  action               String   @default("CHECK_IN")
+  nonce                String   @unique
+  signature            String
+  expiresAt            DateTime
+  createdAt            DateTime @default(now())
+
+  redemptions          QRRedemption[]
+
+  @@index([worksiteId, expiresAt])
+}
+
+model QRRedemption {
+  id           String      @id @default(uuid())
+  challengeId  String
+  challenge    QRChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  workerId     String
+  redeemedAt   DateTime    @default(now())
+
+  @@unique([challengeId, workerId])
+  @@index([workerId])
+}
+
+model Timesheet {
+  id                   String          @id @default(uuid())
+  attendanceSessionId  String
+  session              AttendanceSession @relation(fields: [attendanceSessionId], references: [id], onDelete: Cascade)
+  workerId             String
+  worksiteId           String
+  organizationId       String
+  shiftDate            DateTime
+  regularMinutes       Int             @default(0)
+  overtimeMinutes      Int             @default(0)
+  unpaidBreakMinutes   Int             @default(0)
+  paidBreakMinutes     Int             @default(0)
+  baseWagePaise        Int             @default(0)
+  overtimeWagePaise    Int             @default(0)
+  allowancePaise       Int             @default(0)
+  grossEarnedPaise     Int             @default(0)
+  netPayablePaise      Int             @default(0)
+  status               TimesheetStatus @default(DRAFT)
+  version              Int             @default(1)
+  approvedBy           String?
+  approvedAt           DateTime?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  @@index([workerId, shiftDate])
+  @@index([organizationId, status])
+}
+
+model AttendanceCorrection {
+  id                   String            @id @default(uuid())
+  attendanceSessionId  String
+  session              AttendanceSession @relation(fields: [attendanceSessionId], references: [id], onDelete: Cascade)
+  workerId             String
+  proposedCheckIn      DateTime?
+  proposedCheckOut     DateTime?
+  proposedBreakMinutes Int?
+  reason               String
+  status               String            @default("PENDING")
+  reviewerId           String?
+  reviewerNotes        String?
+  submittedAt          DateTime          @default(now())
+  resolvedAt           DateTime?
+
+  @@index([attendanceSessionId, status])
+}
+
+model AttendanceDispute {
+  id                   String            @id @default(uuid())
+  attendanceSessionId  String
+  session              AttendanceSession @relation(fields: [attendanceSessionId], references: [id], onDelete: Cascade)
+  workerId             String
+  employerId           String
+  disputeType          String
+  description          String
+  disputedAmountPaise  Int               @default(0)
+  status               DisputeStatus     @default(OPEN)
+  resolutionNotes      String?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  @@index([workerId, status])
+  @@index([employerId, status])
+}
+
+model WorkCompletionDeclaration {
+  id                   String               @id @default(uuid())
+  assignmentId         String
+  workerId             String
+  worksiteId           String
+  status               WorkCompletionStatus @default(NOT_STARTED)
+  completionNotes      String
+  evidencePhotosCount  Int                  @default(0)
+  supervisorSignOff    Boolean              @default(false)
+  submittedAt          DateTime             @default(now())
+  signedOffAt          DateTime?
+
+  @@index([assignmentId, workerId])
+}
+
+model PayrollPreparation {
+  id                   String   @id @default(uuid())
+  timesheetId          String   @unique
+  workerId             String
+  organizationId       String
+  grossEarnedPaise     Int
+  deductionsPaise      Int      @default(0)
+  netPayablePaise      Int
+  currency             String   @default("INR")
+  isLocked             Boolean  @default(true)
+  idempotencyKey       String   @unique
+  preparedAt           DateTime @default(now())
+
+  @@index([organizationId, workerId])
+}
+
+
 

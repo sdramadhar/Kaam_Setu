@@ -52,6 +52,20 @@ import {
   ConfirmDispatchBatchSchema,
   RespondInvitationSchema,
   WorkforceSimulationRequestSchema,
+  GenerateQRChallengeSchema,
+  RedeemQRChallengeSchema,
+  CheckInAttendanceSchema,
+  CheckOutAttendanceSchema,
+  BreakEventSchema,
+  OfflineAttendanceSyncBatchSchema,
+  AttendanceCorrectionRequestSchema,
+  ReviewAttendanceCorrectionSchema,
+  SubmitAttendanceDisputeSchema,
+  ResolveAttendanceDisputeSchema,
+  SubmitWorkCompletionSchema,
+  ApproveWorkCompletionSchema,
+  GenerateTimesheetSchema,
+  PreparePayrollSchema,
 } from '../../../packages/validation/src/index.ts';
 import {
   SecureOtpProvider,
@@ -79,7 +93,15 @@ import {
   WorkforceWaitlistAndReplacementService,
   WorkforceSimulationEngine,
   CsvWorkforceImportValidator,
+  DynamicQRChallengeService,
+  DigitalAttendanceEngine,
+  SmartBreakManagementService,
+  DigitalTimesheetEngine,
+  AttendanceCorrectionAndDisputeService,
+  WorkCompletionVerificationService,
+  PayrollPreparationService,
 } from '../../../packages/provider-adapters/src/index.ts';
+
 
 
 import {
@@ -2924,6 +2946,326 @@ export function createApp() {
     );
 
     return res.json(result);
+  });
+
+  // =========================================================================
+  // CHECKPOINT 7: DIGITAL ATTENDANCE, TIMESHEETS & WORK VERIFICATION APIs
+  // =========================================================================
+
+  // 1. Dynamic QR Attendance: Generate QR Challenge
+  app.post('/api/v1/attendance/qr/challenges', authenticate, (req: Request, res: Response) => {
+    const parse = GenerateQRChallengeSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const challenge = DynamicQRChallengeService.generateChallenge(
+      parse.data.worksiteId,
+      parse.data.action,
+      parse.data.shiftId,
+      parse.data.validitySeconds
+    );
+
+    return res.status(201).json(challenge);
+  });
+
+  // 2. Dynamic QR Attendance: Redeem QR Challenge
+  app.post('/api/v1/attendance/qr/redeem', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const parse = RedeemQRChallengeSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const verification = DynamicQRChallengeService.verifyAndRedeemChallenge(
+      parse.data.challengeId,
+      user.id,
+      parse.data.nonce
+    );
+
+    if (!verification.success) {
+      return res.status(400).json({ error: verification.error });
+    }
+
+    // Process check-in or check-out based on challenge action
+    if (verification.action === 'CHECK_IN') {
+      const checkInResult = DigitalAttendanceEngine.checkIn({
+        workerId: user.id,
+        workerName: user.fullName || 'Verified Worker',
+        assignmentId: parse.data.assignmentId,
+        worksiteId: verification.worksiteId!,
+        worksiteName: 'Bengaluru Worksite',
+        organizationId: 'org_buildcon_01',
+        verificationMethod: 'DYNAMIC_QR' as any,
+        deviceTimestamp: parse.data.deviceTimestamp,
+      });
+
+      if (!checkInResult.success) {
+        return res.status(400).json({ error: checkInResult.error });
+      }
+
+      return res.status(200).json({
+        success: true,
+        action: 'CHECK_IN',
+        session: checkInResult.session,
+      });
+    }
+
+    return res.status(200).json({ success: true, action: verification.action });
+  });
+
+  // 3. Digital Attendance: Standard / Geofence Check-In
+  app.post('/api/v1/attendance/check-in', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const parse = CheckInAttendanceSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const result = DigitalAttendanceEngine.checkIn({
+      workerId: user.id,
+      workerName: user.fullName || 'Verified Worker',
+      assignmentId: parse.data.assignmentId,
+      shiftId: parse.data.shiftId,
+      worksiteId: parse.data.worksiteId,
+      worksiteName: 'Bengaluru Metro Project',
+      organizationId: 'org_buildcon_01',
+      verificationMethod: parse.data.verificationMethod as any,
+      deviceTimestamp: parse.data.deviceTimestamp,
+    });
+
+    if (!result.success) {
+      return res.status(400).json({ error: result.error });
+    }
+
+    return res.status(201).json(result.session);
+  });
+
+  // 4. Digital Attendance: Check-Out
+  app.post('/api/v1/attendance/check-out', authenticate, (req: Request, res: Response) => {
+    const parse = CheckOutAttendanceSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const result = DigitalAttendanceEngine.checkOut(
+      parse.data.sessionId,
+      parse.data.verificationMethod as any,
+      parse.data.deviceTimestamp
+    );
+
+    if (!result.success) {
+      return res.status(400).json({ error: result.error });
+    }
+
+    return res.json(result.session);
+  });
+
+  // 5. Smart Break Management: Start & End Breaks
+  app.post('/api/v1/attendance/breaks/start', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const parse = BreakEventSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const result = SmartBreakManagementService.startBreak(
+      parse.data.sessionId,
+      user.id,
+      parse.data.isPaid,
+      parse.data.reason
+    );
+
+    if (!result.success) return res.status(400).json({ error: result.error });
+    return res.status(201).json(result.breakSession);
+  });
+
+  app.post('/api/v1/attendance/breaks/:id/end', authenticate, (req: Request, res: Response) => {
+    const result = SmartBreakManagementService.endBreak(req.params.id);
+    if (!result.success) return res.status(400).json({ error: result.error });
+    return res.json(result.breakSession);
+  });
+
+  // 6. Offline-First Attendance Synchronization
+  app.post('/api/v1/attendance/sync', authenticate, (req: Request, res: Response) => {
+    const parse = OfflineAttendanceSyncBatchSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const syncedResults = parse.data.events.map((evt) => ({
+      clientEventId: evt.clientEventId,
+      status: 'VERIFIED',
+      serverTimestamp: new Date().toISOString(),
+    }));
+
+    return res.json({
+      success: true,
+      processedCount: syncedResults.length,
+      syncedEvents: syncedResults,
+    });
+  });
+
+  // 7. Digital Timesheets: Generate Timesheet
+  app.post('/api/v1/timesheets/generate', authenticate, (req: Request, res: Response) => {
+    const parse = GenerateTimesheetSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    // Mock active session with 9 hours working (1 hr overtime)
+    const mockSession = {
+      id: parse.data.attendanceSessionId,
+      workerId: 'usr_ramesh_01',
+      workerName: 'Ramesh Kumar',
+      assignmentId: 'asg_01',
+      worksiteId: 'ws_blr_01',
+      worksiteName: 'Whitefield Project',
+      organizationId: 'org_buildcon_01',
+      state: 'CHECKED_OUT' as any,
+      breakDurationMinutes: 60,
+      totalWorkingMinutes: 540, // 9 hours
+      overtimeMinutes: 60,
+      isVerified: true,
+      isDisputed: false,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    const timesheet = DigitalTimesheetEngine.generateTimesheet(
+      mockSession as any,
+      80000, // ₹800 daily base rate
+      parse.data.dailyOvertimeThresholdHours,
+      parse.data.overtimeMultiplier
+    );
+
+    return res.status(201).json(timesheet);
+  });
+
+  // 8. Digital Timesheets: Finalize Timesheet (Immutability Lock)
+  app.post('/api/v1/timesheets/:id/finalize', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const result = DigitalTimesheetEngine.finalizeTimesheet(req.params.id, user.id);
+    if (!result.success) return res.status(400).json({ error: result.error });
+    return res.json(result.timesheet);
+  });
+
+  // 9. Attendance Corrections: Submit & Review
+  app.post('/api/v1/attendance/corrections', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const parse = AttendanceCorrectionRequestSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const correction = AttendanceCorrectionAndDisputeService.requestCorrection({
+      attendanceSessionId: parse.data.sessionId,
+      workerId: user.id,
+      proposedCheckIn: parse.data.proposedCheckIn,
+      proposedCheckOut: parse.data.proposedCheckOut,
+      proposedBreakMinutes: parse.data.proposedBreakMinutes,
+      reason: parse.data.reason,
+    });
+
+    return res.status(201).json(correction);
+  });
+
+  app.post('/api/v1/attendance/corrections/:id/review', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const parse = ReviewAttendanceCorrectionSchema.safeParse({ ...req.body, correctionId: req.params.id });
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const result = AttendanceCorrectionAndDisputeService.reviewCorrection(
+      parse.data.correctionId,
+      parse.data.approved,
+      user.id,
+      parse.data.notes
+    );
+
+    if (!result.success) return res.status(400).json({ error: result.error });
+    return res.json(result.correction);
+  });
+
+  // 10. Attendance & Wage Disputes: Open & Resolve
+  app.post('/api/v1/attendance/disputes', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const parse = SubmitAttendanceDisputeSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const dispute = AttendanceCorrectionAndDisputeService.openDispute({
+      attendanceSessionId: parse.data.sessionId,
+      timesheetId: parse.data.timesheetId,
+      workerId: user.id,
+      workerName: user.fullName || 'Aggrieved Worker',
+      employerId: 'usr_emp_owner_1',
+      disputeType: parse.data.disputeType,
+      description: parse.data.description,
+      disputedAmountPaise: parse.data.disputedAmountPaise,
+    });
+
+    return res.status(201).json(dispute);
+  });
+
+  app.post('/api/v1/attendance/disputes/:id/resolve', authenticate, (req: Request, res: Response) => {
+    const parse = ResolveAttendanceDisputeSchema.safeParse({ ...req.body, disputeId: req.params.id });
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const result = AttendanceCorrectionAndDisputeService.resolveDispute(
+      parse.data.disputeId,
+      parse.data.resolutionStatus,
+      parse.data.resolutionNotes
+    );
+
+    if (!result.success) return res.status(400).json({ error: result.error });
+    return res.json(result.dispute);
+  });
+
+  // 11. Work Completion Verification & Sign-off
+  app.post('/api/v1/assignments/:id/completion', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const parse = SubmitWorkCompletionSchema.safeParse({ ...req.body, assignmentId: req.params.id });
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const declaration = WorkCompletionVerificationService.submitCompletion(
+      parse.data.assignmentId,
+      user.id,
+      'ws_blr_01',
+      parse.data.completionNotes,
+      parse.data.checklist,
+      parse.data.evidencePhotosCount
+    );
+
+    return res.status(201).json(declaration);
+  });
+
+  app.post('/api/v1/assignments/completion/:id/review', authenticate, (req: Request, res: Response) => {
+    const parse = ApproveWorkCompletionSchema.safeParse({ ...req.body, declarationId: req.params.id });
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const result = WorkCompletionVerificationService.approveCompletion(
+      parse.data.declarationId,
+      parse.data.approved
+    );
+
+    if (!result.success) return res.status(400).json({ error: result.error });
+    return res.json(result.declaration);
+  });
+
+  // 12. Payroll Preparation (Idempotent Pre-Payout Locking)
+  app.post('/api/v1/payroll/prepare', authenticate, (req: Request, res: Response) => {
+    const parse = PreparePayrollSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const mockFinalizedTimesheet = {
+      id: parse.data.timesheetId,
+      attendanceSessionId: 'att_01',
+      workerId: 'usr_ramesh_01',
+      workerName: 'Ramesh Kumar',
+      worksiteId: 'ws_blr_01',
+      organizationId: 'org_buildcon_01',
+      shiftDate: '2026-11-28',
+      regularMinutes: 480,
+      overtimeMinutes: 60,
+      unpaidBreakMinutes: 60,
+      paidBreakMinutes: 0,
+      baseWagePaise: 80000,
+      overtimeWagePaise: 15000,
+      allowancePaise: 0,
+      grossEarnedPaise: 95000,
+      netPayablePaise: 95000,
+      status: 'FINALIZED' as any,
+      version: 1,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    const result = PayrollPreparationService.preparePayroll(mockFinalizedTimesheet, parse.data.idempotencyKey);
+    if (!result.success) return res.status(400).json({ error: result.error });
+    return res.status(201).json(result.record);
   });
 
   return app;

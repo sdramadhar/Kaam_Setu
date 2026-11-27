@@ -1428,4 +1428,234 @@ export interface WorkforceSimulationScenarioDto {
   warnings: string[];
 }
 
+/**
+ * ============================================================================
+ * Phase 7: Intelligent Digital Attendance, Smart Timesheets & Work Verification
+ * ============================================================================
+ */
+
+export const AttendanceEventType = {
+  CHECK_IN: 'CHECK_IN',
+  CHECK_OUT: 'CHECK_OUT',
+  BREAK_START: 'BREAK_START',
+  BREAK_END: 'BREAK_END',
+} as const;
+export type AttendanceEventType = (typeof AttendanceEventType)[keyof typeof AttendanceEventType];
+
+export const AttendanceState = {
+  NOT_STARTED: 'NOT_STARTED',
+  CHECK_IN_PENDING: 'CHECK_IN_PENDING',
+  CHECKED_IN: 'CHECKED_IN',
+  ON_BREAK: 'ON_BREAK',
+  CHECK_OUT_PENDING: 'CHECK_OUT_PENDING',
+  CHECKED_OUT: 'CHECKED_OUT',
+  UNDER_REVIEW: 'UNDER_REVIEW',
+  VERIFIED: 'VERIFIED',
+  CORRECTION_REQUESTED: 'CORRECTION_REQUESTED',
+  DISPUTED: 'DISPUTED',
+  FINALIZED: 'FINALIZED',
+} as const;
+export type AttendanceState = (typeof AttendanceState)[keyof typeof AttendanceState];
+
+export const AttendanceVerificationMethod = {
+  DYNAMIC_QR: 'DYNAMIC_QR',
+  GEOFENCE_GPS: 'GEOFENCE_GPS',
+  SUPERVISOR_MANUAL: 'SUPERVISOR_MANUAL',
+  WORKER_SELF_DECLARATION: 'WORKER_SELF_DECLARATION',
+  OFFLINE_SYNC: 'OFFLINE_SYNC',
+} as const;
+export type AttendanceVerificationMethod = (typeof AttendanceVerificationMethod)[keyof typeof AttendanceVerificationMethod];
+
+export const TimesheetStatus = {
+  DRAFT: 'DRAFT',
+  GENERATED: 'GENERATED',
+  WORKER_REVIEW: 'WORKER_REVIEW',
+  SUPERVISOR_REVIEW: 'SUPERVISOR_REVIEW',
+  APPROVED: 'APPROVED',
+  CORRECTION_REQUESTED: 'CORRECTION_REQUESTED',
+  DISPUTED: 'DISPUTED',
+  FINALIZED: 'FINALIZED',
+  PAYROLL_READY: 'PAYROLL_READY',
+} as const;
+export type TimesheetStatus = (typeof TimesheetStatus)[keyof typeof TimesheetStatus];
+
+export const WorkCompletionStatus = {
+  NOT_STARTED: 'NOT_STARTED',
+  IN_PROGRESS: 'IN_PROGRESS',
+  COMPLETION_SUBMITTED: 'COMPLETION_SUBMITTED',
+  REVIEW_PENDING: 'REVIEW_PENDING',
+  PARTIALLY_COMPLETED: 'PARTIALLY_COMPLETED',
+  COMPLETED: 'COMPLETED',
+  DISPUTED: 'DISPUTED',
+  FINALIZED: 'FINALIZED',
+} as const;
+export type WorkCompletionStatus = (typeof WorkCompletionStatus)[keyof typeof WorkCompletionStatus];
+
+export const DisputeStatus = {
+  OPEN: 'OPEN',
+  ACKNOWLEDGED: 'ACKNOWLEDGED',
+  UNDER_REVIEW: 'UNDER_REVIEW',
+  INFORMATION_REQUESTED: 'INFORMATION_REQUESTED',
+  RESOLVED: 'RESOLVED',
+  ESCALATED: 'ESCALATED',
+  CLOSED: 'CLOSED',
+} as const;
+export type DisputeStatus = (typeof DisputeStatus)[keyof typeof DisputeStatus];
+
+export interface QRChallengeDto {
+  challengeId: string;
+  worksiteId: string;
+  shiftId?: string;
+  action: 'CHECK_IN' | 'CHECK_OUT';
+  issuedAt: string;
+  expiresAt: string;
+  signature: string;
+  nonce: string;
+}
+
+export interface AttendanceSessionDto {
+  id: string;
+  workerId: string;
+  workerName: string;
+  assignmentId: string;
+  shiftId?: string;
+  worksiteId: string;
+  worksiteName: string;
+  organizationId: string;
+  state: AttendanceState;
+  checkInTimestamp?: string;
+  checkInMethod?: AttendanceVerificationMethod;
+  checkOutTimestamp?: string;
+  checkOutMethod?: AttendanceVerificationMethod;
+  breakDurationMinutes: number;
+  totalWorkingMinutes: number;
+  overtimeMinutes: number;
+  isVerified: boolean;
+  isDisputed: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BreakSessionDto {
+  id: string;
+  attendanceSessionId: string;
+  workerId: string;
+  startTime: string;
+  endTime?: string;
+  durationMinutes: number;
+  isPaid: boolean;
+  reason?: string;
+}
+
+export interface TimesheetDto {
+  id: string;
+  attendanceSessionId: string;
+  workerId: string;
+  workerName: string;
+  worksiteId: string;
+  organizationId: string;
+  shiftDate: string;
+  regularMinutes: number;
+  overtimeMinutes: number;
+  unpaidBreakMinutes: number;
+  paidBreakMinutes: number;
+  baseWagePaise: number;
+  overtimeWagePaise: number;
+  allowancePaise: number;
+  grossEarnedPaise: number;
+  netPayablePaise: number;
+  status: TimesheetStatus;
+  version: number;
+  approvedBy?: string;
+  approvedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AttendanceCorrectionRequestDto {
+  id: string;
+  attendanceSessionId: string;
+  timesheetId?: string;
+  workerId: string;
+  proposedCheckIn?: string;
+  proposedCheckOut?: string;
+  proposedBreakMinutes?: number;
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  reviewerId?: string;
+  reviewerNotes?: string;
+  submittedAt: string;
+  resolvedAt?: string;
+}
+
+export interface AttendanceDisputeDto {
+  id: string;
+  attendanceSessionId: string;
+  timesheetId?: string;
+  workerId: string;
+  workerName: string;
+  employerId: string;
+  disputeType: 'MISSING_HOURS' | 'OVERTIME_DISAGREEMENT' | 'UNAUTHORIZED_DEDUCTION' | 'COMPLETION_DISAGREEMENT';
+  description: string;
+  disputedAmountPaise: number;
+  status: DisputeStatus;
+  resolutionNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkCompletionDeclarationDto {
+  id: string;
+  assignmentId: string;
+  workerId: string;
+  worksiteId: string;
+  status: WorkCompletionStatus;
+  completionNotes: string;
+  checklistItems: Array<{ task: string; completed: boolean }>;
+  evidencePhotosCount: number;
+  supervisorSignOff: boolean;
+  submittedAt: string;
+  signedOffAt?: string;
+}
+
+export interface PayrollPreparationRecordDto {
+  id: string;
+  timesheetId: string;
+  workerId: string;
+  workerName: string;
+  organizationId: string;
+  grossEarnedPaise: number;
+  deductionsPaise: number;
+  netPayablePaise: number;
+  currency: 'INR';
+  isLocked: boolean;
+  idempotencyKey: string;
+  preparedAt: string;
+}
+
+/**
+ * Validates Attendance State Machine transitions
+ */
+export function canTransitionAttendance(
+  current: AttendanceState,
+  target: AttendanceState
+): boolean {
+  const transitions: Record<AttendanceState, AttendanceState[]> = {
+    [AttendanceState.NOT_STARTED]: [AttendanceState.CHECK_IN_PENDING, AttendanceState.CHECKED_IN],
+    [AttendanceState.CHECK_IN_PENDING]: [AttendanceState.CHECKED_IN, AttendanceState.UNDER_REVIEW],
+    [AttendanceState.CHECKED_IN]: [AttendanceState.ON_BREAK, AttendanceState.CHECK_OUT_PENDING, AttendanceState.CHECKED_OUT],
+    [AttendanceState.ON_BREAK]: [AttendanceState.CHECKED_IN, AttendanceState.CHECKED_OUT],
+    [AttendanceState.CHECK_OUT_PENDING]: [AttendanceState.CHECKED_OUT, AttendanceState.UNDER_REVIEW],
+    [AttendanceState.CHECKED_OUT]: [AttendanceState.UNDER_REVIEW, AttendanceState.VERIFIED, AttendanceState.CORRECTION_REQUESTED, AttendanceState.DISPUTED],
+    [AttendanceState.UNDER_REVIEW]: [AttendanceState.VERIFIED, AttendanceState.CORRECTION_REQUESTED, AttendanceState.DISPUTED],
+    [AttendanceState.VERIFIED]: [AttendanceState.CORRECTION_REQUESTED, AttendanceState.DISPUTED, AttendanceState.FINALIZED],
+    [AttendanceState.CORRECTION_REQUESTED]: [AttendanceState.UNDER_REVIEW, AttendanceState.VERIFIED, AttendanceState.DISPUTED],
+    [AttendanceState.DISPUTED]: [AttendanceState.UNDER_REVIEW, AttendanceState.VERIFIED, AttendanceState.FINALIZED],
+    [AttendanceState.FINALIZED]: [],
+  };
+
+  return transitions[current]?.includes(target) ?? false;
+}
+
+
 

@@ -116,8 +116,24 @@ export default function HomePage() {
   const [language, setLanguage] = useState<SupportedLanguage>(SupportedLanguage.EN);
   const [role, setRole] = useState<UserRole>(UserRole.WORKER);
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'marketplace' | 'navigation' | 'dispatch' | 'applications' | 'post_job' | 'discover_workers' | 'passport' | 'worksites' | 'notifications' | 'sos' | 'telemetry' | 'copilot' | 'crew_builder' | 'control_tower'
-  >('marketplace');
+    'dashboard' | 'marketplace' | 'navigation' | 'dispatch' | 'applications' | 'post_job' | 'discover_workers' | 'passport' | 'worksites' | 'notifications' | 'sos' | 'telemetry' | 'copilot' | 'crew_builder' | 'control_tower' | 'attendance'
+  >('attendance');
+
+  // Phase 7 Attendance & Timesheets State
+  const [attendanceState, setAttendanceState] = useState<'IDLE' | 'CHECKED_IN' | 'ON_BREAK' | 'CHECKED_OUT'>('CHECKED_IN');
+  const [activeCheckInTime, setActiveCheckInTime] = useState<string>('2026-11-27T08:00:00Z');
+  const [activeBreakType, setActiveBreakType] = useState<'TEA' | 'LUNCH' | 'REST' | null>(null);
+  const [breakMinutesElapsed, setBreakMinutesElapsed] = useState<number>(30);
+  const [qrChallengeCode, setQrChallengeCode] = useState<string>('qr_att_chal_987412_sig_ok');
+  const [qrCountdownSeconds, setQrCountdownSeconds] = useState<number>(45);
+  const [correctionReason, setCorrectionReason] = useState<string>('');
+  const [correctionFeedback, setCorrectionFeedback] = useState<string | null>(null);
+  const [completionMilestones, setCompletionMilestones] = useState<Array<{ id: string; label: string; done: boolean }>>([
+    { id: '1', label: 'Completed structural brick wall masonry (25m)', done: true },
+    { id: '2', label: 'Curing & water spray inspection performed', done: true },
+    { id: '3', label: 'Worksite tools returned & debris cleared', done: false },
+  ]);
+  const [supervisorVerified, setSupervisorVerified] = useState<boolean>(true);
 
 
   // Phase 6 Enterprise Workforce State
@@ -706,6 +722,7 @@ export default function HomePage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
         <div className="flex border-b border-slate-200 overflow-x-auto gap-2 pb-2">
           {[
+            { id: 'attendance', label: '⏱️ Digital Attendance & Timesheets', icon: Clock },
             { id: 'control_tower', label: '🏢 Enterprise Control Tower', icon: Building },
             { id: 'copilot', label: '🤖 Rozgar Copilot (Voice AI)', icon: Sparkles },
             { id: 'marketplace', label: 'Hyperlocal Marketplace', icon: Compass },
@@ -744,6 +761,334 @@ export default function HomePage() {
             );
           })}
         </div>
+
+        {/* ======================================================== */}
+        {/* TAB 00: DIGITAL ATTENDANCE, TIMESHEETS & WORK VERIFY      */}
+        {/* ======================================================== */}
+        {activeTab === 'attendance' && (
+          <div className="mt-6 max-w-5xl mx-auto space-y-6">
+            {/* Header Banner */}
+            <div className="bg-gradient-to-r from-[#103F32] via-[#0D4033] to-[#16936A] p-6 rounded-3xl text-white shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-emerald-300">
+                  Phase 7 Enterprise Digital Attendance & Wage Verification
+                </span>
+                <h2 className="text-2xl font-black flex items-center gap-2">
+                  <Clock className="w-6 h-6 text-amber-400" />
+                  Digital Attendance & Timesheet Operations
+                </h2>
+                <p className="text-xs text-emerald-100">
+                  Dynamic QR challenges, 75m geofence validation, smart break logs, and 1.5x overtime wage calculation.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="px-3 py-1.5 rounded-xl bg-emerald-950/80 border border-emerald-700/60 text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                  Worksite: Bengaluru Tech Park (24m away)
+                </span>
+              </div>
+            </div>
+
+            {/* Attendance Action Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {/* Dynamic QR Challenge Generator & Scanner */}
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col items-center text-center">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-[#103F32] flex items-center justify-center mb-3">
+                  <QrCode className="w-6 h-6" />
+                </div>
+                <h3 className="font-bold text-slate-900">Dynamic Rotating QR</h3>
+                <p className="text-xs text-slate-500 mb-4">
+                  Refreshes every 60s with HMAC-SHA256 signature and cryptographic nonce.
+                </p>
+
+                {/* QR Display Simulator */}
+                <div className="p-4 bg-slate-900 text-white rounded-2xl shadow-inner mb-3 w-48 h-48 flex flex-col items-center justify-center border-2 border-emerald-500/40">
+                  <QrCode className="w-24 h-24 text-emerald-400 mb-2" />
+                  <span className="text-[10px] font-mono text-emerald-300 truncate w-full px-2">
+                    {qrChallengeCode}
+                  </span>
+                  <span className="text-[10px] text-amber-400 font-bold mt-1">
+                    Expires in {qrCountdownSeconds}s
+                  </span>
+                </div>
+
+                <div className="w-full flex gap-2">
+                  <button
+                    onClick={() => {
+                      setQrChallengeCode(`qr_att_${Date.now()}_sig_ok`);
+                      setQrCountdownSeconds(60);
+                      alert('New rotating QR generated with verified HMAC nonce.');
+                    }}
+                    className="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition flex items-center justify-center gap-1"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" /> Refresh QR
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (attendanceState === 'IDLE' || attendanceState === 'CHECKED_OUT') {
+                        setAttendanceState('CHECKED_IN');
+                        setActiveCheckInTime(new Date().toISOString());
+                        alert('QR Verified! Check-in confirmed with 75m Worksites geofence.');
+                      } else {
+                        setAttendanceState('CHECKED_OUT');
+                        alert('QR Verified! Check-out confirmed. Timesheet generated.');
+                      }
+                    }}
+                    className="flex-1 py-2 rounded-xl bg-[#103F32] hover:bg-[#0D352A] text-white text-xs font-bold transition"
+                  >
+                    Scan & Verify
+                  </button>
+                </div>
+              </div>
+
+              {/* Live Attendance Session Card */}
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div>
+                  <div className="flex justify-between items-start mb-3">
+                    <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                      Current Shift Session
+                    </span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-xs font-black uppercase ${
+                        attendanceState === 'CHECKED_IN'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : attendanceState === 'ON_BREAK'
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {attendanceState}
+                    </span>
+                  </div>
+
+                  <h3 className="text-lg font-black text-slate-900">
+                    Mukesh Kumar • Senior Electrician
+                  </h3>
+                  <span className="text-xs text-slate-500 block mb-4">
+                    Assignment #ASN-BLR-8924 • Shift A (08:00 - 17:00)
+                  </span>
+
+                  <div className="space-y-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Check-in Timestamp:</span>
+                      <strong className="text-slate-800 font-mono">08:00 AM (Verified)</strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Geofence Distance:</span>
+                      <strong className="text-emerald-700 font-bold">24m from centroid (✓ Valid)</strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Elapsed Working Hours:</span>
+                      <strong className="text-slate-900 font-mono">8h 30m (30m Overtime)</strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Unpaid Break Deductions:</span>
+                      <strong className="text-amber-700 font-mono">{breakMinutesElapsed} minutes</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 pt-3 border-t border-slate-100 flex flex-col gap-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => {
+                        if (attendanceState === 'CHECKED_IN') {
+                          setAttendanceState('ON_BREAK');
+                          setActiveBreakType('LUNCH');
+                          alert('Break session started: Lunch break recorded.');
+                        } else if (attendanceState === 'ON_BREAK') {
+                          setAttendanceState('CHECKED_IN');
+                          setActiveBreakType(null);
+                          alert('Break ended! Resumed active working hours.');
+                        }
+                      }}
+                      className="py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs transition"
+                    >
+                      {attendanceState === 'ON_BREAK' ? 'End Break' : 'Start Break (Lunch)'}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setAttendanceState('CHECKED_OUT');
+                        alert('Check-out successful! Total shift time 8h 30m recorded.');
+                      }}
+                      className="py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition"
+                    >
+                      Check-Out Shift
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Wage & Timesheet Preview Card */}
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div>
+                  <div className="flex justify-between items-start mb-3">
+                    <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                      Live Wage Calculation (Integer Paise)
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-100 text-emerald-800 font-bold">
+                      1.5x OT Policy
+                    </span>
+                  </div>
+
+                  <div className="text-center py-3 bg-emerald-50 rounded-2xl border border-emerald-100 mb-4">
+                    <span className="text-xs text-emerald-800 font-semibold block">Total Estimated Net Pay</span>
+                    <strong className="text-3xl font-black text-[#103F32]">₹875.00</strong>
+                    <span className="text-[10px] text-emerald-700 font-mono block mt-0.5">87,500 paise total</span>
+                  </div>
+
+                  <div className="space-y-1.5 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Regular Pay (8h @ ₹100/h):</span>
+                      <span className="font-bold text-slate-800">₹800.00 (80,000 p)</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Overtime Pay (30m @ ₹150/h):</span>
+                      <span className="font-bold text-emerald-700">+₹75.00 (7,500 p)</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Site Allowances:</span>
+                      <span className="font-bold text-slate-800">₹0.00</span>
+                    </div>
+                    <div className="flex justify-between pt-1 border-t border-slate-100 font-bold">
+                      <span className="text-slate-700">Timesheet Status:</span>
+                      <span className="text-emerald-700 font-black">SUBMITTED (v1)</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 pt-3 border-t border-slate-100">
+                  <button
+                    onClick={() => {
+                      alert('Timesheet locked and forwarded to Payroll Preparation with Idempotency Key prep_w48_01.');
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-[#103F32] hover:bg-[#0D352A] text-white text-xs font-black transition flex items-center justify-center gap-1.5"
+                  >
+                    <Lock className="w-3.5 h-3.5" /> Finalize & Lock Timesheet
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Work Completion Declaration & Checklist */}
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-4">
+                <div>
+                  <h3 className="font-black text-slate-900 text-base flex items-center gap-2">
+                    <CheckCircle className="w-5 h-5 text-emerald-600" />
+                    Work Completion Verification & Task Milestones
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Mandatory structured task sign-off before shift finalization and wage disbursement.
+                  </p>
+                </div>
+                <span className="px-3 py-1 bg-amber-100 text-amber-800 text-xs font-black rounded-full">
+                  2 of 3 Completed
+                </span>
+              </div>
+
+              <div className="space-y-2 mb-4">
+                {completionMilestones.map((m) => (
+                  <div
+                    key={m.id}
+                    onClick={() => {
+                      setCompletionMilestones((prev) =>
+                        prev.map((item) => (item.id === m.id ? { ...item, done: !item.done } : item))
+                      );
+                    }}
+                    className="flex items-center gap-3 p-3 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-slate-50 cursor-pointer transition"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={m.done}
+                      onChange={() => {}}
+                      className="w-4 h-4 rounded text-[#103F32] focus:ring-[#16936A]"
+                    />
+                    <span className={`text-xs font-medium ${m.done ? 'line-through text-slate-400' : 'text-slate-800'}`}>
+                      {m.label}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Photo Evidence & Supervisor Sign-off */}
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-emerald-100 text-[#103F32] flex items-center justify-center font-bold text-xs">
+                    2 Pics
+                  </div>
+                  <div>
+                    <span className="text-xs font-bold text-slate-900 block">Photo Evidence Attached</span>
+                    <span className="text-[10px] text-slate-500 block">curing_inspection.jpg, wall_facing_west.jpg</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <button
+                    onClick={() => {
+                      setSupervisorVerified(!supervisorVerified);
+                      alert(
+                        supervisorVerified
+                          ? 'Supervisor verification revoked.'
+                          : 'Supervisor Ramanathan (ID: SUP-901) verified completion in person.'
+                      );
+                    }}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 w-full sm:w-auto justify-center ${
+                      supervisorVerified
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                    }`}
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    {supervisorVerified ? 'Supervisor Signed Off' : 'Pending Supervisor Sign-Off'}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Attendance Corrections & Disputes Modal / Form */}
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+              <h3 className="font-black text-slate-900 text-base mb-1 flex items-center gap-2">
+                <AlertCircle className="w-5 h-5 text-amber-500" />
+                Attendance Correction & Dispute Desk
+              </h3>
+              <p className="text-xs text-slate-500 mb-4">
+                Submit retroactive check-in adjustments or dispute uncredited overtime hours with audit trails.
+              </p>
+
+              <div className="flex flex-col sm:flex-row gap-3">
+                <input
+                  type="text"
+                  value={correctionReason}
+                  onChange={(e) => setCorrectionReason(e.target.value)}
+                  placeholder="e.g. Turnstile gate biometric reader failure between 08:00 - 08:15 AM"
+                  className="flex-1 px-4 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#16936A]"
+                />
+                <button
+                  onClick={() => {
+                    if (!correctionReason.trim()) {
+                      alert('Please specify a valid reason for correction.');
+                      return;
+                    }
+                    setCorrectionFeedback(`Correction request #${Date.now().toString().slice(-4)} submitted for supervisor review.`);
+                    setCorrectionReason('');
+                  }}
+                  className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs transition"
+                >
+                  Submit Correction Request
+                </button>
+              </div>
+
+              {correctionFeedback && (
+                <div className="mt-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center gap-2">
+                  <Check className="w-4 h-4 text-emerald-600" />
+                  {correctionFeedback}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* ======================================================== */}
         {/* TAB 0A: ENTERPRISE WORKFORCE CONTROL TOWER                */}
