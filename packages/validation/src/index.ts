@@ -1013,6 +1013,23 @@ export const CreateWorkforcePlanSchema = z.object({
   })).min(1),
 });
 
+// ========================================================
+// PHASE 13: PRODUCTION ENGINEERING & DEVSECOPS SCHEMAS
+// ========================================================
+
+export const TriggerDrBackupSchema = z.object({
+  environment: z.enum(['STAGING', 'PRODUCTION']).default('STAGING'),
+  storageTarget: z.string().default('gs://kaamsetu-backups-asia-south1/automated'),
+  requestedBy: z.string().min(3).max(128),
+});
+
+export const UpdateRateLimitPolicySchema = z.object({
+  endpointCategory: z.enum(['AUTH_OTP', 'BOOKING_DISPATCH', 'PAYMENT_OPERATIONS', 'GENERAL_API']),
+  maxRequestsPerMinute: z.number().int().min(5).max(1000),
+  blockDurationSeconds: z.number().int().min(10).max(86400),
+});
+
+
 
 
 

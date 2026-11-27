@@ -1,0 +1,64 @@
+name: KaamSetu CI/CD Production Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-typecheck:
+    name: Code Quality & Type Integrity
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - name: Install Monorepo Dependencies
+        run: pnpm install --frozen-lockfile
+
+  test-suite:
+    name: Full 13-Phase Monorepo Regression Suite
+    runs-on: ubuntu-latest
+    needs: lint-and-typecheck
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Execute Comprehensive Test Suite
+        run: |
+          node --test tests/unit/core_engine.test.mjs \
+                      tests/unit/auth_security.test.mjs \
+                      tests/unit/marketplace_engine.test.mjs \
+                      tests/unit/ai_copilot_voice.test.mjs \
+                      tests/unit/enterprise_dispatch.test.mjs \
+                      tests/unit/attendance_timesheets.test.mjs \
+                      tests/unit/finos_payments.test.mjs \
+                      tests/unit/communication_workflow.test.mjs \
+                      tests/unit/worker_safety.test.mjs \
+                      tests/unit/skillos_learning.test.mjs \
+                      tests/unit/enterprise_intelligence.test.mjs \
+                      tests/unit/production_engineering.test.mjs

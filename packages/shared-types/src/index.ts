@@ -2586,6 +2586,76 @@ export interface EnterpriseSubscriptionDto {
   expiresAt: string;
 }
 
+// ========================================================
+// PHASE 13: PRODUCTION ENGINEERING & DEVSECOPS TYPES
+// ========================================================
+
+export const SystemEnvironment = {
+  DEVELOPMENT: 'DEVELOPMENT',
+  TESTING: 'TESTING',
+  STAGING: 'STAGING',
+  PRODUCTION: 'PRODUCTION',
+} as const;
+export type SystemEnvironment = (typeof SystemEnvironment)[keyof typeof SystemEnvironment];
+
+export const ServiceHealthState = {
+  HEALTHY: 'HEALTHY',
+  DEGRADED: 'DEGRADED',
+  UNHEALTHY: 'UNHEALTHY',
+} as const;
+export type ServiceHealthState = (typeof ServiceHealthState)[keyof typeof ServiceHealthState];
+
+export interface DetailedHealthCheckDto {
+  status: ServiceHealthState;
+  environment: SystemEnvironment;
+  uptimeSeconds: number;
+  version: string;
+  gitCommitSha: string;
+  components: {
+    database: { status: ServiceHealthState; latencyMs: number };
+    redis: { status: ServiceHealthState; latencyMs: number };
+    eventQueue: { status: ServiceHealthState; pendingJobs: number };
+    aiEngine: { status: ServiceHealthState; mode: 'SANDBOX' | 'LIVE' };
+  };
+  timestamp: string;
+}
+
+export interface SecurityAuditSummaryDto {
+  environment: SystemEnvironment;
+  isProductionMode: boolean;
+  livePaymentsEnabled: boolean;
+  strictRateLimitingEnabled: boolean;
+  fourEyesApprovalEnforced: boolean;
+  jwtAlgorithm: 'HS256' | 'RS256';
+  dpdpPrivacyCompliant: boolean;
+  auditedAt: string;
+}
+
+export interface DisasterRecoveryStatusDto {
+  lastBackupTimestamp: string;
+  backupStorageLocation: string;
+  rpoMinutesTarget: number;
+  rtoMinutesTarget: number;
+  pointInTimeRecoveryEnabled: boolean;
+  lastDrDrillDate: string;
+  status: 'VERIFIED' | 'STALE' | 'FAILED';
+}
+
+export interface CloudFinOpsEstimateDto {
+  deploymentTier: 'STAGING_PILOT' | 'PRODUCTION_GROWTH' | 'ENTERPRISE_MULTICITY';
+  monthlyTotalInrPaise: number;
+  breakdownInrPaise: {
+    managedPostgres: number;
+    managedRedis: number;
+    containerCompute: number;
+    objectStorageCdn: number;
+    telemetryLogging: number;
+  };
+  currency: 'INR';
+  assumptions: string[];
+}
+
+
 
 
 

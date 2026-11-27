@@ -98,6 +98,8 @@ import {
   DecisionApprovalRequestSchema,
   BusinessCopilotQuerySchema,
   CreateWorkforcePlanSchema,
+  TriggerDrBackupSchema,
+  UpdateRateLimitPolicySchema,
 } from '../../../packages/validation/src/index.ts';
 import {
   SecureOtpProvider,
@@ -155,6 +157,9 @@ import {
   SuperadminCommandService,
   ProviderHealthService,
   EnterpriseIntelligenceService,
+  ProductionHealthInspectionService,
+  DisasterRecoveryManagementService,
+  CloudFinOpsService,
 } from '../../../packages/provider-adapters/src/index.ts';
 
 
@@ -4097,6 +4102,53 @@ export function createApp() {
 
     const answer = EnterpriseIntelligenceService.answerBusinessQuery(parse.data.query, parse.data.city);
     return res.json(answer);
+  });
+
+  // ==========================================
+  // PHASE 13: PRODUCTION & DEVSECOPS ENDPOINTS
+  // ==========================================
+
+  // 1. Process Liveness & Kubernetes / Cloud Run Probe
+  app.get('/health', (_req: Request, res: Response) => {
+    return res.status(200).json({ status: 'UP', timestamp: new Date().toISOString() });
+  });
+
+  // 2. Detailed Readiness Probe with Dependency Latencies
+  app.get('/health/ready', (_req: Request, res: Response) => {
+    const detailed = ProductionHealthInspectionService.getDetailedHealth();
+    return res.json(detailed);
+  });
+
+  // 3. DevSecOps Security Audit & Safety Invariant Check
+  app.get('/api/v1/security/audit', authenticate, (_req: Request, res: Response) => {
+    const audit = ProductionHealthInspectionService.getSecurityAuditSummary();
+    return res.json(audit);
+  });
+
+  // 4. Disaster Recovery Backups List
+  app.get('/api/v1/dr/backups', authenticate, (_req: Request, res: Response) => {
+    const backups = DisasterRecoveryManagementService.listBackups();
+    return res.json(backups);
+  });
+
+  // 5. Trigger Automated DR Backup Drill
+  app.post('/api/v1/dr/backups', authenticate, (req: Request, res: Response) => {
+    const parse = TriggerDrBackupSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const user = (req as any).user;
+    const backup = DisasterRecoveryManagementService.triggerBackup({
+      environment: parse.data.environment,
+      storageTarget: parse.data.storageTarget,
+      requestedBy: parse.data.requestedBy || user?.id || 'usr_devops_01',
+    });
+    return res.status(201).json(backup);
+  });
+
+  // 6. Cloud FinOps & Infrastructure Cost Estimations
+  app.get('/api/v1/finops/estimates', authenticate, (_req: Request, res: Response) => {
+    const estimates = CloudFinOpsService.getCostEstimates();
+    return res.json(estimates);
   });
 
   return app;
