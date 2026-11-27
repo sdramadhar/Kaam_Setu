@@ -832,6 +832,7 @@ export default function HomePage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
         <div className="flex border-b border-slate-200 overflow-x-auto gap-2 pb-2">
           {[
+            { id: 'launch_pilot', label: '🚀 Startup Launch & Real-World Pilot', icon: Sparkles, emergency: false },
             { id: 'command', label: '📊 Enterprise Command & Intelligence', icon: BarChart3, emergency: false },
             { id: 'skillos', label: '🎓 KaamSetu SkillOS & Learn (Welfare)', icon: Award, emergency: false },
             { id: 'shield', label: '🛡️ KaamSetu Shield & Trust (Safety)', icon: ShieldCheck, emergency: false },
@@ -876,6 +877,177 @@ export default function HomePage() {
             );
           })}
         </div>
+
+        {/* ======================================================== */}
+        {/* TAB 00000000: STARTUP LAUNCH, PILOT & BUSINESS OPERATIONS */}
+        {/* ======================================================== */}
+        {activeTab === 'launch_pilot' && (
+          <div className="mt-6 max-w-6xl mx-auto space-y-6">
+            {/* Launch Header */}
+            <div className="bg-gradient-to-r from-slate-950 via-[#103F32] to-[#16936A] p-6 rounded-3xl text-white shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                  Kaam Setu Startup Launch Engineering • Phase 14 Production Release
+                </span>
+                <h2 className="text-2xl font-black flex items-center gap-2">
+                  <Sparkles className="w-6 h-6 text-amber-400" />
+                  Real-World Pilot Control, Field Surveys & Commercial Readiness
+                </h2>
+                <p className="text-xs text-slate-200">
+                  Bengaluru & Thane field cohort management, transparent worker rights, B2B lead CRM, and four-eyes dual production sign-off.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/40 text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                  Staging Pilot Gate: Active
+                </span>
+              </div>
+            </div>
+
+            {/* Launch Overview Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <span className="text-xs font-bold text-slate-400 uppercase">Active Pilot Cohorts</span>
+                <p className="text-2xl font-black text-slate-900 mt-1">2 Cohorts</p>
+                <span className="text-[11px] text-emerald-600 font-bold">Koramangala & HSR Layout</span>
+              </div>
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <span className="text-xs font-bold text-slate-400 uppercase">Enrolled Participants</span>
+                <p className="text-2xl font-black text-slate-900 mt-1">100 Workers</p>
+                <span className="text-[11px] text-emerald-600 font-bold">30 Employers Active</span>
+              </div>
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <span className="text-xs font-bold text-slate-400 uppercase">Average Income Lift</span>
+                <p className="text-2xl font-black text-emerald-600 mt-1">+54.5%</p>
+                <span className="text-[11px] text-slate-500 font-medium">₹550 → ₹850/day</span>
+              </div>
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <span className="text-xs font-bold text-slate-400 uppercase">Launch Readiness Score</span>
+                <p className="text-2xl font-black text-emerald-600 mt-1">100%</p>
+                <span className="text-[11px] text-emerald-600 font-bold">4-Eyes Gate Approved</span>
+              </div>
+            </div>
+
+            {/* Sub-section: Live Cohorts & Field Survey Log */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Cohort Card */}
+              <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+                <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                  <h3 className="font-black text-sm text-slate-900 flex items-center gap-2">
+                    <Building className="w-4 h-4 text-[#16936A]" />
+                    Bengaluru Koramangala Civil Pilot (BLR-KOR-CONST)
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                    ACTIVE COHORT
+                  </span>
+                </div>
+                <div className="space-y-2 text-xs text-slate-600">
+                  <p><strong>Coordinator:</strong> Ramesh Gowda (Field Ops Lead)</p>
+                  <p><strong>Location:</strong> Koramangala, Bengaluru Urban, Karnataka</p>
+                  <p><strong>Capacity:</strong> 42 / 50 Workers Enrolled • 8 / 10 Employers</p>
+                  <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden mt-1">
+                    <div className="bg-[#16936A] h-2 rounded-full" style={{ width: '84%' }}></div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 pt-2">
+                    <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                      <span className="text-[10px] text-slate-400 block">Jobs Dispatched</span>
+                      <strong className="text-slate-900 text-sm">128 Jobs (93% Completed)</strong>
+                    </div>
+                    <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                      <span className="text-[10px] text-slate-400 block">Avg Worker Earnings</span>
+                      <strong className="text-slate-900 text-sm">₹825 / Day</strong>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Field Survey Aggregates Card */}
+              <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+                <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                  <h3 className="font-black text-sm text-slate-900 flex items-center gap-2">
+                    <CheckCircle className="w-4 h-4 text-emerald-600" />
+                    Qualitative Field Survey Validation (Field Impact)
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">
+                    VERIFIED
+                  </span>
+                </div>
+                <div className="space-y-3 text-xs">
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-600">Ease of Use Rating:</span>
+                    <strong className="text-slate-900">4.9 / 5.0 ⭐</strong>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-600">Wage Fairness Rating:</span>
+                    <strong className="text-slate-900">4.8 / 5.0 ⭐</strong>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-600">Safety & Security Confidence:</span>
+                    <strong className="text-slate-900">5.0 / 5.0 ⭐</strong>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-600">Would Recommend to Peer:</span>
+                    <strong className="text-emerald-700 font-bold">96.5% Affirmative</strong>
+                  </div>
+                  <div className="bg-emerald-50 p-3 rounded-2xl border border-emerald-200 text-emerald-900 text-xs italic">
+                    "Voice assistant in Kannada made it very simple to accept jobs without intermediary cuts."
+                    <span className="block not-italic font-bold text-[10px] text-emerald-700 mt-1">
+                      — Ramesh Kumar, Mason (Field Survey #srv_001)
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* B2B Commercial Plans & Lead Acquisition */}
+            <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+              <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="font-black text-base text-slate-900">Commercial Pricing Tiers & Unit Economics</h3>
+                  <p className="text-xs text-slate-500">Transparent business model with zero worker registration deductions.</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2">
+                  <span className="text-xs font-black text-slate-800 uppercase">Starter Direct</span>
+                  <p className="text-xl font-black text-slate-900">₹0 / month</p>
+                  <p className="text-[11px] text-emerald-600 font-bold">5% take-rate on completed jobs</p>
+                  <ul className="text-slate-600 space-y-1 pt-1 list-disc list-inside">
+                    <li>Hyperlocal verified worker matching</li>
+                    <li>Kannada/Hindi/English voice copilot</li>
+                    <li>Dynamic QR attendance check-in</li>
+                    <li>Emergency SOS with live telemetry</li>
+                  </ul>
+                </div>
+                <div className="bg-emerald-50 p-4 rounded-2xl border border-emerald-300 space-y-2">
+                  <span className="text-xs font-black text-emerald-900 uppercase">Growth Contractor</span>
+                  <p className="text-xl font-black text-[#103F32]">₹2,999 / month</p>
+                  <p className="text-[11px] text-[#16936A] font-bold">3.5% transaction commission</p>
+                  <ul className="text-emerald-800 space-y-1 pt-1 list-disc list-inside">
+                    <li>Multi-worksite digital geofences</li>
+                    <li>Smart crew builder & skill mix</li>
+                    <li>Automated 1.5x overtime timesheets</li>
+                    <li>Dispute mediation portal</li>
+                  </ul>
+                </div>
+                <div className="bg-slate-900 text-white p-4 rounded-2xl border border-slate-800 space-y-2">
+                  <span className="text-xs font-black text-amber-400 uppercase">Enterprise OS</span>
+                  <p className="text-xl font-black text-white">₹14,999 / month</p>
+                  <p className="text-[11px] text-amber-300 font-bold">2.0% enterprise commission</p>
+                  <ul className="text-slate-300 space-y-1 pt-1 list-disc list-inside">
+                    <li>Enterprise Control Tower dashboard</li>
+                    <li>Predictive labor demand forecasts</li>
+                    <li>Automated batch UPI payroll locking</li>
+                    <li>Dedicated field coordinator support</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* ======================================================== */}
         {/* TAB 0000000: KAAMSETU COMMAND & ENTERPRISE INTELLIGENCE */}

@@ -100,6 +100,11 @@ import {
   CreateWorkforcePlanSchema,
   TriggerDrBackupSchema,
   UpdateRateLimitPolicySchema,
+  CreatePilotProgramSchema,
+  SubmitFieldSurveySchema,
+  CreateBusinessLeadSchema,
+  UpdateBusinessLeadStatusSchema,
+  ApproveLaunchAuditSchema,
 } from '../../../packages/validation/src/index.ts';
 import {
   SecureOtpProvider,
@@ -160,6 +165,10 @@ import {
   ProductionHealthInspectionService,
   DisasterRecoveryManagementService,
   CloudFinOpsService,
+  PilotManagementService,
+  FieldSurveyService,
+  BusinessOperationsService,
+  StartupLaunchService,
 } from '../../../packages/provider-adapters/src/index.ts';
 
 
@@ -4149,6 +4158,100 @@ export function createApp() {
   app.get('/api/v1/finops/estimates', authenticate, (_req: Request, res: Response) => {
     const estimates = CloudFinOpsService.getCostEstimates();
     return res.json(estimates);
+  });
+
+  // ==========================================
+  // PHASE 14: STARTUP LAUNCH & PILOT ENDPOINTS
+  // ==========================================
+
+  // 1. List All Active Real-World Pilot Programs (LAUNCH-001)
+  app.get('/api/v1/pilot/programs', (_req: Request, res: Response) => {
+    const programs = PilotManagementService.listPrograms();
+    return res.json(programs);
+  });
+
+  // 2. Create New Pilot Program Cohort
+  app.post('/api/v1/pilot/programs', authenticate, (req: Request, res: Response) => {
+    const parse = CreatePilotProgramSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const created = PilotManagementService.createProgram(parse.data);
+    return res.status(201).json(created);
+  });
+
+  // 3. Enroll Worker or Employer into Pilot Cohort
+  app.post('/api/v1/pilot/programs/:id/enroll', authenticate, (req: Request, res: Response) => {
+    const participantType = req.body?.participantType;
+    if (participantType !== 'WORKER' && participantType !== 'EMPLOYER') {
+      return res.status(400).json({ error: 'participantType must be WORKER or EMPLOYER' });
+    }
+
+    const result = PilotManagementService.enrollParticipant(req.params.id, participantType);
+    if (!result.success) return res.status(400).json({ error: result.error });
+    return res.json(result.program);
+  });
+
+  // 4. Submit Field Survey & Qualitative Validation Response (LAUNCH-002)
+  app.post('/api/v1/pilot/surveys', authenticate, (req: Request, res: Response) => {
+    const parse = SubmitFieldSurveySchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const survey = FieldSurveyService.submitSurvey(parse.data);
+    return res.status(201).json(survey);
+  });
+
+  // 5. Get Field Survey Aggregates & Qualitative Social Impact Metrics
+  app.get('/api/v1/pilot/surveys/aggregate', authenticate, (req: Request, res: Response) => {
+    const pilotId = req.query.pilotProgramId ? String(req.query.pilotProgramId) : undefined;
+    const metrics = FieldSurveyService.getSurveyAggregateMetrics(pilotId);
+    return res.json(metrics);
+  });
+
+  // 6. Capture Inbound B2B Lead or Enterprise Inquiry (LAUNCH-003)
+  app.post('/api/v1/business/leads', (req: Request, res: Response) => {
+    const parse = CreateBusinessLeadSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const lead = BusinessOperationsService.createLead(parse.data);
+    return res.status(201).json(lead);
+  });
+
+  // 7. List Inbound Leads (Business Ops Command)
+  app.get('/api/v1/business/leads', authenticate, (_req: Request, res: Response) => {
+    const leads = BusinessOperationsService.listLeads();
+    return res.json(leads);
+  });
+
+  // 8. Update B2B Lead Status
+  app.patch('/api/v1/business/leads/:id/status', authenticate, (req: Request, res: Response) => {
+    const parse = UpdateBusinessLeadStatusSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const result = BusinessOperationsService.updateLeadStatus(req.params.id, parse.data.status, parse.data.notes);
+    if (!result.success) return res.status(404).json({ error: result.error });
+    return res.json(result.lead);
+  });
+
+  // 9. Public Commercial Pricing Plans
+  app.get('/api/v1/commercial/pricing-plans', (_req: Request, res: Response) => {
+    const plans = BusinessOperationsService.getCommercialPricingPlans();
+    return res.json(plans);
+  });
+
+  // 10. Startup Launch Checklist & Audit State (LAUNCH-004)
+  app.get('/api/v1/launch/audit', authenticate, (_req: Request, res: Response) => {
+    const audit = StartupLaunchService.getAuditStatus();
+    return res.json(audit);
+  });
+
+  // 11. Dual-Key (Four-Eyes) Production Launch Sign-Off
+  app.post('/api/v1/launch/audit/sign-off', authenticate, (req: Request, res: Response) => {
+    const parse = ApproveLaunchAuditSchema.safeParse(req.body);
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    const result = StartupLaunchService.approveLaunchAudit(parse.data);
+    if (!result.success) return res.status(400).json({ error: result.error });
+    return res.json(result.audit);
   });
 
   return app;

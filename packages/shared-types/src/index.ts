@@ -2655,6 +2655,134 @@ export interface CloudFinOpsEstimateDto {
   assumptions: string[];
 }
 
+// ========================================================
+// PHASE 14: STARTUP LAUNCH, PILOT & BUSINESS OPERATIONS
+// ========================================================
+
+export const PilotStatus = {
+  PREPARATION: 'PREPARATION',
+  RECRUITING: 'RECRUITING',
+  ACTIVE: 'ACTIVE',
+  PAUSED: 'PAUSED',
+  COMPLETED: 'COMPLETED',
+  ANALYZED: 'ANALYZED',
+} as const;
+export type PilotStatus = (typeof PilotStatus)[keyof typeof PilotStatus];
+
+export const PilotCohort = {
+  BENGALURU_KORAMANGALA_CONSTRUCTION: 'BENGALURU_KORAMANGALA_CONSTRUCTION',
+  BENGALURU_HSR_DOMESTIC_FACILITIES: 'BENGALURU_HSR_DOMESTIC_FACILITIES',
+  BENGALURU_WHITEFIELD_LOGISTICS: 'BENGALURU_WHITEFIELD_LOGISTICS',
+  MUMBAI_THANE_ELECTRICAL: 'MUMBAI_THANE_ELECTRICAL',
+} as const;
+export type PilotCohort = (typeof PilotCohort)[keyof typeof PilotCohort];
+
+export interface PilotProgramDto {
+  id: string;
+  code: string;
+  name: string;
+  location: string;
+  cohort: PilotCohort;
+  targetWorkers: number;
+  enrolledWorkers: number;
+  targetEmployers: number;
+  enrolledEmployers: number;
+  startDate: string;
+  endDate: string;
+  status: PilotStatus;
+  leadCoordinator: string;
+  notes?: string;
+  metrics: {
+    jobsDispatched: number;
+    jobsCompleted: number;
+    completionRatePercent: number;
+    averageWorkerEarningsPaise: number;
+    averageRating: number;
+    npsScore: number;
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const SurveyRespondentType = {
+  WORKER: 'WORKER',
+  EMPLOYER: 'EMPLOYER',
+  CONTRACTOR: 'CONTRACTOR',
+  COMMUNITY_LEADER: 'COMMUNITY_LEADER',
+} as const;
+export type SurveyRespondentType = (typeof SurveyRespondentType)[keyof typeof SurveyRespondentType];
+
+export interface FieldSurveyResponseDto {
+  id: string;
+  pilotProgramId: string;
+  respondentType: SurveyRespondentType;
+  respondentId?: string;
+  respondentName?: string;
+  primaryTrade?: string;
+  languageUsed: 'hi' | 'kn' | 'en';
+  easeOfUseRating: number; // 1 to 5
+  wageFairnessRating: number; // 1 to 5
+  safetyConfidenceRating: number; // 1 to 5
+  recommendToPeer: boolean;
+  dailyIncomePrePlatformPaise: number;
+  dailyIncomePostPlatformPaise: number;
+  reportedDisputeEncountered: boolean;
+  verbatimFeedback: string;
+  surveyedAt: string;
+  surveyorName: string;
+}
+
+export const BusinessLeadStatus = {
+  NEW_INQUIRY: 'NEW_INQUIRY',
+  CONTACTED: 'CONTACTED',
+  DEMO_SCHEDULED: 'DEMO_SCHEDULED',
+  PILOT_COMMITTED: 'PILOT_COMMITTED',
+  ACTIVE_PARTNER: 'ACTIVE_PARTNER',
+  CHURNED: 'CHURNED',
+} as const;
+export type BusinessLeadStatus = (typeof BusinessLeadStatus)[keyof typeof BusinessLeadStatus];
+
+export interface BusinessLeadDto {
+  id: string;
+  businessName: string;
+  contactPerson: string;
+  contactEmail: string;
+  contactPhone: string;
+  city: string;
+  industryCategory: string;
+  estimatedDailyWorkforceNeeded: number;
+  tierInterest: 'STARTER_DIRECT' | 'GROWTH_CONTRACTOR' | 'ENTERPRISE_CONTROL_TOWER';
+  status: BusinessLeadStatus;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LaunchChecklistItemDto {
+  code: string;
+  category: 'INFRASTRUCTURE' | 'SECURITY' | 'LEGAL' | 'PRODUCT' | 'OPERATIONS';
+  title: string;
+  description: string;
+  isMandatory: boolean;
+  isPassed: boolean;
+  verifiedBy?: string;
+  verifiedAt?: string;
+  evidenceNotes?: string;
+}
+
+export interface StartupLaunchAuditDto {
+  launchReadinessScorePercent: number;
+  totalChecklistCount: number;
+  passedChecklistCount: number;
+  canInitiatePublicPilot: boolean;
+  checklist: LaunchChecklistItemDto[];
+  fourEyesApprovalGranted: boolean;
+  leadEngineerApprover?: string;
+  operationsHeadApprover?: string;
+  approvedAt?: string;
+}
+
+
 
 
 

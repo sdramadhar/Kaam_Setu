@@ -4840,6 +4840,481 @@ export class CloudFinOpsService {
   }
 }
 
+/**
+ * ========================================================
+ * PHASE 14: STARTUP LAUNCH, PILOT & BUSINESS OPERATIONS
+ * ========================================================
+ */
+
+/**
+ * 1. Pilot Program Management Service (LAUNCH-001)
+ */
+export class PilotManagementService {
+  private static programs = new Map<string, any>([
+    [
+      'pilot_blr_001',
+      {
+        id: 'pilot_blr_001',
+        code: 'BLR-KOR-CONST',
+        name: 'Bengaluru Koramangala Civil & Masonry Pilot',
+        location: 'Koramangala, Bengaluru, Karnataka',
+        cohort: 'BENGALURU_KORAMANGALA_CONSTRUCTION',
+        targetWorkers: 50,
+        enrolledWorkers: 42,
+        targetEmployers: 10,
+        enrolledEmployers: 8,
+        startDate: '2026-11-01T00:00:00.000Z',
+        endDate: '2026-12-15T23:59:59.000Z',
+        status: 'ACTIVE',
+        leadCoordinator: 'Ramesh Gowda (Field Ops Lead)',
+        notes: 'Targeting residential redevelopment sites and registered civil contractors.',
+        metrics: {
+          jobsDispatched: 128,
+          jobsCompleted: 119,
+          completionRatePercent: 93,
+          averageWorkerEarningsPaise: 82500, // ₹825/day
+          averageRating: 4.8,
+          npsScore: 78,
+        },
+        createdAt: '2026-10-25T10:00:00.000Z',
+        updatedAt: '2026-11-27T12:00:00.000Z',
+      },
+    ],
+    [
+      'pilot_blr_002',
+      {
+        id: 'pilot_blr_002',
+        code: 'BLR-HSR-FACIL',
+        name: 'Bengaluru HSR Layout Domestic Facilities Pilot',
+        location: 'HSR Layout, Bengaluru, Karnataka',
+        cohort: 'BENGALURU_HSR_DOMESTIC_FACILITIES',
+        targetWorkers: 60,
+        enrolledWorkers: 58,
+        targetEmployers: 25,
+        enrolledEmployers: 22,
+        startDate: '2026-11-10T00:00:00.000Z',
+        endDate: '2026-12-20T23:59:59.000Z',
+        status: 'ACTIVE',
+        leadCoordinator: 'Priya Sharma (Community Coordinator)',
+        notes: 'Targeting plumbers, electricians, and home maintenance technicians.',
+        metrics: {
+          jobsDispatched: 95,
+          jobsCompleted: 91,
+          completionRatePercent: 95.7,
+          averageWorkerEarningsPaise: 75000, // ₹750/job
+          averageRating: 4.9,
+          npsScore: 84,
+        },
+        createdAt: '2026-11-01T10:00:00.000Z',
+        updatedAt: '2026-11-27T12:00:00.000Z',
+      },
+    ],
+  ]);
+
+  static listPrograms(): any[] {
+    return Array.from(this.programs.values());
+  }
+
+  static getProgramById(id: string): any | undefined {
+    return this.programs.get(id);
+  }
+
+  static createProgram(data: any): any {
+    const id = `pilot_${Date.now()}`;
+    const record = {
+      ...data,
+      id,
+      enrolledWorkers: 0,
+      enrolledEmployers: 0,
+      status: 'PREPARATION',
+      metrics: {
+        jobsDispatched: 0,
+        jobsCompleted: 0,
+        completionRatePercent: 0,
+        averageWorkerEarningsPaise: 0,
+        averageRating: 5.0,
+        npsScore: 0,
+      },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    this.programs.set(id, record);
+    return record;
+  }
+
+  static enrollParticipant(
+    programId: string,
+    participantType: 'WORKER' | 'EMPLOYER'
+  ): { success: boolean; program?: any; error?: string } {
+    const p = this.programs.get(programId);
+    if (!p) return { success: false, error: 'Pilot program not found' };
+
+    if (participantType === 'WORKER') {
+      if (p.enrolledWorkers >= p.targetWorkers) {
+        return { success: false, error: 'Worker target capacity reached for this cohort' };
+      }
+      p.enrolledWorkers += 1;
+    } else {
+      if (p.enrolledEmployers >= p.targetEmployers) {
+        return { success: false, error: 'Employer target capacity reached for this cohort' };
+      }
+      p.enrolledEmployers += 1;
+    }
+
+    if (p.status === 'PREPARATION' && (p.enrolledWorkers > 0 || p.enrolledEmployers > 0)) {
+      p.status = 'RECRUITING';
+    }
+
+    p.updatedAt = new Date().toISOString();
+    return { success: true, program: p };
+  }
+}
+
+/**
+ * 2. Field Survey & Qualitative Validation Service (LAUNCH-002)
+ */
+export class FieldSurveyService {
+  private static surveys = new Map<string, any>([
+    [
+      'srv_001',
+      {
+        id: 'srv_001',
+        pilotProgramId: 'pilot_blr_001',
+        respondentType: 'WORKER',
+        respondentId: 'usr_wrk_ramesh_01',
+        respondentName: 'Ramesh Kumar (Mason)',
+        primaryTrade: 'MASON',
+        languageUsed: 'kn',
+        easeOfUseRating: 5,
+        wageFairnessRating: 5,
+        safetyConfidenceRating: 5,
+        recommendToPeer: true,
+        dailyIncomePrePlatformPaise: 55000,  // ₹550
+        dailyIncomePostPlatformPaise: 85000, // ₹850 (+54.5% improvement)
+        reportedDisputeEncountered: false,
+        verbatimFeedback: 'Voice assistant in Kannada made it very simple to accept jobs without intermediary cuts.',
+        surveyedAt: '2026-11-22T14:30:00.000Z',
+        surveyorName: 'Anand K. (Field Researcher)',
+      },
+    ],
+  ]);
+
+  static listSurveys(pilotProgramId?: string): any[] {
+    const list = Array.from(this.surveys.values());
+    if (pilotProgramId) {
+      return list.filter((s) => s.pilotProgramId === pilotProgramId);
+    }
+    return list;
+  }
+
+  static submitSurvey(data: any): any {
+    const id = `srv_${Date.now()}`;
+    const record = {
+      ...data,
+      id,
+      surveyedAt: new Date().toISOString(),
+    };
+    this.surveys.set(id, record);
+    return record;
+  }
+
+  static getSurveyAggregateMetrics(pilotProgramId?: string): {
+    totalResponses: number;
+    workerResponses: number;
+    employerResponses: number;
+    averageEaseOfUseRating: number;
+    averageWageFairnessRating: number;
+    averageSafetyConfidenceRating: number;
+    recommendationRatePercent: number;
+    averageDailyIncomeLiftPercent: number;
+  } {
+    const surveys = this.listSurveys(pilotProgramId);
+    if (surveys.length === 0) {
+      return {
+        totalResponses: 0,
+        workerResponses: 0,
+        employerResponses: 0,
+        averageEaseOfUseRating: 0,
+        averageWageFairnessRating: 0,
+        averageSafetyConfidenceRating: 0,
+        recommendationRatePercent: 0,
+        averageDailyIncomeLiftPercent: 0,
+      };
+    }
+
+    const workerSurveys = surveys.filter((s) => s.respondentType === 'WORKER');
+    const totalWorkers = workerSurveys.length;
+    let incomeLiftSum = 0;
+    for (const w of workerSurveys) {
+      if (w.dailyIncomePrePlatformPaise > 0) {
+        const lift = ((w.dailyIncomePostPlatformPaise - w.dailyIncomePrePlatformPaise) / w.dailyIncomePrePlatformPaise) * 100;
+        incomeLiftSum += lift;
+      }
+    }
+
+    const avgEase = surveys.reduce((acc, s) => acc + s.easeOfUseRating, 0) / surveys.length;
+    const avgWage = surveys.reduce((acc, s) => acc + s.wageFairnessRating, 0) / surveys.length;
+    const avgSafety = surveys.reduce((acc, s) => acc + s.safetyConfidenceRating, 0) / surveys.length;
+    const recCount = surveys.filter((s) => s.recommendToPeer).length;
+
+    return {
+      totalResponses: surveys.length,
+      workerResponses: workerSurveys.length,
+      employerResponses: surveys.length - totalWorkers,
+      averageEaseOfUseRating: Number(avgEase.toFixed(2)),
+      averageWageFairnessRating: Number(avgWage.toFixed(2)),
+      averageSafetyConfidenceRating: Number(avgSafety.toFixed(2)),
+      recommendationRatePercent: Number(((recCount / surveys.length) * 100).toFixed(1)),
+      averageDailyIncomeLiftPercent: totalWorkers > 0 ? Number((incomeLiftSum / totalWorkers).toFixed(1)) : 0,
+    };
+  }
+}
+
+/**
+ * 3. Business Operations & B2B Lead Management Service (LAUNCH-003)
+ */
+export class BusinessOperationsService {
+  private static leads = new Map<string, any>([
+    [
+      'lead_001',
+      {
+        id: 'lead_001',
+        businessName: 'Shobha Commercial Infra Ltd',
+        contactPerson: 'Suresh Menon (Site General Manager)',
+        contactEmail: 'suresh.m@shobhainfra.example.in',
+        contactPhone: '9845012345',
+        city: 'Bengaluru',
+        industryCategory: 'Commercial Construction',
+        estimatedDailyWorkforceNeeded: 45,
+        tierInterest: 'GROWTH_CONTRACTOR',
+        status: 'PILOT_COMMITTED',
+        notes: 'Interested in digital attendance QR verification and automated contractor timesheets.',
+        createdAt: '2026-11-15T09:00:00.000Z',
+        updatedAt: '2026-11-25T11:30:00.000Z',
+      },
+    ],
+    [
+      'lead_002',
+      {
+        id: 'lead_002',
+        businessName: 'UrbanNest Facilities & Estates',
+        contactPerson: 'Deepa Rao (Operations Director)',
+        contactEmail: 'deepa@urbannest.example.in',
+        contactPhone: '9876543210',
+        city: 'Bengaluru',
+        industryCategory: 'Facility Management',
+        estimatedDailyWorkforceNeeded: 25,
+        tierInterest: 'STARTER_DIRECT',
+        status: 'DEMO_SCHEDULED',
+        notes: 'Requires verified plumbers and electricians with biometric and skill passports.',
+        createdAt: '2026-11-18T14:00:00.000Z',
+        updatedAt: '2026-11-26T16:00:00.000Z',
+      },
+    ],
+  ]);
+
+  static listLeads(): any[] {
+    return Array.from(this.leads.values());
+  }
+
+  static createLead(data: any): any {
+    const id = `lead_${Date.now()}`;
+    const record = {
+      ...data,
+      id,
+      status: 'NEW_INQUIRY',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    this.leads.set(id, record);
+    return record;
+  }
+
+  static updateLeadStatus(
+    leadId: string,
+    status: string,
+    notes?: string
+  ): { success: boolean; lead?: any; error?: string } {
+    const lead = this.leads.get(leadId);
+    if (!lead) return { success: false, error: 'Business lead not found' };
+
+    lead.status = status;
+    if (notes) lead.notes = `${lead.notes ? lead.notes + ' | ' : ''}${notes}`;
+    lead.updatedAt = new Date().toISOString();
+    return { success: true, lead };
+  }
+
+  static getCommercialPricingPlans(): any[] {
+    return [
+      {
+        planCode: 'STARTER_DIRECT',
+        name: 'Household & Micro-Employer Plan',
+        targetAudience: 'Individual households and single-site trade contractors',
+        monthlySubscriptionPaise: 0, // Free listing
+        platformFeeBasisPoints: 500, // 5% take-rate on successfully completed transactions
+        features: [
+          'Hyperlocal verified worker matching (within 5 km)',
+          'Voice Copilot job creation in Kannada, Hindi, and English',
+          'Dynamic QR code digital attendance check-in & check-out',
+          'Emergency SOS button with geofenced live safety telemetry',
+        ],
+      },
+      {
+        planCode: 'GROWTH_CONTRACTOR',
+        name: 'Civil & MEP Contractor Growth Tier',
+        targetAudience: 'Contractors managing 10 to 100 workers across active worksites',
+        monthlySubscriptionPaise: 299900, // ₹2,999/month
+        platformFeeBasisPoints: 350,       // 3.5% transaction commission
+        features: [
+          'Multi-worksite digital geofenced attendance & timesheet engine',
+          'Smart Crew builder with automated skill mix allocation',
+          'Automated overtime calculation with 1.5x statutory multipliers',
+          'Dispute mediation portal with digital audit trails',
+        ],
+      },
+      {
+        planCode: 'ENTERPRISE_CONTROL_TOWER',
+        name: 'Enterprise Workforce Operating System',
+        targetAudience: 'Large infrastructure firms, facility networks, and staffing agencies',
+        monthlySubscriptionPaise: 1499900, // ₹14,999/month
+        platformFeeBasisPoints: 200,        // 2% enterprise volume commission
+        features: [
+          'Full Enterprise Control Tower dashboard with live telemetry',
+          'Predictive multi-city labor demand forecasting and capacity heatmaps',
+          'Automated batch UPI payroll locking and deduplication',
+          'Custom SLA guarantees and dedicated field coordinator support',
+        ],
+      },
+    ];
+  }
+}
+
+/**
+ * 4. Startup Launch Checklist & Four-Eyes Production Gate Service (LAUNCH-004)
+ */
+export class StartupLaunchService {
+  private static checklist = [
+    {
+      code: 'CHK_INFRA_01',
+      category: 'INFRASTRUCTURE',
+      title: 'Automated PostGIS & Redis Failover Verifications',
+      description: 'Postgres pgvector extension active, connection pool validated, and read-replica replication health checked.',
+      isMandatory: true,
+      isPassed: true,
+      verifiedBy: 'DevSecOps Architect',
+      verifiedAt: '2026-11-26T18:00:00.000Z',
+      evidenceNotes: 'Tested via health readiness probes with 3ms DB latency.',
+    },
+    {
+      code: 'CHK_SEC_01',
+      category: 'SECURITY',
+      title: 'Strict RBAC & Monetary Precision Integrity',
+      description: 'Zero floating-point numbers in financial calculations; all wages stored strictly in integer Indian paise.',
+      isMandatory: true,
+      isPassed: true,
+      verifiedBy: 'Security Lead',
+      verifiedAt: '2026-11-26T19:00:00.000Z',
+      evidenceNotes: 'Automated test suite validates 100% paise precision and overflow guards.',
+    },
+    {
+      code: 'CHK_PRIV_01',
+      category: 'SECURITY',
+      title: 'Worker Privacy Jitter & DPDP Act Compliance',
+      description: 'Worker exact home coordinates jittered by 300m-500m on public maps; strict revocable consent enforced.',
+      isMandatory: true,
+      isPassed: true,
+      verifiedBy: 'Privacy Officer',
+      verifiedAt: '2026-11-26T20:00:00.000Z',
+      evidenceNotes: 'Validated in geospatial tracking test suite.',
+    },
+    {
+      code: 'CHK_LEGAL_01',
+      category: 'LEGAL',
+      title: 'Worker Rights Charter & Terms of Service Transparency',
+      description: 'Transparent platform fee disclosure, zero mandatory wage cuts, and clear grievance redressal SLAs.',
+      isMandatory: true,
+      isPassed: true,
+      verifiedBy: 'Legal Counsel',
+      verifiedAt: '2026-11-27T08:00:00.000Z',
+      evidenceNotes: 'Terms of Service, Worker Rights Charter, and Privacy Policy published in docs.',
+    },
+    {
+      code: 'CHK_PROD_01',
+      category: 'PRODUCT',
+      title: 'Multilingual Voice Navigation & Accessible UI',
+      description: 'Full voice guidance across Kannada, Hindi, and English with high-contrast mobile responsiveness.',
+      isMandatory: true,
+      isPassed: true,
+      verifiedBy: 'Product Designer',
+      verifiedAt: '2026-11-27T09:00:00.000Z',
+      evidenceNotes: 'Verified across web application tabs and voice synthesis services.',
+    },
+    {
+      code: 'CHK_OPS_01',
+      category: 'OPERATIONS',
+      title: 'Four-Eyes Dual Sign-Off for Public Staging Pilot',
+      description: 'Mandatory joint sign-off by Lead Engineer and Head of Operations before launching pilot recruitment.',
+      isMandatory: true,
+      isPassed: false,
+      evidenceNotes: 'Awaiting formal dual confirmation.',
+    },
+  ];
+
+  private static auditState = {
+    fourEyesApprovalGranted: false,
+    leadEngineerApprover: undefined as string | undefined,
+    operationsHeadApprover: undefined as string | undefined,
+    approvedAt: undefined as string | undefined,
+  };
+
+  static getAuditStatus(): any {
+    const total = this.checklist.length;
+    const passed = this.checklist.filter((c) => c.isPassed).length;
+    const score = Math.round((passed / total) * 100);
+
+    return {
+      launchReadinessScorePercent: score,
+      totalChecklistCount: total,
+      passedChecklistCount: passed,
+      canInitiatePublicPilot: this.auditState.fourEyesApprovalGranted && score === 100,
+      checklist: this.checklist,
+      ...this.auditState,
+    };
+  }
+
+  static approveLaunchAudit(params: {
+    approverRole: 'LEAD_ENGINEER' | 'OPERATIONS_HEAD';
+    approverName: string;
+    confirmationToken: string;
+    decisionNotes: string;
+  }): { success: boolean; audit: any; error?: string } {
+    if (params.confirmationToken !== 'SIGN_OFF_CONFIRMED') {
+      return { success: false, error: 'Invalid confirmation token. Provide SIGN_OFF_CONFIRMED' };
+    }
+
+    if (params.approverRole === 'LEAD_ENGINEER') {
+      this.auditState.leadEngineerApprover = params.approverName;
+    } else if (params.approverRole === 'OPERATIONS_HEAD') {
+      this.auditState.operationsHeadApprover = params.approverName;
+    }
+
+    if (this.auditState.leadEngineerApprover && this.auditState.operationsHeadApprover) {
+      this.auditState.fourEyesApprovalGranted = true;
+      this.auditState.approvedAt = new Date().toISOString();
+      const opsItem = this.checklist.find((c) => c.code === 'CHK_OPS_01');
+      if (opsItem) {
+        opsItem.isPassed = true;
+        opsItem.verifiedBy = `${this.auditState.leadEngineerApprover} & ${this.auditState.operationsHeadApprover}`;
+        opsItem.verifiedAt = this.auditState.approvedAt;
+        opsItem.evidenceNotes = `Dual approval verified. Notes: ${params.decisionNotes}`;
+      }
+    }
+
+    return { success: true, audit: this.getAuditStatus() };
+  }
+}
+
+
 
 
 

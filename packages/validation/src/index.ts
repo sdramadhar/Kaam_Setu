@@ -1029,6 +1029,71 @@ export const UpdateRateLimitPolicySchema = z.object({
   blockDurationSeconds: z.number().int().min(10).max(86400),
 });
 
+// ========================================================
+// PHASE 14: STARTUP LAUNCH, PILOT & BUSINESS OPERATIONS
+// ========================================================
+
+export const CreatePilotProgramSchema = z.object({
+  code: z.string().min(3).max(32),
+  name: z.string().min(5).max(128),
+  location: z.string().min(3).max(128),
+  cohort: z.enum([
+    'BENGALURU_KORAMANGALA_CONSTRUCTION',
+    'BENGALURU_HSR_DOMESTIC_FACILITIES',
+    'BENGALURU_WHITEFIELD_LOGISTICS',
+    'MUMBAI_THANE_ELECTRICAL',
+  ]),
+  targetWorkers: z.number().int().min(5).max(5000).default(50),
+  targetEmployers: z.number().int().min(2).max(1000).default(10),
+  startDate: z.string(),
+  endDate: z.string(),
+  leadCoordinator: z.string().min(2).max(128),
+  notes: z.string().max(1000).optional(),
+});
+
+export const SubmitFieldSurveySchema = z.object({
+  pilotProgramId: z.string(),
+  respondentType: z.enum(['WORKER', 'EMPLOYER', 'CONTRACTOR', 'COMMUNITY_LEADER']),
+  respondentId: z.string().optional(),
+  respondentName: z.string().min(2).max(128).optional(),
+  primaryTrade: z.string().optional(),
+  languageUsed: z.enum(['hi', 'kn', 'en']).default('en'),
+  easeOfUseRating: z.number().int().min(1).max(5),
+  wageFairnessRating: z.number().int().min(1).max(5),
+  safetyConfidenceRating: z.number().int().min(1).max(5),
+  recommendToPeer: z.boolean().default(true),
+  dailyIncomePrePlatformPaise: z.number().int().min(0).max(2000000).default(50000),
+  dailyIncomePostPlatformPaise: z.number().int().min(0).max(2000000).default(65000),
+  reportedDisputeEncountered: z.boolean().default(false),
+  verbatimFeedback: z.string().min(3).max(2000),
+  surveyorName: z.string().min(2).max(128),
+});
+
+export const CreateBusinessLeadSchema = z.object({
+  businessName: z.string().min(2).max(160),
+  contactPerson: z.string().min(2).max(128),
+  contactEmail: z.string().email(),
+  contactPhone: PhoneNumberSchema,
+  city: z.string().min(2).max(64).default('Bengaluru'),
+  industryCategory: z.string().min(2).max(64),
+  estimatedDailyWorkforceNeeded: z.number().int().min(1).max(10000).default(5),
+  tierInterest: z.enum(['STARTER_DIRECT', 'GROWTH_CONTRACTOR', 'ENTERPRISE_CONTROL_TOWER']).default('STARTER_DIRECT'),
+  notes: z.string().max(1000).optional(),
+});
+
+export const UpdateBusinessLeadStatusSchema = z.object({
+  status: z.enum(['NEW_INQUIRY', 'CONTACTED', 'DEMO_SCHEDULED', 'PILOT_COMMITTED', 'ACTIVE_PARTNER', 'CHURNED']),
+  notes: z.string().max(1000).optional(),
+});
+
+export const ApproveLaunchAuditSchema = z.object({
+  approverRole: z.enum(['LEAD_ENGINEER', 'OPERATIONS_HEAD']),
+  approverName: z.string().min(2).max(128),
+  confirmationToken: z.string().min(6),
+  decisionNotes: z.string().min(5).max(1000),
+});
+
+
 
 
 
