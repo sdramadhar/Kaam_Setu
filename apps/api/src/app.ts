@@ -169,6 +169,9 @@ import {
   FieldSurveyService,
   BusinessOperationsService,
   StartupLaunchService,
+  KaamSetuLaunchOS,
+  KaamSetuBusinessOS,
+  KaamSetuGrowthOS,
 } from '../../../packages/provider-adapters/src/index.ts';
 
 
@@ -4273,6 +4276,82 @@ export function createApp() {
     const result = StartupLaunchService.approveLaunchAudit(parse.data);
     if (!result.success) return res.status(400).json({ error: result.error });
     return res.json(result.audit);
+  });
+
+  // ========================================================
+  // PHASE 19: KAAMSETU LAUNCHOS, BUSINESSOS, GROWTHOS APIS
+  // ========================================================
+
+  // 12. KaamSetu LaunchOS: Get Centralized Startup Launch State & Checklist
+  app.get('/api/v1/launchos/status', authenticate, (_req: Request, res: Response) => {
+    const status = KaamSetuLaunchOS.getLaunchState();
+    return res.json(status);
+  });
+
+  // 13. KaamSetu LaunchOS: Controlled State Transition
+  app.post('/api/v1/launchos/transition', authenticate, (req: Request, res: Response) => {
+    const { toState, authorizedBy, reason } = req.body || {};
+    if (!toState || !authorizedBy || !reason) {
+      return res.status(400).json({ error: 'toState, authorizedBy, and reason are required' });
+    }
+
+    const result = KaamSetuLaunchOS.transitionState({ toState, authorizedBy, reason });
+    if (!result.success) return res.status(400).json({ error: result.error });
+    return res.json(result);
+  });
+
+  // 14. KaamSetu BusinessOS: List Commercial Subscription Plans
+  app.get('/api/v1/businessos/plans', (_req: Request, res: Response) => {
+    const plans = KaamSetuBusinessOS.listPlans();
+    return res.json(plans);
+  });
+
+  // 15. KaamSetu BusinessOS: Get or Create Subscription
+  app.get('/api/v1/businessos/subscriptions/:employerId', authenticate, (req: Request, res: Response) => {
+    const sub = KaamSetuBusinessOS.getSubscription(req.params.employerId);
+    return res.json(sub);
+  });
+
+  // 16. KaamSetu BusinessOS: Subscribe to Plan (Sandbox Idempotent)
+  app.post('/api/v1/businessos/subscriptions', authenticate, (req: Request, res: Response) => {
+    const { employerId, planId, idempotencyKey } = req.body || {};
+    if (!employerId || !planId) {
+      return res.status(400).json({ error: 'employerId and planId are required' });
+    }
+
+    const result = KaamSetuBusinessOS.subscribe({ employerId, planId, idempotencyKey });
+    if (!result.success) return res.status(400).json({ error: result.error });
+    return res.status(201).json(result.subscription);
+  });
+
+  // 17. KaamSetu GrowthOS: Multi-City Market Operations
+  app.get('/api/v1/growthos/markets', (_req: Request, res: Response) => {
+    const markets = KaamSetuGrowthOS.listMarkets();
+    return res.json(markets);
+  });
+
+  // 18. KaamSetu GrowthOS: Update City Market State
+  app.patch('/api/v1/growthos/markets/:cityCode/status', authenticate, (req: Request, res: Response) => {
+    const { status, authorizedBy } = req.body || {};
+    if (!status || !authorizedBy) {
+      return res.status(400).json({ error: 'status and authorizedBy are required' });
+    }
+
+    const result = KaamSetuGrowthOS.updateMarketStatus(req.params.cityCode, status, authorizedBy);
+    if (!result.success) return res.status(400).json({ error: result.error });
+    return res.json(result.market);
+  });
+
+  // 19. KaamSetu GrowthOS: Growth Attribution & Funnel Metrics
+  app.get('/api/v1/growthos/funnel', authenticate, (_req: Request, res: Response) => {
+    const funnel = KaamSetuGrowthOS.getGrowthAttributionFunnel();
+    return res.json(funnel);
+  });
+
+  // 20. Founder Intelligence Dashboard
+  app.get('/api/v1/founder/intelligence', authenticate, (_req: Request, res: Response) => {
+    const metrics = KaamSetuGrowthOS.getFounderIntelligenceMetrics();
+    return res.json(metrics);
   });
 
   return app;
