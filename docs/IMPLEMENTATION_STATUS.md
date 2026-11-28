@@ -271,9 +271,11 @@
 | **IDENTITY-001**| Offline Admin Account Bootstrap CLI| 🟢 Verified Locally | Provision superadmin credentials via `scripts/bootstrap-admin.ts` with PBKDF2-HMAC-SHA512 | Zero public admin registration |
 | **REALDATA-001**| Zero Demo Data Policy Enforcement  | 🟢 Verified Locally | Purged all hardcoded mock worker cards and fake reviews in production paths | Authentic empty states rendered |
 | **RBAC-001**  | Administrative API Login & Guard     | 🟢 Verified Locally | Added `/api/v1/auth/admin/login` verifying against `administrators.json` | 100% regression test pass (150/150) |
-| **CSS-001**   | Deterministic Stylesheet Delivery    | 🟢 Verified Locally | Next.js App Router route de-duplication and compiled CSS 200 OK | Verified in browser network audit |
+| **CSS-001**   | Deterministic Stylesheet Delivery    | 🟢 Verified Locally | Production Next.js server serves 200 OK CSS bundle (`27bc7a5554f99062.css`) | Verified in Chrome & Playwright |
 | **AUTH-005**  | Zero Prefilled Credentials Policy   | 🟢 Verified Locally | Purged hardcoded default numbers, passwords, and test OTP notices | Clean empty inputs & live OTP |
 | **UI-001**    | Multi-Portal Marketplace Refinement  | 🟢 Verified Locally | Forest green (#103F32) design system with Indic language toggle | Responsive across mobile and desktop |
+| **VIS-001**   | Computed Style Visual Regression     | 🟢 Verified Locally | 4 automated tests in `visual_regression.test.mjs` asserting computed RGB styles | 100% test pass (154/154) |
+| **SCRN-001**  | Real Browser Evidence Screenshots    | 🟢 Verified Locally | 8 real desktop & mobile PNG screenshots in `docs/evidence/phase-22-recovery/` | Verified on localhost:3001 |
 
 ---
 

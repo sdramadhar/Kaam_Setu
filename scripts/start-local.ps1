@@ -1,4 +1,4 @@
-# ========================================================
+﻿# ========================================================
 # Kaam Setu (काम सेतु) — One-Command Startup Script (Windows)
 # ========================================================
 Write-Host "========================================================" -ForegroundColor Cyan
@@ -26,7 +26,7 @@ if (Test-Path "services/ai-engine/.venv/Scripts/python.exe") {
 
 # 5. Start Next.js Frontend (Port 3001)
 Write-Host "[*] Starting Next.js Web Frontend on http://localhost:3001..." -ForegroundColor Yellow
-$webProcess = Start-Process -FilePath "pnpm" -ArgumentList "--filter", "@shramsetu/web", "dev" -PassThru -WindowStyle Normal
+$webProcess = Start-Process -FilePath "pnpm" -ArgumentList "--filter", "@shramsetu/web", "start" -PassThru -WindowStyle Normal
 
 Write-Host "========================================================" -ForegroundColor Cyan
 Write-Host " Kaam Setu Services Active & Reachable:" -ForegroundColor Green
