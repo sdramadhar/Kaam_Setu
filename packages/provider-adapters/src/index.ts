@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+export * from './sms-gateway.ts';
+import { getSmsGateway, normalizeIndianPhoneNumber } from './sms-gateway.ts';
 import type {
   GeoPoint,
   IOtpProvider,
@@ -147,21 +149,34 @@ export class SecureOtpProvider implements IOtpProvider {
   }
 
   /**
-   * Generates a cryptographically secure 6-digit OTP and dispatches challenge
+   * Generates a cryptographically secure 6-digit OTP and dispatches challenge via configured SMS Gateway
    */
   async generateAndSendOtp(
     phoneNumber: string,
     purpose: string = 'LOGIN'
-  ): Promise<{ challengeId: string; expiresAt: Date; resendAvailableAt: Date }> {
+  ): Promise<{ challengeId: string; expiresAt: Date; resendAvailableAt: Date; providerMessageId?: string }> {
     const rateCheck = SecureOtpProvider.isRateLimited(phoneNumber);
     if (rateCheck.limited) {
       throw new Error(`Rate limit exceeded. Please try again after ${rateCheck.retryAfterSec} seconds.`);
     }
 
-    const isDev = process.env.NODE_ENV !== 'production';
-    const otpCode = isDev
-      ? SYSTEM_CONFIG.AUTH.DEV_SANDBOX_OTP
-      : crypto.randomInt(100000, 999999).toString();
+    // Always generate a cryptographically strong 6-digit random code
+    const otpCode = crypto.randomInt(100000, 999999).toString();
+
+    // Invalidate any previous unconsumed challenges for this phone number
+    for (const [id, rec] of SecureOtpProvider.challenges.entries()) {
+      if (rec.phoneNumber === phoneNumber && !rec.isConsumed) {
+        rec.isConsumed = true;
+        SecureOtpProvider.challenges.delete(id);
+      }
+    }
+
+    // Dispatch via configured SMS Gateway (MSG91, Twilio, or Sandbox)
+    const smsGateway = getSmsGateway();
+    const dispatchResult = await smsGateway.sendOtp(phoneNumber, otpCode);
+    if (!dispatchResult.success) {
+      throw new Error(dispatchResult.error || 'Failed to dispatch SMS challenge via telco gateway');
+    }
 
     const salt = crypto.randomBytes(16).toString('hex');
     const otpHash = SecureOtpProvider.hashOtp(otpCode, salt);
@@ -192,6 +207,7 @@ export class SecureOtpProvider implements IOtpProvider {
       challengeId,
       expiresAt: new Date(expiresAt),
       resendAvailableAt: new Date(resendAvailableAt),
+      providerMessageId: dispatchResult.providerMessageId,
     };
   }
 
@@ -203,15 +219,16 @@ export class SecureOtpProvider implements IOtpProvider {
     phoneNumber: string,
     code: string
   ): Promise<{ success: boolean; message?: string }> {
-    const isDev = process.env.NODE_ENV !== 'production';
-
-    // Development sandbox standard bypass (only in non-production)
-    if (isDev && code === SYSTEM_CONFIG.AUTH.DEV_SANDBOX_OTP) {
-      return { success: true, message: 'Sandbox OTP accepted' };
+    const record = SecureOtpProvider.challenges.get(challengeId);
+    if (!record) {
+      return { success: false, message: 'Invalid or expired OTP session' };
     }
 
-    const record = SecureOtpProvider.challenges.get(challengeId);
-    if (!record || record.phoneNumber !== phoneNumber) {
+    // Normalize phone number to match the 10-digit format stored by PhoneNumberSchema or E.164
+    const cleanPhone = phoneNumber.replace(/\D/g, '').slice(-10);
+    const recordPhone = (record.phoneNumber || '').replace(/\D/g, '').slice(-10);
+
+    if (cleanPhone !== recordPhone) {
       return { success: false, message: 'Invalid or expired OTP session' };
     }
 
@@ -244,6 +261,7 @@ export class SecureOtpProvider implements IOtpProvider {
 
     if (isValid) {
       record.isConsumed = true;
+      SecureOtpProvider.challenges.delete(challengeId); // Invalidate immediately upon successful verification
       return { success: true };
     }
 

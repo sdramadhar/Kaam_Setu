@@ -280,6 +280,7 @@
 | **ROUTE-404-1**| Customer Registration 404 Recovery   | 🟢 Verified Locally | Restored `/customer/register` route in static compilation manifest | HTTP 200 confirmed |
 | **JSON-ERR-01**| Express Global JSON Error Handler   | 🟢 Verified Locally | Intercepts malformed inputs and guarantees structured JSON errors | Verified with malformed JSON |
 | **SCRN-002**  | Complete Phase 23 Evidence Suite     | 🟢 Verified Locally | 16 full-page screenshots captured in `docs/evidence/phase-23/` | 100% route coverage |
+| **AUTH-SMS**  | Real Mobile OTP & SMS Gateway Recovery | 🟡 Pending Gateway Keys / Physical Validation | MSG91 (DLT) & Twilio Gateway Adapters implemented; Cryptographic OTP generation & verification verified; physical SMS delivery awaits founder API keys | Documented in `docs/REAL_SMS_PROVIDER_SETUP.md` |
 
 ---
 

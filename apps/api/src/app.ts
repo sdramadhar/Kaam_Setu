@@ -496,14 +496,18 @@ export function createApp() {
     if (!parse.success) {
       return res.status(400).json({ error: parse.error.format() });
     }
-    const challenge = await otpProvider.generateAndSendOtp(parse.data.phoneNumber, parse.data.purpose);
-    return res.status(200).json({
-      success: true,
-      message: 'OTP challenge generated successfully',
-      challengeId: challenge.challengeId,
-      expiresInSeconds: 180,
-      resendCooldownSeconds: 60,
-    });
+    try {
+      const challenge = await otpProvider.generateAndSendOtp(parse.data.phoneNumber, parse.data.purpose);
+      return res.status(200).json({
+        success: true,
+        message: 'OTP challenge generated successfully',
+        challengeId: challenge.challengeId,
+        expiresInSeconds: 180,
+        resendCooldownSeconds: 60,
+      });
+    } catch (err: any) {
+      return res.status(429).json({ error: err.message || 'OTP request throttled' });
+    }
   });
 
   app.post('/api/v1/auth/otp/verify', async (req: Request, res: Response) => {
@@ -521,20 +525,26 @@ export function createApp() {
     }
     let user = users.find((u) => u.phoneNumber === parse.data.phoneNumber);
     if (!user) {
+      // Determine requested primary role if passed in body or default
+      const requestedRole = (req.body.role === 'CUSTOMER' || req.body.role === 'EMPLOYER')
+        ? UserRole.EMPLOYER
+        : UserRole.WORKER;
+
       user = {
         id: `usr-${Date.now()}`,
         phoneNumber: parse.data.phoneNumber,
-        fullName: 'New User',
-        preferredLanguage: 'en',
-        primaryRole: UserRole.WORKER,
+        fullName: req.body.fullName || 'Registered User',
+        preferredLanguage: req.body.preferredLanguage || 'en',
+        primaryRole: requestedRole,
         isActive: true,
         isSuspended: false,
-        onboardingCompleted: false,
-        onboardingStep: 'ROLE_SELECTION',
+        onboardingCompleted: true,
+        onboardingStep: 'COMPLETED',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
       users.push(user);
+      usersRepo.save(user);
     }
     const session = await sessionManager.createSession(
       user.id,

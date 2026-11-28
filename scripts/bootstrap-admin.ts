@@ -36,7 +36,7 @@ if (!VALID_ROLES.includes(role)) {
 // Generate secure salt and hash password
 const salt = crypto.randomBytes(16).toString('hex');
 const defaultPassword = 'AdminSecret@' + crypto.randomInt(100000, 999999);
-const passwordHash = crypto.pbkdf2Sync(defaultPassword, salt, 10000, 64, 'sha512').toString('hex');
+const passwordHash = crypto.pbkdf2Sync(defaultPassword, salt, 100000, 64, 'sha512').toString('hex');
 
 const adminRecord = {
   id: `admin_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
