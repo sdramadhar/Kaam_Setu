@@ -1,35 +1,35 @@
-# Kaam Setu (काम सेतु) — Founder Manual Testing Runbook
-
-**Test Goal:** Verify the complete employment lifecycle from worker onboarding to job booking and timesheet settlement.
+# FOUNDER MANUAL TESTING & VERIFICATION GUIDE
+**Product:** Kaam Setu (काम सेतु / ಕೆಲಸ ಸೇತು)  
+**Milestone:** Phase 23 Verified Local Marketplace Checkpoint  
 
 ---
 
-## 1. Step-by-Step Test Procedure
+## 1. Verified Local Service URLs
 
-### Step 1: Worker Onboarding & Job Discovery
-1. Open [http://localhost:3000](http://localhost:3000) in your browser.
-2. Select preferred language (English, हिन्दी, or ಕನ್ನಡ).
-3. Log in with worker phone `9845012345` and OTP `777888`.
-4. Inspect the Worker Dashboard: view trade skills (Masonry), daily wage expectation, and nearby jobs within 10 km.
-5. Notice the **Net Earnings Optimizer**: shows offered wage minus bus transit fare.
+- **Public Marketing Website:** [http://localhost:3001/](http://localhost:3001/)
+- **Worker Portal:** [http://localhost:3001/worker/login](http://localhost:3001/worker/login)
+- **Worker Registration:** [http://localhost:3001/worker/register](http://localhost:3001/worker/register)
+- **Customer Portal:** [http://localhost:3001/customer/login](http://localhost:3001/customer/login)
+- **Customer Registration:** [http://localhost:3001/customer/register](http://localhost:3001/customer/register)
+- **Admin Command Center:** [http://localhost:3001/admin/login](http://localhost:3001/admin/login)
+- **Backend API Health:** [http://localhost:4000/api/v1/health](http://localhost:4000/api/v1/health)
 
-### Step 2: Employer Job Posting & Offer
-1. Switch to the Employer view on the top navigation.
-2. Log in with employer phone `9845098765` and OTP `777888`.
-3. Open "Post a Job" -> Fill in title, trade (Masonry), worksite (Whitefield), and daily wage ₹950 (95,000 paise).
-4. Review submitted applicant Ramesh Kumar -> Tap "Issue Offer".
+---
 
-### Step 3: Acceptance & Digital Work Agreement
-1. Return to the Worker view -> See notification of received offer.
-2. Review terms -> Tap "Accept Offer".
-3. Verify that an immutable Digital Work Agreement is generated with a cryptographic SHA-256 checksum.
+## 2. Step-by-Step Founder Verification
 
-### Step 4: Live Journey Tracking & Arrival
-1. Worker taps "Start Journey".
-2. Employer opens the **Control Tower** view to observe the en-route status and dynamic ETA.
-3. Simulate worksite arrival -> Verify geofence arrival punch within 75m perimeter.
+### Step 1: Verify Customer Registration
+1. Open Google Chrome and visit `http://localhost:3001/customer/register`.
+2. Confirm the page renders cleanly with input fields for Contact Name, Mobile Phone, and Account Type.
+3. Submit the form to verify navigation to `/customer/dashboard`.
 
-### Step 5: Timesheet & Financial Settlement
-1. Employer opens timesheets -> Reviews 8-hour shift + 1 hour overtime.
-2. Verify overtime is computed at 1.5x in integer paise.
-3. Tap "Approve Timesheet" -> Verify double-entry ledger entry is created with zero balance discrepancy.
+### Step 2: Verify Worker Login Challenge
+1. Open `http://localhost:3001/worker/login`.
+2. Enter any 10-digit mobile number (e.g. `9845012345`).
+3. Click **"Send OTP"**.
+4. Confirm the challenge is received and the form transitions to the 6-digit OTP view with countdown without any `<!DOCTYPE>` JSON errors.
+
+### Step 3: Verify Administrator Authentication
+1. Open `http://localhost:3001/admin/login`.
+2. Enter your superadmin email (`founder@kaamsetu.in`) and the password created during bootstrap CLI setup.
+3. Submit to access the platform Command Center.

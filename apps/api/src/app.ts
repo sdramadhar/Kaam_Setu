@@ -4396,5 +4396,16 @@ export function createApp() {
     return res.json(metrics);
   });
 
+  // Global Error Handler guaranteeing JSON responses across all 4xx/5xx errors
+  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+    const status = err.status || err.statusCode || 500;
+    const message = err.message || 'Internal server error';
+    return res.status(status).json({
+      error: message,
+      code: err.code || 'API_ERROR',
+      status,
+    });
+  });
+
   return app;
 }

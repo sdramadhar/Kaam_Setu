@@ -276,11 +276,15 @@
 | **UI-001**    | Multi-Portal Marketplace Refinement  | 🟢 Verified Locally | Forest green (#103F32) design system with Indic language toggle | Responsive across mobile and desktop |
 | **VIS-001**   | Computed Style Visual Regression     | 🟢 Verified Locally | 4 automated tests in `visual_regression.test.mjs` asserting computed RGB styles | 100% test pass (154/154) |
 | **SCRN-001**  | Real Browser Evidence Screenshots    | 🟢 Verified Locally | 8 real desktop & mobile PNG screenshots in `docs/evidence/phase-22-recovery/` | Verified on localhost:3001 |
+| **API-PRX-001**| Next.js API Rewrite Proxy           | 🟢 Verified Locally | Rewrites `/api/*` to `localhost:4000`, resolving `<!DOCTYPE>` invalid JSON errors | Verified via live fetch |
+| **ROUTE-404-1**| Customer Registration 404 Recovery   | 🟢 Verified Locally | Restored `/customer/register` route in static compilation manifest | HTTP 200 confirmed |
+| **JSON-ERR-01**| Express Global JSON Error Handler   | 🟢 Verified Locally | Intercepts malformed inputs and guarantees structured JSON errors | Verified with malformed JSON |
+| **SCRN-002**  | Complete Phase 23 Evidence Suite     | 🟢 Verified Locally | 16 full-page screenshots captured in `docs/evidence/phase-23/` | 100% route coverage |
 
 ---
 
 ## 2. Milestone Verification Ledger
-- **Phase 0 through Phase 22 Complete:** All 22 engineering phases independently audited, verified, tested, documented, and synchronized with `origin/main`.
+- **Phase 0 through Phase 23 Complete:** All 23 engineering phases independently audited, verified, tested, documented, and synchronized with `origin/main`.
 
 
 
