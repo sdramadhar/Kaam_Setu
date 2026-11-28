@@ -166,5 +166,19 @@
     "expiresAt": "2026-11-29T03:08:02.257Z",
     "confirmedAt": "2026-11-28T03:08:02.257Z",
     "createdAt": "2026-11-28T03:08:02.257Z"
+  },
+  {
+    "id": "book-1795837372266",
+    "jobId": "job-1795837372224",
+    "workerId": "usr-ramesh-01",
+    "employerId": "emp-vikram-01",
+    "status": "CONFIRMED",
+    "idempotencyKey": "idemp_offer_offer-1795837372251",
+    "agreedWagePaise": 95000,
+    "slotStartTime": "2026-12-05T08:30:00Z",
+    "slotEndTime": "2026-11-28T11:42:52.266Z",
+    "expiresAt": "2026-11-29T03:42:52.266Z",
+    "confirmedAt": "2026-11-28T03:42:52.266Z",
+    "createdAt": "2026-11-28T03:42:52.266Z"
   }
 ]

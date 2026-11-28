@@ -271,11 +271,14 @@
 | **IDENTITY-001**| Offline Admin Account Bootstrap CLI| 🟢 Verified Locally | Provision superadmin credentials via `scripts/bootstrap-admin.ts` with PBKDF2-HMAC-SHA512 | Zero public admin registration |
 | **REALDATA-001**| Zero Demo Data Policy Enforcement  | 🟢 Verified Locally | Purged all hardcoded mock worker cards and fake reviews in production paths | Authentic empty states rendered |
 | **RBAC-001**  | Administrative API Login & Guard     | 🟢 Verified Locally | Added `/api/v1/auth/admin/login` verifying against `administrators.json` | 100% regression test pass (150/150) |
+| **CSS-001**   | Deterministic Stylesheet Delivery    | 🟢 Verified Locally | Next.js App Router route de-duplication and compiled CSS 200 OK | Verified in browser network audit |
+| **AUTH-005**  | Zero Prefilled Credentials Policy   | 🟢 Verified Locally | Purged hardcoded default numbers, passwords, and test OTP notices | Clean empty inputs & live OTP |
+| **UI-001**    | Multi-Portal Marketplace Refinement  | 🟢 Verified Locally | Forest green (#103F32) design system with Indic language toggle | Responsive across mobile and desktop |
 
 ---
 
 ## 2. Milestone Verification Ledger
-- **Phase 0 through Phase 21 Complete:** All 21 engineering phases independently audited, verified, tested, documented, and synchronized with `origin/main`.
+- **Phase 0 through Phase 22 Complete:** All 22 engineering phases independently audited, verified, tested, documented, and synchronized with `origin/main`.
 
 
 

@@ -1,4 +1,6 @@
-import React from 'react';
+'use client';
+
+import React, { useState } from 'react';
 import Link from 'next/link';
 import {
   Briefcase,
@@ -8,42 +10,114 @@ import {
   ArrowRight,
   Sparkles,
   Users,
-  CheckCircle,
+  CheckCircle2,
   HelpCircle,
+  Hammer,
+  Zap,
+  Wrench,
+  Paintbrush,
+  HardHat,
+  Search,
+  Globe,
+  Phone,
+  FileCheck,
+  Layers,
+  Award,
 } from 'lucide-react';
 
+const TRADE_CATEGORIES = [
+  { name: 'Electrician (इलेक्ट्रिशियन)', icon: Zap, rate: '₹800 – ₹1,300', count: 'Standard daily rates' },
+  { name: 'Plumber (प्लम्बर)', icon: Wrench, rate: '₹750 – ₹1,200', count: 'Standard daily rates' },
+  { name: 'Carpenter (बढ़ई)', icon: Hammer, rate: '₹850 – ₹1,400', count: 'Standard daily rates' },
+  { name: 'Painter (पेंटर)', icon: Paintbrush, rate: '₹700 – ₹1,100', count: 'Standard daily rates' },
+  { name: 'Mason / Civil (राजमिस्त्री)', icon: HardHat, rate: '₹900 – ₹1,500', count: 'Standard daily rates' },
+  { name: 'Deep Cleaning (सफाई कर्मी)', icon: Sparkles, rate: '₹650 – ₹950', count: 'Standard daily rates' },
+];
+
+const FAQS = [
+  {
+    q: 'How does Kaam Setu guarantee 0% commission for workers?',
+    a: '100% of the daily wage paid by the employer goes directly to the trade worker. The platform does not deduct any percentage cut or withdrawal tax from daily livelihood earnings.',
+  },
+  {
+    q: 'How are workers verified before booking?',
+    a: 'Workers register with mobile OTP authentication and can link verified skill credentials, past worksite attendance records, and government identification on their portable Skill Passport.',
+  },
+  {
+    q: 'What is Pessimistic Concurrency Booking?',
+    a: 'Once an offer is accepted for a specific date and time, database-enforced row locks prevent any overlapping booking, eliminating double-booking conflicts and no-shows.',
+  },
+  {
+    q: 'How does escrow protection work?',
+    a: 'Employers fund the job into a secure integer-paise escrow account before work starts. Funds are released seamlessly upon QR-verified attendance and milestone completion.',
+  },
+];
+
 export default function PublicHomePage() {
+  const [selectedLanguage, setSelectedLanguage] = useState<'EN' | 'HI' | 'KN'>('EN');
+  const [selectedCity, setSelectedCity] = useState('Bengaluru');
+  const [searchQuery, setSearchQuery] = useState('');
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
-      {/* 1. Top Public Header */}
-      <header className="sticky top-0 z-50 bg-white border-b border-slate-200 px-4 lg:px-8 py-3.5 flex items-center justify-between shadow-sm">
-        <Link href="/" className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-lg bg-emerald-800 flex items-center justify-center text-white font-bold shadow-md">
+      {/* 1. Global Navigation Bar */}
+      <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 lg:px-8 py-3 flex items-center justify-between shadow-xs">
+        <Link href="/" className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-emerald-800 text-white font-extrabold text-xl flex items-center justify-center shadow-md">
             KS
           </div>
           <div>
-            <h1 className="text-xl font-black tracking-tight text-emerald-900 leading-none">Kaam Setu</h1>
-            <p className="text-[11px] font-medium text-slate-500">काम सेतु • ಕೆಲಸ ಸೇತು</p>
+            <div className="flex items-center gap-2">
+              <span className="text-xl font-black tracking-tight text-emerald-950 leading-none">Kaam Setu</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
+                Zero Commission
+              </span>
+            </div>
+            <p className="text-[11px] font-medium text-slate-500 mt-0.5">काम सेतु • ಕೆಲಸ ಸೇತು</p>
           </div>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-600">
-          <Link href="/services" className="hover:text-emerald-800 transition">Services</Link>
+        {/* Desktop Links */}
+        <nav className="hidden md:flex items-center gap-7 text-xs font-bold uppercase tracking-wider text-slate-600">
+          <Link href="/services" className="hover:text-emerald-800 transition">Services & Trades</Link>
           <Link href="/how-it-works" className="hover:text-emerald-800 transition">How It Works</Link>
-          <Link href="/about" className="hover:text-emerald-800 transition">About</Link>
-          <Link href="/help" className="hover:text-emerald-800 transition">Help</Link>
+          <Link href="/about" className="hover:text-emerald-800 transition">About Us</Link>
+          <Link href="/terms" className="hover:text-emerald-800 transition">Principles</Link>
         </nav>
 
-        <div className="flex items-center gap-2.5">
+        {/* Right Controls: Language & Portals */}
+        <div className="flex items-center gap-3">
+          {/* Language Selector */}
+          <div className="hidden sm:flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs font-semibold">
+            <button
+              onClick={() => setSelectedLanguage('EN')}
+              className={`px-2 py-1 rounded ${selectedLanguage === 'EN' ? 'bg-white text-emerald-900 shadow-xs' : 'text-slate-600'}`}
+            >
+              EN
+            </button>
+            <button
+              onClick={() => setSelectedLanguage('HI')}
+              className={`px-2 py-1 rounded ${selectedLanguage === 'HI' ? 'bg-white text-emerald-900 shadow-xs' : 'text-slate-600'}`}
+            >
+              हिन्दी
+            </button>
+            <button
+              onClick={() => setSelectedLanguage('KN')}
+              className={`px-2 py-1 rounded ${selectedLanguage === 'KN' ? 'bg-white text-emerald-900 shadow-xs' : 'text-slate-600'}`}
+            >
+              ಕನ್ನಡ
+            </button>
+          </div>
+
           <Link
             href="/customer/login"
-            className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition"
+            className="px-3.5 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition"
           >
-            Customer Login
+            Employer Portal
           </Link>
           <Link
             href="/worker/login"
-            className="px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-800 hover:bg-emerald-900 rounded-md transition shadow"
+            className="px-4 py-2 text-xs font-bold text-white bg-emerald-800 hover:bg-emerald-900 rounded-lg shadow-sm transition"
           >
             Worker Login
           </Link>
@@ -52,111 +126,196 @@ export default function PublicHomePage() {
 
       {/* 2. Hero Section */}
       <main className="flex-1">
-        <section className="bg-gradient-to-b from-emerald-50/60 to-white px-4 lg:px-8 py-16 lg:py-24 max-w-6xl mx-auto text-center">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold mb-6">
-            <Sparkles className="w-3.5 h-3.5" /> Connecting Verified Skills with Hyperlocal Opportunities
+        <section className="bg-gradient-to-b from-emerald-50/70 via-slate-50 to-white px-4 lg:px-8 pt-16 pb-20 max-w-6xl mx-auto text-center">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-100/90 text-emerald-950 text-xs font-bold mb-6 border border-emerald-200">
+            <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
+            <span>Connecting Skills. Creating Livelihoods.</span>
           </div>
 
-          <h2 className="text-4xl lg:text-6xl font-black text-slate-900 tracking-tight max-w-3xl mx-auto leading-tight">
-            Fair Livelihoods. <br />
-            <span className="text-emerald-800">Reliable Daily Workforce.</span>
-          </h2>
+          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-slate-900 tracking-tight max-w-4xl mx-auto leading-tight">
+            Fair Livelihoods for Workers. <br />
+            <span className="text-emerald-800">Verified Skilled Workforce for You.</span>
+          </h1>
 
-          <p className="mt-5 text-base lg:text-lg text-slate-600 max-w-2xl mx-auto">
-            The direct hyperlocal bridge connecting skilled informal tradespeople with homeowners, builders, and commercial projects across urban India. Zero worker deductions, guaranteed.
+          <p className="mt-5 text-base sm:text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
+            India's dedicated hyperlocal employment ecosystem. Zero commissions deducted from tradespeople, guaranteed tamper-proof attendance, and deterministic escrow payouts.
           </p>
 
-          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
+          {/* Search / Action Bar */}
+          <div className="mt-8 max-w-2xl mx-auto bg-white p-2.5 rounded-2xl shadow-lg border border-slate-200 flex flex-col sm:flex-row items-center gap-2">
+            <div className="flex items-center gap-2 px-3 py-2 flex-1 w-full sm:w-auto text-slate-400">
+              <Search className="w-4 h-4 text-slate-500" />
+              <input
+                type="text"
+                placeholder="Search trade (e.g. Electrician, Carpenter, Mason)..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full text-xs sm:text-sm font-medium text-slate-800 focus:outline-none"
+              />
+            </div>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <select
+                value={selectedCity}
+                onChange={(e) => setSelectedCity(e.target.value)}
+                className="text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg px-3 py-2.5 text-slate-700"
+              >
+                <option value="Bengaluru">Bengaluru (ಬೆಂಗಳೂರು)</option>
+                <option value="Delhi NCR">Delhi NCR (दिल्ली)</option>
+                <option value="Mumbai">Mumbai (मुंबई)</option>
+              </select>
+              <Link
+                href="/customer/register"
+                className="w-full sm:w-auto px-5 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold rounded-lg shadow-sm transition whitespace-nowrap"
+              >
+                Find Worker
+              </Link>
+            </div>
+          </div>
+
+          {/* Direct CTA Buttons */}
+          <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
             <Link
               href="/customer/register"
-              className="w-full sm:w-auto px-6 py-3.5 bg-emerald-800 hover:bg-emerald-900 text-white font-bold rounded-lg shadow-lg flex items-center justify-center gap-2 transition"
+              className="w-full sm:w-auto px-6 py-3 bg-blue-800 hover:bg-blue-900 text-white text-xs font-bold rounded-xl shadow transition flex items-center justify-center gap-2"
             >
-              Find a Skilled Worker <ArrowRight className="w-4 h-4" />
+              Post Work as Employer <ArrowRight className="w-4 h-4" />
             </Link>
             <Link
               href="/worker/register"
-              className="w-full sm:w-auto px-6 py-3.5 bg-white hover:bg-slate-50 text-slate-800 border-2 border-slate-300 font-bold rounded-lg shadow-sm flex items-center justify-center gap-2 transition"
+              className="w-full sm:w-auto px-6 py-3 bg-white hover:bg-slate-50 text-slate-800 border-2 border-emerald-800 text-xs font-bold rounded-xl shadow-xs transition flex items-center justify-center gap-2"
             >
-              Join as a Daily Worker (Free)
+              Join as a Daily Trade Worker (0% Commission)
             </Link>
           </div>
         </section>
 
-        {/* 3. Value Props Grid */}
+        {/* 3. Trade Categories Showcase */}
         <section className="px-4 lg:px-8 py-12 max-w-6xl mx-auto">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-              <div className="w-10 h-10 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center mb-4">
+          <div className="text-center mb-10">
+            <span className="text-xs font-bold uppercase tracking-widest text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full">
+              Verified Trade Categories
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-3">
+              Hyperlocal Trade Skills Available on Demand
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 mt-2">
+              Transparent standard daily market rates with zero broker exploitation.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {TRADE_CATEGORIES.map((cat, idx) => {
+              const Icon = cat.icon;
+              return (
+                <div
+                  key={idx}
+                  className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-emerald-600 transition group flex flex-col justify-between"
+                >
+                  <div className="flex items-start gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-800 group-hover:bg-emerald-800 group-hover:text-white transition">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-slate-900 text-sm group-hover:text-emerald-900 transition">
+                        {cat.name}
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5">{cat.count}</p>
+                    </div>
+                  </div>
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span className="text-slate-400 font-medium">Standard Daily Rate</span>
+                    <span className="font-bold text-emerald-900 bg-emerald-50/80 px-2.5 py-1 rounded">
+                      {cat.rate} / day
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 4. Core Pillars & Benefits */}
+        <section className="bg-slate-100/70 border-y border-slate-200 px-4 lg:px-8 py-14">
+          <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
+              <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center mb-4">
                 <ShieldCheck className="w-5 h-5" />
               </div>
-              <h3 className="text-lg font-bold text-slate-900">0% Worker Commission</h3>
-              <p className="text-sm text-slate-600 mt-2">
-                Workers take home 100% of their earned wages. No arbitrary end-of-day cuts or exploitative middleman fees.
+              <h3 className="text-base font-bold text-slate-900">0% Worker Commission</h3>
+              <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+                Workers take home 100% of their earned daily wages. No hidden platform cuts, application fees, or middleman extortion.
               </p>
             </div>
 
-            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-              <div className="w-10 h-10 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center mb-4">
-                <MapPin className="w-5 h-5" />
-              </div>
-              <h3 className="text-lg font-bold text-slate-900">Hyperlocal Spatial Matching</h3>
-              <p className="text-sm text-slate-600 mt-2">
-                Discover nearby job opportunities within walking or bus commute distance, cutting unproductive travel hours.
-              </p>
-            </div>
-
-            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-              <div className="w-10 h-10 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center mb-4">
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
+              <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center mb-4">
                 <Clock className="w-5 h-5" />
               </div>
-              <h3 className="text-lg font-bold text-slate-900">Digital Attendance & 1.5x Overtime</h3>
-              <p className="text-sm text-slate-600 mt-2">
-                Dynamic QR attendance check-in with transparent overtime calculations in integer paise.
+              <h3 className="text-base font-bold text-slate-900">Pessimistic Concurrency Lock</h3>
+              <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+                Database-enforced calendar locks ensure workers are never double-booked across competing projects. Eliminates no-shows.
+              </p>
+            </div>
+
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
+              <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center mb-4">
+                <FileCheck className="w-5 h-5" />
+              </div>
+              <h3 className="text-base font-bold text-slate-900">HMAC Attendance & Escrow</h3>
+              <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+                Worksite check-ins are cryptographically validated using dynamic QR codes. Wage payouts are released safely in integer paise.
               </p>
             </div>
           </div>
         </section>
 
-        {/* 4. Supported Trade Categories */}
-        <section className="bg-slate-100/70 px-4 lg:px-8 py-14 border-y border-slate-200">
-          <div className="max-w-6xl mx-auto">
-            <h3 className="text-2xl font-black text-slate-900 text-center mb-8">Verified Trade Categories</h3>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4 text-center">
-              {[
-                { trade: 'Masonry', native: 'राजमिस्त्री • ಮೇಸ್ತ್ರಿ' },
-                { trade: 'Carpentry', native: 'बढ़ई • ಬಡಗಿ' },
-                { trade: 'Plumbing', native: 'प्लंबर • ಪ್ಲಂಬರ್' },
-                { trade: 'Electrical', native: 'इलेक्ट्रीशियन • ಎಲೆಕ್ಟ್ರಿಷಿಯನ್' },
-                { trade: 'Painting', native: 'पेंटर • ಪೇಂಟರ್' },
-                { trade: 'General Helper', native: 'मजदूर • ಸಹಾಯಕ' },
-              ].map((item, idx) => (
-                <div key={idx} className="bg-white p-4 rounded-lg border border-slate-200 shadow-sm">
-                  <div className="font-bold text-slate-900 text-sm">{item.trade}</div>
-                  <div className="text-[11px] text-slate-500 mt-1">{item.native}</div>
-                </div>
-              ))}
-            </div>
+        {/* 5. FAQs */}
+        <section className="px-4 lg:px-8 py-16 max-w-4xl mx-auto">
+          <div className="text-center mb-10">
+            <span className="text-xs font-bold uppercase tracking-widest text-slate-500 bg-slate-100 px-3 py-1 rounded-full">
+              Transparency & FAQ
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-3">
+              Frequently Asked Questions
+            </h2>
+          </div>
+
+          <div className="space-y-4">
+            {FAQS.map((faq, idx) => (
+              <div key={idx} className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+                <h4 className="text-sm font-bold text-slate-900 mb-2">{faq.q}</h4>
+                <p className="text-xs text-slate-600 leading-relaxed">{faq.a}</p>
+              </div>
+            ))}
           </div>
         </section>
       </main>
 
-      {/* 5. Professional Footer */}
-      <footer className="bg-slate-900 text-slate-400 px-4 lg:px-8 py-10 text-xs">
-        <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded bg-emerald-700 text-white font-bold flex items-center justify-center text-xs">
+      {/* 6. Footer */}
+      <footer className="bg-slate-900 text-slate-400 px-4 lg:px-8 py-12 text-xs border-t border-slate-800">
+        <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-emerald-700 text-white font-bold flex items-center justify-center text-sm shadow">
               KS
             </div>
-            <span className="font-bold text-white text-sm">Kaam Setu</span>
-            <span className="text-slate-500">• Connecting Skills. Creating Livelihoods.</span>
+            <div>
+              <span className="font-bold text-white text-sm">Kaam Setu</span>
+              <p className="text-[11px] text-slate-500">काम सेतु • ಕೆಲಸ ಸೇತು • Connecting Skills. Creating Livelihoods.</p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-6">
-            <Link href="/privacy" className="hover:text-white transition">Privacy Policy (DPDP 2023)</Link>
+          <div className="flex flex-wrap items-center gap-6">
+            <Link href="/privacy" className="hover:text-white transition">Privacy Policy (DPDP Act 2023)</Link>
             <Link href="/terms" className="hover:text-white transition">Terms of Service</Link>
-            <Link href="/help" className="hover:text-white transition">Help & Grievance</Link>
-            <Link href="/admin/login" className="hover:text-emerald-400 transition font-semibold">Admin Access</Link>
+            <Link href="/how-it-works" className="hover:text-white transition">Workflow</Link>
+            <Link href="/admin/login" className="text-amber-400 font-semibold hover:text-amber-300 transition">
+              Admin Access
+            </Link>
           </div>
+        </div>
+
+        <div className="max-w-6xl mx-auto mt-8 pt-6 border-t border-slate-800/80 text-center text-slate-500 text-[11px]">
+          &copy; {new Date().getFullYear()} Kaam Setu. All rights reserved. Built with pride for India's skilled trade workforce.
         </div>
       </footer>
     </div>
