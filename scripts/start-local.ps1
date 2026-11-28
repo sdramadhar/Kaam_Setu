@@ -24,13 +24,13 @@ if (Test-Path "services/ai-engine/.venv/Scripts/python.exe") {
     $aiProcess = Start-Process -FilePath "services/ai-engine/.venv/Scripts/python.exe" -ArgumentList "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", "8000" -WorkingDirectory "services/ai-engine" -PassThru -WindowStyle Minimized
 }
 
-# 5. Start Next.js Frontend (Port 3000)
-Write-Host "[*] Starting Next.js Web Frontend on http://localhost:3000..." -ForegroundColor Yellow
+# 5. Start Next.js Frontend (Port 3001)
+Write-Host "[*] Starting Next.js Web Frontend on http://localhost:3001..." -ForegroundColor Yellow
 $webProcess = Start-Process -FilePath "pnpm" -ArgumentList "--filter", "@shramsetu/web", "dev" -PassThru -WindowStyle Normal
 
 Write-Host "========================================================" -ForegroundColor Cyan
 Write-Host " Kaam Setu Services Active & Reachable:" -ForegroundColor Green
-Write-Host " • Web Frontend:   http://localhost:3000" -ForegroundColor White
+Write-Host " • Web Frontend:   http://localhost:3001" -ForegroundColor White
 Write-Host " • API Gateway:    http://localhost:4000" -ForegroundColor White
 Write-Host " • API Health:     http://localhost:4000/api/v1/health" -ForegroundColor White
 Write-Host " • AI Engine:      http://localhost:8000/health" -ForegroundColor White

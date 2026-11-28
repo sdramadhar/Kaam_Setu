@@ -449,6 +449,48 @@ export function createApp() {
   });
 
   // 2. Authentication Endpoints
+  app.post('/api/v1/auth/admin/login', async (req: Request, res: Response) => {
+    const { email, password } = req.body;
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Email and password required' });
+    }
+    try {
+      const fs = await import('fs');
+      const path = await import('path');
+      const crypto = await import('crypto');
+      const adminPath = path.resolve(process.cwd(), 'packages/database/data/administrators.json');
+      if (!fs.existsSync(adminPath)) {
+        return res.status(401).json({ error: 'Administrative registry not initialized' });
+      }
+      const admins = JSON.parse(fs.readFileSync(adminPath, 'utf8'));
+      const admin = admins.find((a: any) => a.email.toLowerCase() === email.toLowerCase());
+      if (!admin) {
+        return res.status(401).json({ error: 'Invalid administrative credentials' });
+      }
+      const hash = crypto.pbkdf2Sync(password, admin.salt, 100000, 64, 'sha512').toString('hex');
+      if (hash !== admin.passwordHash) {
+        return res.status(401).json({ error: 'Invalid administrative credentials' });
+      }
+      const session = await sessionManager.createSession(admin.id, req.headers['user-agent'] as string, req.ip);
+      return res.status(200).json({
+        success: true,
+        user: {
+          id: admin.id,
+          fullName: admin.fullName,
+          email: admin.email,
+          primaryRole: admin.role,
+        },
+        tokens: {
+          accessToken: session.accessToken,
+          refreshToken: session.refreshToken,
+          expiresIn: 3600,
+        },
+      });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Administrative authentication error' });
+    }
+  });
+
   app.post('/api/v1/auth/otp/request', async (req: Request, res: Response) => {
     const parse = RequestOtpSchema.safeParse(req.body);
     if (!parse.success) {

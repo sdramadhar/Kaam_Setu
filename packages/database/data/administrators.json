@@ -1,0 +1,13 @@
+[
+  {
+    "id": "admin_1795834599328_a634e481",
+    "email": "founder@kaamsetu.in",
+    "fullName": "Startup Founder",
+    "role": "SUPERADMIN",
+    "salt": "3129a0263aa9922fb3de3dd9ed8dfb2d",
+    "passwordHash": "12173850297e0ede257af680e7bf706d8d7971dba861869f74f32ca7dc35362ca69654ff5a22ee5248505d2a1a7848491632bf74e10f6e265a90d95c62f56613",
+    "mfaEnabled": true,
+    "createdAt": "2026-11-28T02:56:39.328Z",
+    "provisionedBy": "CLI_BOOTSTRAP"
+  }
+]

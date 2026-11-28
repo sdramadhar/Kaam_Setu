@@ -266,11 +266,16 @@
 | **REL-002**   | Full Regression Suite Verification   | 🟢 Verified Locally | 150 / 150 unit and integration tests passing across 32 test suites | 100% test pass rate |
 | **REL-003**   | Production Build & Asset Prerender   | 🟢 Verified Locally | Next.js 14 production build succeeds with static prerender | Clean production bundle |
 | **REL-004**   | Founder Handover & Activation Guide  | 🟢 Verified Locally | Detailed startup runbook in `docs/FOUNDER_ACTIVATION_GUIDE.md` | Final founder handover |
+| **PORTAL-001**| Multi-Portal Route Grouping          | 🟢 Verified Locally | Clean separation into `(public)`, `(worker)`, `(customer)`, and `(admin)` with dedicated layouts | Fully tested in Next.js 14 App Router |
+| **PORTAL-002**| Port Contention Remediation          | 🟢 Verified Locally | Web permanently configured to Port 3001, avoiding conflicts with Port 3000 SIH service | Verified on local environment |
+| **IDENTITY-001**| Offline Admin Account Bootstrap CLI| 🟢 Verified Locally | Provision superadmin credentials via `scripts/bootstrap-admin.ts` with PBKDF2-HMAC-SHA512 | Zero public admin registration |
+| **REALDATA-001**| Zero Demo Data Policy Enforcement  | 🟢 Verified Locally | Purged all hardcoded mock worker cards and fake reviews in production paths | Authentic empty states rendered |
+| **RBAC-001**  | Administrative API Login & Guard     | 🟢 Verified Locally | Added `/api/v1/auth/admin/login` verifying against `administrators.json` | 100% regression test pass (150/150) |
 
 ---
 
 ## 2. Milestone Verification Ledger
-- **Phase 0 through Phase 20 Complete:** All 20 engineering phases independently audited, verified, tested, documented, and synchronized with `origin/main`.
+- **Phase 0 through Phase 21 Complete:** All 21 engineering phases independently audited, verified, tested, documented, and synchronized with `origin/main`.
 
 
 
