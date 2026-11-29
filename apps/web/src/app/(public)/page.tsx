@@ -80,9 +80,10 @@ export default function PublicHomePage() {
         {/* Desktop Links */}
         <nav className="hidden md:flex items-center gap-7 text-xs font-bold uppercase tracking-wider text-slate-600">
           <Link href="/services" className="hover:text-emerald-800 transition">Services & Trades</Link>
+          <Link href="/find-workers" className="hover:text-emerald-800 transition">Find Workers</Link>
           <Link href="/how-it-works" className="hover:text-emerald-800 transition">How It Works</Link>
           <Link href="/about" className="hover:text-emerald-800 transition">About Us</Link>
-          <Link href="/terms" className="hover:text-emerald-800 transition">Principles</Link>
+          <Link href="/support" className="hover:text-emerald-800 transition">Help & Support</Link>
         </nav>
 
         {/* Right Controls: Language & Portals */}
@@ -305,9 +306,13 @@ export default function PublicHomePage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-6">
-            <Link href="/privacy" className="hover:text-white transition">Privacy Policy (DPDP Act 2023)</Link>
-            <Link href="/terms" className="hover:text-white transition">Terms of Service</Link>
-            <Link href="/how-it-works" className="hover:text-white transition">Workflow</Link>
+            <Link href="/services" className="hover:text-white transition">Services</Link>
+            <Link href="/find-workers" className="hover:text-white transition">Find Workers</Link>
+            <Link href="/how-it-works" className="hover:text-white transition">How It Works</Link>
+            <Link href="/about" className="hover:text-white transition">About Us</Link>
+            <Link href="/support" className="hover:text-white transition">Support & FAQ</Link>
+            <Link href="/privacy" className="hover:text-white transition">Privacy Policy</Link>
+            <Link href="/terms" className="hover:text-white transition">Terms</Link>
             <Link href="/admin/login" className="text-amber-400 font-semibold hover:text-amber-300 transition">
               Admin Access
             </Link>
