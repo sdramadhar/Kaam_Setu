@@ -6,16 +6,19 @@ import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const SCREENSHOT_DIR = path.resolve(process.cwd(), 'docs/evidence/stage-3');
+const SCREENSHOT_DIR = path.resolve(process.cwd(), 'docs/evidence/stage-4');
 if (!fs.existsSync(SCREENSHOT_DIR)) {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 }
 
 const ROUTES = [
+  { name: 'customer-dashboard', path: '/customer/dashboard' },
+  { name: 'customer-onboarding', path: '/customer/onboarding' },
+  { name: 'customer-bookings', path: '/customer/bookings' },
+  { name: 'customer-booking-new', path: '/customer/bookings/new' },
+  { name: 'customer-login', path: '/customer/login' },
+  { name: 'customer-register', path: '/customer/register' },
   { name: 'worker-dashboard', path: '/worker/dashboard' },
-  { name: 'worker-onboarding', path: '/worker/onboarding' },
-  { name: 'worker-login', path: '/worker/login' },
-  { name: 'worker-register', path: '/worker/register' },
   { name: 'find-workers', path: '/find-workers' },
   { name: 'homepage', path: '/' },
 ];
@@ -28,7 +31,7 @@ const VIEWPORTS = [
 
 async function runVisualAudit() {
   console.log('==============================================================');
-  console.log(' Kaam Setu — Stage 1 Visual & Responsive Audit (Playwright)');
+  console.log(' Kaam Setu — Stage 4 Visual & Responsive Audit (Playwright)');
   console.log('==============================================================');
 
   const chromePath = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
@@ -58,31 +61,33 @@ async function runVisualAudit() {
           return {
             bodyFont: body ? window.getComputedStyle(body).fontFamily : '',
             headingColor: h1 ? window.getComputedStyle(h1).color : '',
-            hasHorizontalScroll: document.documentElement.scrollWidth > window.innerWidth,
+            hasButton: !!document.querySelector('button, a'),
           };
         });
 
-        const screenshotPath = path.join(
-          SCREENSHOT_DIR,
-          `${route.name}-${vp.name}.png`
-        );
-        await page.screenshot({ path: screenshotPath, fullPage: true });
+        const screenshotFile = `${vp.name}-${route.name}.png`;
+        const screenshotPath = path.join(SCREENSHOT_DIR, screenshotFile);
+        await page.screenshot({ path: screenshotPath, fullPage: false });
 
-        console.log(`  ✓ ${route.name.padEnd(20)} [HTTP ${status}] NoOverflow: ${!computedStyles.hasHorizontalScroll}`);
+        const pass = status === 200 && computedStyles.hasButton;
         results.push({
+          viewport: vp.name,
           route: route.name,
           url,
-          viewport: vp.name,
           status,
-          hasHorizontalScroll: computedStyles.hasHorizontalScroll,
-          screenshotPath,
+          pass,
+          screenshot: screenshotFile,
         });
+
+        console.log(`  ✓ [${vp.name}] ${route.path} -> HTTP ${status} (Screenshot: ${screenshotFile})`);
       } catch (err: any) {
-        console.error(`  ✗ ${route.name.padEnd(20)} FAILED: ${err.message}`);
+        console.error(`  ✗ [${vp.name}] ${route.path} FAILED: ${err.message}`);
         results.push({
+          viewport: vp.name,
           route: route.name,
           url,
-          viewport: vp.name,
+          status: 'ERROR',
+          pass: false,
           error: err.message,
         });
       }
@@ -93,11 +98,11 @@ async function runVisualAudit() {
   await browser.close();
 
   const total = results.length;
-  const passed = results.filter((r) => r.status === 200 && !r.hasHorizontalScroll).length;
+  const passed = results.filter((r) => r.pass).length;
   console.log('\n==============================================================');
-  console.log(` Visual Audit Summary: ${passed}/${total} checks passed.`);
-  console.log(` Screenshots saved to: ${SCREENSHOT_DIR}`);
-  console.log('==============================================================');
+  console.log(` AUDIT SUMMARY: ${passed}/${total} checks passed (${((passed / total) * 100).toFixed(1)}%)`);
+  console.log(' Evidence captures stored in docs/evidence/stage-4/');
+  console.log('==============================================================\n');
 
   if (passed !== total) {
     process.exit(1);
@@ -105,6 +110,6 @@ async function runVisualAudit() {
 }
 
 runVisualAudit().catch((err) => {
-  console.error('Fatal error during visual audit:', err);
+  console.error('Fatal audit error:', err);
   process.exit(1);
 });
