@@ -10,16 +10,30 @@ const config: Config = {
     extend: {
       colors: {
         brand: {
+          forest: '#103F32',
+          deep: '#064E3B',
+          emerald: '#059669',
+          lightEmerald: '#ECFDF5',
+          customerBlue: '#1D4ED8',
+          accentAmber: '#F59E0B',
+          darkNavy: '#0F172A',
+          pageBg: '#F8FAFC',
+          surface: '#FFFFFF',
+          textPrimary: '#0F172A',
+          textSecondary: '#64748B',
+          borderSubtle: '#E2E8F0',
+          success: '#16A34A',
+          error: '#DC2626',
+          warning: '#D97706',
+          info: '#2563EB',
+          // legacy keys preserved
           dark: '#0A261F',
           primary: '#103F32',
           secondary: '#16936A',
-          emerald: '#10B981',
           accent: '#F59E0B',
           amberDark: '#D97706',
           emergency: '#DC2626',
-          surface: '#FFFFFF',
           muted: '#F8FAFC',
-          borderSubtle: '#E2E8F0',
         },
       },
       fontFamily: {

@@ -22,3 +22,13 @@ When collaborating on ShramSetu AI development, agents assume the following disc
 
 - Agents must respect file ownership and avoid clobbering simultaneous edits in shared workspace files.
 - Always run linting, type-checking, and tests before declaring any phase complete.
+
+## 4. Fast Development Mode & Execution Protocols
+
+1. **Service Preservation:** Keep healthy background processes (`apps/api` on Port 4000, `apps/web` on Port 3001) running without unnecessary restarts or wait loops. Preserve Port 3000 (SIH Voice Cloning project) completely untouched.
+2. **Targeted Inspections:** Inspect only files relevant to the active task; avoid full-repo audits or re-reading unchanged static documentation.
+3. **Incremental Implementation:** Break UI/UX work into small, staged batches (Design System -> Homepage -> Worker -> Customer -> Admin).
+4. **Targeted Testing:** Execute targeted module assertions during active development; reserve full monorepo regressions and production builds for major release checkpoints.
+5. **Concise Reporting:** Report strictly: Changes implemented, Files modified, Tests executed, Verification results, Remaining blockers, and Next recommended task.
+6. **External Blocker Handling:** Do not wait for external keys or loop on external integrations without credentials. Record blockers and proceed with independent UI/UX and domain logic.
+
