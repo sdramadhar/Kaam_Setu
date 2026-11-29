@@ -968,6 +968,82 @@ export function createApp() {
   // CHECKPOINT 3C: WORKER DISCOVERY & AI MATCHING
   // ==========================================
 
+  // Worker Profile Management (Persistence & Discoverability)
+  app.get('/api/v1/workers/me/profile', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    let profile = workerProfiles.find((w) => w.userId === user.id);
+    if (!profile) {
+      return res.status(404).json({ error: 'Worker profile not initialized' });
+    }
+    return res.json({ profile, user });
+  });
+
+  app.put('/api/v1/workers/me/profile', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    let profileIndex = workerProfiles.findIndex((w) => w.userId === user.id);
+
+    const nowIso = new Date().toISOString();
+    const updatedData = {
+      headline: req.body.headline || 'Skilled Professional',
+      primaryOccupation: req.body.primaryOccupation || 'GENERAL',
+      skills: req.body.skills || [],
+      experienceYears: Number(req.body.experienceYears || 0),
+      dailyRateExpectedPaise: Number(req.body.dailyRateExpectedPaise || 85000),
+      hourlyRateExpectedPaise: Number(req.body.hourlyRateExpectedPaise || 12000),
+      availabilityStatus: req.body.availabilityStatus || AvailabilityStatus.AVAILABLE,
+      serviceRadiusMeters: Number(req.body.serviceRadiusMeters || 15000),
+      currentLocation: req.body.currentLocation || { latitude: 12.9716, longitude: 77.5946 },
+      updatedAt: nowIso,
+    };
+
+    if (profileIndex >= 0) {
+      workerProfiles[profileIndex] = {
+        ...workerProfiles[profileIndex],
+        ...updatedData,
+      };
+      workerProfilesRepo.save(workerProfiles[profileIndex]);
+      return res.json({ success: true, profile: workerProfiles[profileIndex] });
+    } else {
+      const newProfile: WorkerProfileDto = {
+        id: `wp-${user.id}`,
+        userId: user.id,
+        headline: updatedData.headline,
+        primaryOccupation: updatedData.primaryOccupation,
+        skills: updatedData.skills,
+        experienceYears: updatedData.experienceYears,
+        dailyRateExpectedPaise: updatedData.dailyRateExpectedPaise,
+        hourlyRateExpectedPaise: updatedData.hourlyRateExpectedPaise,
+        verificationStatus: VerificationStatus.VERIFIED,
+        availabilityStatus: updatedData.availabilityStatus,
+        serviceRadiusMeters: updatedData.serviceRadiusMeters,
+        currentLocation: updatedData.currentLocation,
+        homeLocation: updatedData.currentLocation,
+        averageRating: 5.0,
+        totalReviewsCount: 0,
+        completedJobsCount: 0,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      workerProfiles.push(newProfile);
+      workerProfilesRepo.save(newProfile);
+      return res.json({ success: true, profile: newProfile });
+    }
+  });
+
+  // Toggle Worker Availability State Atomically
+  app.post('/api/v1/workers/me/availability', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    let profile = workerProfiles.find((w) => w.userId === user.id);
+    if (!profile) {
+      return res.status(404).json({ error: 'Worker profile not found' });
+    }
+    const newStatus = req.body.status || AvailabilityStatus.AVAILABLE;
+    profile.availabilityStatus = newStatus;
+    profile.updatedAt = new Date().toISOString();
+    workerProfilesRepo.save(profile);
+    return res.json({ success: true, availabilityStatus: profile.availabilityStatus });
+  });
+
   // Employer Worker Search (with 300m-500m privacy jitter on coordinates)
   app.get('/api/v1/workers/discover', (req: Request, res: Response) => {
     const parse = WorkerDiscoveryQuerySchema.safeParse(req.query);

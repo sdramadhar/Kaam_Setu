@@ -6,21 +6,18 @@ import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const SCREENSHOT_DIR = path.resolve(process.cwd(), 'docs/evidence/stage-2');
+const SCREENSHOT_DIR = path.resolve(process.cwd(), 'docs/evidence/stage-3');
 if (!fs.existsSync(SCREENSHOT_DIR)) {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 }
 
 const ROUTES = [
-  { name: 'homepage', path: '/' },
-  { name: 'find-workers', path: '/find-workers' },
-  { name: 'worker-profile', path: '/workers/wp-ramesh-01' },
-  { name: 'support-faq', path: '/support' },
+  { name: 'worker-dashboard', path: '/worker/dashboard' },
+  { name: 'worker-onboarding', path: '/worker/onboarding' },
   { name: 'worker-login', path: '/worker/login' },
   { name: 'worker-register', path: '/worker/register' },
-  { name: 'customer-login', path: '/customer/login' },
-  { name: 'customer-register', path: '/customer/register' },
-  { name: 'admin-login', path: '/admin/login' },
+  { name: 'find-workers', path: '/find-workers' },
+  { name: 'homepage', path: '/' },
 ];
 
 const VIEWPORTS = [
