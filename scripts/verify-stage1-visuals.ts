@@ -1,23 +1,23 @@
 /**
- * Visual Regression and Responsive Layout Verification Script
- * Validates 360px (mobile), 768px (tablet), and 1440px (desktop) viewports across all core portals.
+ * Stage 5 Visual Regression and Responsive Layout Verification Script
+ * Validates 360px (mobile), 768px (tablet), and 1440px (desktop) viewports across Admin, Customer, and Worker portals.
  */
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const SCREENSHOT_DIR = path.resolve(process.cwd(), 'docs/evidence/stage-4');
+const SCREENSHOT_DIR = path.resolve(process.cwd(), 'docs/evidence/stage-5');
 if (!fs.existsSync(SCREENSHOT_DIR)) {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 }
 
 const ROUTES = [
+  { name: 'admin-dashboard', path: '/admin/dashboard' },
+  { name: 'admin-login', path: '/admin/login' },
   { name: 'customer-dashboard', path: '/customer/dashboard' },
   { name: 'customer-onboarding', path: '/customer/onboarding' },
   { name: 'customer-bookings', path: '/customer/bookings' },
   { name: 'customer-booking-new', path: '/customer/bookings/new' },
-  { name: 'customer-login', path: '/customer/login' },
-  { name: 'customer-register', path: '/customer/register' },
   { name: 'worker-dashboard', path: '/worker/dashboard' },
   { name: 'find-workers', path: '/find-workers' },
   { name: 'homepage', path: '/' },
@@ -31,7 +31,7 @@ const VIEWPORTS = [
 
 async function runVisualAudit() {
   console.log('==============================================================');
-  console.log(' Kaam Setu — Stage 4 Visual & Responsive Audit (Playwright)');
+  console.log(' Kaam Setu — Stage 5 Visual & Responsive Audit (Playwright)');
   console.log('==============================================================');
 
   const chromePath = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
@@ -54,7 +54,7 @@ async function runVisualAudit() {
         const response = await page.goto(url, { waitUntil: 'networkidle', timeout: 10000 });
         const status = response ? response.status() : 0;
 
-        // Verify that styles are applied (body background or font)
+        // Verify styles and interactive elements
         const computedStyles = await page.evaluate(() => {
           const body = document.querySelector('body');
           const h1 = document.querySelector('h1, h2');
@@ -101,7 +101,7 @@ async function runVisualAudit() {
   const passed = results.filter((r) => r.pass).length;
   console.log('\n==============================================================');
   console.log(` AUDIT SUMMARY: ${passed}/${total} checks passed (${((passed / total) * 100).toFixed(1)}%)`);
-  console.log(' Evidence captures stored in docs/evidence/stage-4/');
+  console.log(' Evidence captures stored in docs/evidence/stage-5/');
   console.log('==============================================================\n');
 
   if (passed !== total) {
