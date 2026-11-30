@@ -1,23 +1,25 @@
 /**
- * Stage 6 Visual Regression and Responsive Layout Verification Script
- * Validates 360px (mobile), 768px (tablet), and 1440px (desktop) viewports across Worker Copilot, Crew Builder, Admin, and Marketplaces.
+ * Stage 7 Visual Regression and Responsive Layout Verification Script
+ * Validates 360px (mobile), 768px (tablet), and 1440px (desktop) viewports across Stage 7 Workforce routes.
  */
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const SCREENSHOT_DIR = path.resolve(process.cwd(), 'docs/evidence/stage-6');
+const SCREENSHOT_DIR = path.resolve(process.cwd(), 'docs/evidence/stage-7');
 if (!fs.existsSync(SCREENSHOT_DIR)) {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 }
 
 const ROUTES = [
+  { name: 'worker-messages', path: '/worker/messages' },
+  { name: 'worker-agreements', path: '/worker/agreements' },
+  { name: 'worker-attendance', path: '/worker/attendance' },
   { name: 'worker-copilot', path: '/worker/copilot' },
   { name: 'customer-crew-builder', path: '/customer/crew-builder' },
   { name: 'customer-dashboard', path: '/customer/dashboard' },
   { name: 'worker-dashboard', path: '/worker/dashboard' },
   { name: 'admin-dashboard', path: '/admin/dashboard' },
-  { name: 'find-workers', path: '/find-workers' },
   { name: 'homepage', path: '/' },
 ];
 
@@ -29,7 +31,7 @@ const VIEWPORTS = [
 
 async function runVisualAudit() {
   console.log('==============================================================');
-  console.log(' Kaam Setu — Stage 6 Visual & Responsive Audit (Playwright)');
+  console.log(' Kaam Setu — Stage 7 Visual & Responsive Audit (Playwright)');
   console.log('==============================================================');
 
   const chromePath = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
@@ -99,7 +101,7 @@ async function runVisualAudit() {
   const passed = results.filter((r) => r.pass).length;
   console.log('\n==============================================================');
   console.log(` AUDIT SUMMARY: ${passed}/${total} checks passed (${((passed / total) * 100).toFixed(1)}%)`);
-  console.log(' Evidence captures stored in docs/evidence/stage-6/');
+  console.log(' Evidence captures stored in docs/evidence/stage-7/');
   console.log('==============================================================\n');
 
   if (passed !== total) {

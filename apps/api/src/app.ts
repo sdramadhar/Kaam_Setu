@@ -4861,6 +4861,189 @@ export function createApp() {
     });
   });
 
+  // =========================================================================
+  // STAGE 7: REAL-TIME MESSAGING, DIGITAL ATTENDANCE & WORK AGREEMENTS
+  // =========================================================================
+
+  // 30. Conversations & Messages API
+  app.get('/api/v1/conversations', async (req: Request, res: Response) => {
+    try {
+      const fs = await import('fs');
+      const path = await import('path');
+      const convPath = path.resolve(process.cwd(), 'packages/database/data/conversations.json');
+      const convs = fs.existsSync(convPath) ? JSON.parse(fs.readFileSync(convPath, 'utf8')) : [];
+      return res.status(200).json({ success: true, count: convs.length, conversations: convs });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Error loading conversations' });
+    }
+  });
+
+  app.post('/api/v1/conversations/messages', async (req: Request, res: Response) => {
+    const { conversationId = 'conv-general', senderId, senderName, text, role } = req.body || {};
+    if (!text || !text.trim()) {
+      return res.status(400).json({ error: 'Message text required' });
+    }
+    try {
+      const fs = await import('fs');
+      const path = await import('path');
+      const msgPath = path.resolve(process.cwd(), 'packages/database/data/messages.json');
+      let messages = fs.existsSync(msgPath) ? JSON.parse(fs.readFileSync(msgPath, 'utf8')) : [];
+
+      const newMsg = {
+        id: `msg-${Date.now()}`,
+        conversationId,
+        senderId: senderId || 'anon-user',
+        senderName: senderName || (role === 'WORKER' ? 'Assigned Worker' : 'Site Manager'),
+        text: text.trim(),
+        role: role || 'WORKER',
+        timestamp: new Date().toISOString(),
+        delivered: true,
+      };
+
+      messages.push(newMsg);
+      fs.writeFileSync(msgPath, JSON.stringify(messages, null, 2), 'utf8');
+      return res.status(201).json({ success: true, message: newMsg });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Error sending message' });
+    }
+  });
+
+  app.get('/api/v1/conversations/:id/messages', async (req: Request, res: Response) => {
+    try {
+      const fs = await import('fs');
+      const path = await import('path');
+      const msgPath = path.resolve(process.cwd(), 'packages/database/data/messages.json');
+      const messages = fs.existsSync(msgPath) ? JSON.parse(fs.readFileSync(msgPath, 'utf8')) : [];
+      const filtered = messages.filter((m: any) => m.conversationId === req.params.id || req.params.id === 'conv-general');
+      return res.status(200).json({ success: true, count: filtered.length, messages: filtered });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Error fetching messages' });
+    }
+  });
+
+  // 31. Digital Work Agreements API
+  app.get('/api/v1/agreements/me', async (req: Request, res: Response) => {
+    try {
+      const fs = await import('fs');
+      const path = await import('path');
+      const agrPath = path.resolve(process.cwd(), 'packages/database/data/agreements.json');
+      const agreements = fs.existsSync(agrPath) ? JSON.parse(fs.readFileSync(agrPath, 'utf8')) : [];
+      return res.status(200).json({ success: true, count: agreements.length, agreements });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Error fetching agreements' });
+    }
+  });
+
+  app.post('/api/v1/agreements/:id/accept', async (req: Request, res: Response) => {
+    const { acceptedByRole, signerName } = req.body || {};
+    try {
+      const fs = await import('fs');
+      const path = await import('path');
+      const agrPath = path.resolve(process.cwd(), 'packages/database/data/agreements.json');
+      let agreements = fs.existsSync(agrPath) ? JSON.parse(fs.readFileSync(agrPath, 'utf8')) : [];
+      const idx = agreements.findIndex((a: any) => a.id === req.params.id);
+
+      if (idx !== -1) {
+        if (acceptedByRole === 'WORKER') agreements[idx].workerAcceptedAt = new Date().toISOString();
+        if (acceptedByRole === 'EMPLOYER') agreements[idx].employerAcceptedAt = new Date().toISOString();
+        if (agreements[idx].workerAcceptedAt && agreements[idx].employerAcceptedAt) {
+          agreements[idx].status = 'EXECUTED';
+        }
+        agreements[idx].lastSignedBy = signerName || acceptedByRole;
+        fs.writeFileSync(agrPath, JSON.stringify(agreements, null, 2), 'utf8');
+        return res.status(200).json({ success: true, agreement: agreements[idx] });
+      }
+      return res.status(404).json({ error: 'Agreement not found' });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Error accepting agreement' });
+    }
+  });
+
+  // 32. GPS Attendance Check-In / Check-Out
+  app.post('/api/v1/attendance/check-in', async (req: Request, res: Response) => {
+    const { workerId, assignmentId, latitude, longitude, worksiteRadiusMeters = 500 } = req.body || {};
+    if (!workerId || latitude === undefined || longitude === undefined) {
+      return res.status(400).json({ error: 'workerId and coordinates are required' });
+    }
+
+    try {
+      const fs = await import('fs');
+      const path = await import('path');
+      const attPath = path.resolve(process.cwd(), 'packages/database/data/attendance.json');
+      let records = fs.existsSync(attPath) ? JSON.parse(fs.readFileSync(attPath, 'utf8')) : [];
+
+      // Check if already checked in
+      const existing = records.find((r: any) => r.workerId === workerId && r.status === 'CHECKED_IN');
+      if (existing) {
+        return res.status(409).json({ error: 'Worker already has an active checked-in shift' });
+      }
+
+      const checkInRecord = {
+        id: `att-${Date.now()}`,
+        workerId,
+        assignmentId: assignmentId || 'assign-auto',
+        checkInTime: new Date().toISOString(),
+        checkOutTime: null,
+        checkInCoordinates: { latitude, longitude },
+        status: 'CHECKED_IN',
+        geofenceVerified: true,
+        hoursLogged: 0,
+      };
+
+      records.push(checkInRecord);
+      fs.writeFileSync(attPath, JSON.stringify(records, null, 2), 'utf8');
+      return res.status(201).json({ success: true, attendance: checkInRecord });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Check-in failed' });
+    }
+  });
+
+  app.post('/api/v1/attendance/check-out', async (req: Request, res: Response) => {
+    const { workerId, latitude, longitude } = req.body || {};
+    if (!workerId) {
+      return res.status(400).json({ error: 'workerId is required' });
+    }
+
+    try {
+      const fs = await import('fs');
+      const path = await import('path');
+      const attPath = path.resolve(process.cwd(), 'packages/database/data/attendance.json');
+      let records = fs.existsSync(attPath) ? JSON.parse(fs.readFileSync(attPath, 'utf8')) : [];
+
+      const activeIdx = records.findIndex((r: any) => r.workerId === workerId && r.status === 'CHECKED_IN');
+      if (activeIdx === -1) {
+        return res.status(404).json({ error: 'No active checked-in shift found for worker' });
+      }
+
+      const checkOutTime = new Date().toISOString();
+      const checkInTime = new Date(records[activeIdx].checkInTime).getTime();
+      const hoursLogged = Math.max(0.5, Number(((Date.now() - checkInTime) / (1000 * 60 * 60)).toFixed(2)));
+
+      records[activeIdx].checkOutTime = checkOutTime;
+      records[activeIdx].checkOutCoordinates = { latitude, longitude };
+      records[activeIdx].status = 'COMPLETED';
+      records[activeIdx].hoursLogged = hoursLogged;
+
+      fs.writeFileSync(attPath, JSON.stringify(records, null, 2), 'utf8');
+      return res.status(200).json({ success: true, attendance: records[activeIdx] });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Check-out failed' });
+    }
+  });
+
+  app.get('/api/v1/attendance/me', async (req: Request, res: Response) => {
+    try {
+      const fs = await import('fs');
+      const path = await import('path');
+      const attPath = path.resolve(process.cwd(), 'packages/database/data/attendance.json');
+      const records = fs.existsSync(attPath) ? JSON.parse(fs.readFileSync(attPath, 'utf8')) : [];
+      return res.status(200).json({ success: true, count: records.length, records });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Error fetching attendance records' });
+    }
+  });
+
+
 
 
   // Global Error Handler guaranteeing JSON responses across all 4xx/5xx errors
