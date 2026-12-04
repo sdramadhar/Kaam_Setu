@@ -8,6 +8,7 @@ import {
   RefreshTokenSchema,
   WorkerOnboardingSchema,
   EmployerOnboardingSchema,
+  EmployerProfileUpdateSchema,
   WorkerAvailabilityUpdateSchema,
   CreateWorksiteSchema,
   CreateJobSchema,
@@ -566,16 +567,71 @@ export function createApp() {
     }
   });
 
+  const formatValidationError = (zodError: any) => {
+    const flattened = zodError.flatten();
+    const fieldMsgs: string[] = [];
+    for (const [field, errs] of Object.entries(flattened.fieldErrors || {})) {
+      if (Array.isArray(errs) && errs.length > 0) {
+        fieldMsgs.push(`${field}: ${errs[0]}`);
+      }
+    }
+    const formMsgs = Array.isArray(flattened.formErrors) ? flattened.formErrors : [];
+    const summary = fieldMsgs[0] || formMsgs[0] || 'Please check the submitted form details.';
+    return {
+      error: summary,
+      fieldErrors: flattened.fieldErrors,
+      details: zodError.format(),
+    };
+  };
+
+  const normalizeRegisteredSkill = (raw?: string): SkillCategory => {
+    const upper = String(raw || '').trim().toUpperCase();
+    const aliasMap: Record<string, SkillCategory> = {
+      CARPENTRY: SkillCategory.CARPENTER,
+      CARPENTER: SkillCategory.CARPENTER,
+      ELECTRICAL: SkillCategory.ELECTRICIAN,
+      ELECTRICIAN: SkillCategory.ELECTRICIAN,
+      PLUMBING: SkillCategory.PLUMBER,
+      PLUMBER: SkillCategory.PLUMBER,
+      MASONRY: SkillCategory.MASON,
+      MASON: SkillCategory.MASON,
+      PAINTING: SkillCategory.PAINTER,
+      PAINTER: SkillCategory.PAINTER,
+      CLEANING: SkillCategory.HOUSEKEEPING,
+      HOUSEKEEPING: SkillCategory.HOUSEKEEPING,
+      WELDING: SkillCategory.WELDER,
+      WELDER: SkillCategory.WELDER,
+      GENERAL: SkillCategory.GENERAL_LABOUR,
+      GENERAL_LABOUR: SkillCategory.GENERAL_LABOUR,
+    };
+    if (aliasMap[upper]) return aliasMap[upper];
+    if ((Object.values(SkillCategory) as string[]).includes(upper)) {
+      return upper as SkillCategory;
+    }
+    return SkillCategory.CARPENTER;
+  };
+
   app.post('/api/v1/auth/otp/request', async (req: Request, res: Response) => {
     const parse = RequestOtpSchema.safeParse(req.body);
     if (!parse.success) {
-      return res.status(400).json({ error: parse.error.format() });
+      return res.status(400).json(formatValidationError(parse.error));
+    }
+    const smsProviderMode = String(process.env.SMS_PROVIDER || 'SANDBOX').toUpperCase();
+    const isSandboxSms = smsProviderMode === 'SANDBOX';
+    if (process.env.NODE_ENV === 'production' && isSandboxSms) {
+      return res.status(503).json({
+        error: 'Live SMS delivery is not configured for this production environment.',
+      });
     }
     try {
       const challenge = await otpProvider.generateAndSendOtp(parse.data.phoneNumber, parse.data.purpose);
       return res.status(200).json({
         success: true,
-        message: 'OTP challenge generated successfully',
+        sandboxMode: isSandboxSms,
+        deliveryChannel: isSandboxSms ? 'SANDBOX_SERVER_LOG' : smsProviderMode,
+        message: isSandboxSms
+          ? 'Development verification challenge generated. Check server console logs for the 6-digit sandbox OTP.'
+          : 'OTP challenge generated and queued for SMS delivery.',
         challengeId: challenge.challengeId,
         expiresInSeconds: 180,
         resendCooldownSeconds: 60,
@@ -588,7 +644,7 @@ export function createApp() {
   app.post('/api/v1/auth/otp/verify', async (req: Request, res: Response) => {
     const parse = VerifyOtpSchema.safeParse(req.body);
     if (!parse.success) {
-      return res.status(400).json({ error: parse.error.format() });
+      return res.status(400).json(formatValidationError(parse.error));
     }
     const verified = await otpProvider.verifyOtp(
       parse.data.challengeId || '',
@@ -598,37 +654,96 @@ export function createApp() {
     if (!verified.success) {
       return res.status(401).json({ error: verified.message });
     }
-    let user = users.find((u) => u.phoneNumber === parse.data.phoneNumber);
-    if (!user) {
-      // Determine requested primary role if passed in body or default
-      const rawRole = String(req.body.role || '').toUpperCase();
-      const requestedRole =
-        rawRole === 'CONTRACTOR'
-          ? UserRole.CONTRACTOR
-          : rawRole === 'BUSINESS_EMPLOYER'
-            ? UserRole.BUSINESS_EMPLOYER
-            : rawRole === 'ENTERPRISE_OWNER'
-              ? UserRole.ENTERPRISE_OWNER
-              : (rawRole === 'CUSTOMER' || rawRole === 'EMPLOYER' || rawRole === 'INDIVIDUAL_EMPLOYER')
-                ? UserRole.INDIVIDUAL_EMPLOYER
-                : UserRole.WORKER;
 
+    const rawRole = String(parse.data.role || parse.data.employerType || '').toUpperCase();
+    const resolveRequestedRole = (): UserRole => {
+      if (rawRole === 'CONTRACTOR') return UserRole.CONTRACTOR;
+      if (rawRole === 'SMALL_BUSINESS' || rawRole === 'BUSINESS_EMPLOYER') return UserRole.BUSINESS_EMPLOYER;
+      if (rawRole === 'ENTERPRISE' || rawRole === 'ENTERPRISE_OWNER') return UserRole.ENTERPRISE_OWNER;
+      if (rawRole === 'CUSTOMER' || rawRole === 'EMPLOYER' || rawRole === 'INDIVIDUAL' || rawRole === 'INDIVIDUAL_EMPLOYER') {
+        return UserRole.INDIVIDUAL_EMPLOYER;
+      }
+      return UserRole.WORKER;
+    };
+
+    const resolveEmployerType = (): string => {
+      if (parse.data.employerType) return parse.data.employerType;
+      if (rawRole === 'CONTRACTOR') return 'CONTRACTOR';
+      if (rawRole === 'BUSINESS_EMPLOYER' || rawRole === 'SMALL_BUSINESS') return 'SMALL_BUSINESS';
+      if (rawRole === 'ENTERPRISE' || rawRole === 'ENTERPRISE_OWNER') return 'ENTERPRISE';
+      return 'INDIVIDUAL';
+    };
+
+    let user = users.find((u) => u.phoneNumber === parse.data.phoneNumber);
+    const alreadyRegistered = Boolean(user);
+    const nowIso = new Date().toISOString();
+
+    if (!user) {
+      const requestedRole = resolveRequestedRole();
       user = {
         id: `usr-${Date.now()}`,
         phoneNumber: parse.data.phoneNumber,
-        fullName: req.body.fullName || 'Registered User',
-        preferredLanguage: req.body.preferredLanguage || 'en',
+        fullName: parse.data.fullName || 'Registered User',
+        preferredLanguage: parse.data.preferredLanguage || 'en',
         primaryRole: requestedRole,
         isActive: true,
         isSuspended: false,
         onboardingCompleted: true,
         onboardingStep: 'COMPLETED',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        createdAt: nowIso,
+        updatedAt: nowIso,
       };
       users.push(user);
       usersRepo.save(user);
     }
+
+    let workerProfile = workerProfiles.find((w) => w.userId === user.id) || null;
+    let employerProfile = employerProfiles.find((e) => e.userId === user.id) || null;
+
+    if (!alreadyRegistered && user.primaryRole !== UserRole.WORKER) {
+      const employerType = resolveEmployerType();
+      const orgName = parse.data.companyName?.trim() || undefined;
+      employerProfile = {
+        id: `ep-${user.id}`,
+        userId: user.id,
+        fullName: user.fullName,
+        employerType,
+        businessName: orgName || null,
+        organizationName: orgName || null,
+        verificationStatus: VerificationStatus.NOT_SUBMITTED,
+        totalHiresCount: 0,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      employerProfiles.push(employerProfile);
+      employerProfilesRepo.save(employerProfile);
+    } else if (!alreadyRegistered && user.primaryRole === UserRole.WORKER) {
+      const primaryOccupation = normalizeRegisteredSkill(parse.data.primarySkill);
+      workerProfile = {
+        id: `wp-${user.id}`,
+        userId: user.id,
+        headline: `${primaryOccupation} Professional`,
+        primaryOccupation,
+        skills: [primaryOccupation] as any,
+        experienceYears: 0,
+        dailyRateExpectedPaise: 85000,
+        hourlyRateExpectedPaise: 11000,
+        verificationStatus: VerificationStatus.NOT_SUBMITTED,
+        availabilityStatus: AvailabilityStatus.AVAILABLE,
+        serviceRadiusMeters: 15000,
+        currentLocation: { latitude: 12.9716, longitude: 77.5946 },
+        homeLocation: { latitude: 12.9716, longitude: 77.5946 },
+        averageRating: 0,
+        totalReviewsCount: 0,
+        completedJobsCount: 0,
+        locationConsentGranted: Boolean(parse.data.locationConsentGranted ?? true),
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      } as any;
+      workerProfiles.push(workerProfile);
+      workerProfilesRepo.save(workerProfile);
+    }
+
     const session = await sessionManager.createSession(
       user.id,
       user.primaryRole,
@@ -637,7 +752,13 @@ export function createApp() {
     );
     return res.status(200).json({
       success: true,
+      alreadyRegistered,
+      message: alreadyRegistered && parse.data.purpose === 'REGISTER'
+        ? 'Account already exists for this verified mobile number. Signed in to your existing profile.'
+        : 'Verification successful.',
       user,
+      workerProfile,
+      employerProfile,
       tokens: {
         accessToken: session.accessToken,
         refreshToken: session.refreshToken,
@@ -649,7 +770,7 @@ export function createApp() {
   app.post('/api/v1/auth/refresh', async (req: Request, res: Response) => {
     const parse = RefreshTokenSchema.safeParse(req.body);
     if (!parse.success) {
-      return res.status(400).json({ error: parse.error.format() });
+      return res.status(400).json(formatValidationError(parse.error));
     }
     try {
       const refreshed = await sessionManager.refreshSession(parse.data.refreshToken);
@@ -1051,6 +1172,68 @@ export function createApp() {
   // ==========================================
   // CHECKPOINT 3C: WORKER DISCOVERY & AI MATCHING
   // ==========================================
+
+  // Employer Profile Management (Persistence across Sessions & Restarts)
+  app.get('/api/v1/employers/me/profile', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const profile = employerProfiles.find((e) => e.userId === user.id);
+    if (!profile) {
+      return res.status(404).json({ error: 'Employer profile not initialized' });
+    }
+    return res.json({ profile, user });
+  });
+
+  app.put('/api/v1/employers/me/profile', authenticate, (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const parse = EmployerProfileUpdateSchema.safeParse(req.body);
+    if (!parse.success) {
+      return res.status(400).json(formatValidationError(parse.error));
+    }
+
+    const nowIso = new Date().toISOString();
+    const orgName = parse.data.companyName?.trim() || null;
+    if (parse.data.fullName) {
+      user.fullName = parse.data.fullName;
+      user.updatedAt = nowIso;
+      usersRepo.save(user);
+    }
+
+    const idx = employerProfiles.findIndex((e) => e.userId === user.id);
+    if (idx >= 0) {
+      employerProfiles[idx] = {
+        ...employerProfiles[idx],
+        fullName: parse.data.fullName || employerProfiles[idx].fullName || user.fullName,
+        employerType: parse.data.employerType,
+        businessName: orgName,
+        organizationName: orgName,
+        industry: parse.data.industry || employerProfiles[idx].industry,
+        city: parse.data.city || employerProfiles[idx].city,
+        preferredLanguage: parse.data.preferredLanguage || employerProfiles[idx].preferredLanguage,
+        updatedAt: nowIso,
+      };
+      employerProfilesRepo.save(employerProfiles[idx]);
+      return res.json({ success: true, profile: employerProfiles[idx], user });
+    }
+
+    const newProfile = {
+      id: `ep-${user.id}`,
+      userId: user.id,
+      fullName: parse.data.fullName || user.fullName,
+      employerType: parse.data.employerType,
+      businessName: orgName,
+      organizationName: orgName,
+      industry: parse.data.industry,
+      city: parse.data.city || 'Bengaluru',
+      preferredLanguage: parse.data.preferredLanguage || user.preferredLanguage || 'en',
+      verificationStatus: VerificationStatus.NOT_SUBMITTED,
+      totalHiresCount: 0,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    employerProfiles.push(newProfile);
+    employerProfilesRepo.save(newProfile);
+    return res.json({ success: true, profile: newProfile, user });
+  });
 
   // Worker Profile Management (Persistence & Discoverability)
   app.get('/api/v1/workers/me/profile', authenticate, (req: Request, res: Response) => {

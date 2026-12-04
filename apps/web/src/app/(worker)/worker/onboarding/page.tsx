@@ -16,6 +16,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { Button, Input, SkillChip, Card } from '@/components/ui';
+import { apiFetch, extractApiErrorMessage } from '@/lib/api-client';
 
 export default function WorkerOnboardingPage() {
   const router = useRouter();
@@ -62,12 +63,6 @@ export default function WorkerOnboardingPage() {
     setErrorMessage('');
 
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('kaamsetu_accessToken') : null;
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
       const payload = {
         headline: `${selectedSkills[0]} Specialist (${experienceYears}+ Years)`,
         primaryOccupation: selectedSkills[0],
@@ -80,19 +75,11 @@ export default function WorkerOnboardingPage() {
         currentLocation: { latitude: 12.9716, longitude: 77.5946 },
       };
 
-      // Persist to backend API
-      const res = await fetch('/api/v1/workers/me/profile', {
+      await apiFetch('/api/v1/workers/me/profile', {
         method: 'PUT',
-        headers,
-        body: JSON.stringify(payload),
+        body: payload,
       });
 
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || 'Failed to update backend profile.');
-      }
-
-      // Update local storage session
       if (typeof window !== 'undefined') {
         const localProfile = {
           name: fullName || 'Skilled Artisan',
@@ -107,7 +94,7 @@ export default function WorkerOnboardingPage() {
 
       router.push('/worker/dashboard');
     } catch (err: any) {
-      setErrorMessage(err.message || 'Onboarding update failed.');
+      setErrorMessage(extractApiErrorMessage(err?.details || err?.message || err, err?.status));
     } finally {
       setIsLoading(false);
     }

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ShieldCheck, Lock, ArrowLeft, RefreshCw, AlertCircle } from 'lucide-react';
+import { apiFetch, extractApiErrorMessage } from '@/lib/api-client';
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -21,15 +22,11 @@ export default function AdminLoginPage() {
     }
     setIsLoading(true);
     try {
-      const res = await fetch('/api/v1/auth/admin/login', {
+      const data = await apiFetch<any>('/api/v1/auth/admin/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), password }),
+        skipAuth: true,
+        body: { email: email.trim(), password },
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Authentication rejected.');
-      }
       if (typeof window !== 'undefined') {
         localStorage.setItem('kaamsetu_accessToken', data.tokens.accessToken);
         localStorage.setItem('kaamsetu_role', 'SUPER_ADMIN');
@@ -39,7 +36,7 @@ export default function AdminLoginPage() {
       }
       router.push('/admin/dashboard');
     } catch (err: any) {
-      setErrorMessage(err.message || 'Invalid administrative credentials.');
+      setErrorMessage(extractApiErrorMessage(err?.details || err?.message || err, err?.status));
     } finally {
       setIsLoading(false);
     }

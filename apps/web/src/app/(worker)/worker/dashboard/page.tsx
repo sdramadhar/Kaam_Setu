@@ -50,6 +50,30 @@ export default function WorkerDashboardPage() {
       }
     }
 
+    const token = getStoredAccessToken();
+    if (token) {
+      apiFetch<any>('/api/v1/auth/me')
+        .then((meData) => {
+          if (meData?.user) {
+            const synced = {
+              id: meData.user.id,
+              phone: meData.user.phoneNumber,
+              name: meData.user.fullName,
+              primarySkill: meData.workerProfile?.primaryOccupation || 'CARPENTER',
+              availabilityStatus: meData.workerProfile?.availabilityStatus || 'AVAILABLE',
+              role: 'WORKER',
+            };
+            setProfile(synced);
+            if (synced.availabilityStatus) setAvailability(synced.availabilityStatus);
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('kaamsetu_user', JSON.stringify(meData.user));
+              localStorage.setItem('kaamsetu_worker_profile', JSON.stringify(synced));
+            }
+          }
+        })
+        .catch(() => {});
+    }
+
     const accountKey = getActiveAccountKey();
     apiFetch<any>('/api/v1/jobs')
       .then(async (data) => {

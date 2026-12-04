@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Building, ArrowRight, ArrowLeft, ShieldCheck, MapPin, Briefcase } from 'lucide-react';
 import { Button, Input, Card } from '@/components/ui';
+import { apiFetch, extractApiErrorMessage, getStoredAccessToken } from '@/lib/api-client';
 
 export default function CustomerOnboardingPage() {
   const router = useRouter();
@@ -21,30 +22,51 @@ export default function CustomerOnboardingPage() {
   const [address, setAddress] = useState('');
   const [preferredLanguage, setPreferredLanguage] = useState('en');
 
-  const handleComplete = () => {
+  const handleComplete = async () => {
     setIsLoading(true);
     setError('');
 
-    const profile = {
-      name: name.trim() || 'Valued Client',
-      company: company.trim() || (accountType === 'INDIVIDUAL' ? 'Homeowner' : 'Contracting Enterprise'),
-      accountType,
-      city,
-      locality,
-      address,
-      preferredLanguage,
-      onboardingCompleted: true,
-      registeredAt: new Date().toISOString(),
-    };
+    const mappedEmployerType = accountType === 'ENTERPRISE' ? 'ENTERPRISE' : accountType === 'CONTRACTOR' ? 'CONTRACTOR' : 'INDIVIDUAL';
+    const fallbackCompany = company.trim() || (mappedEmployerType === 'CONTRACTOR' ? 'Independent Contractor' : 'Individual Client');
 
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('kaamsetu_customer_profile', JSON.stringify(profile));
-      localStorage.setItem('kaamsetu_role', 'CUSTOMER');
-    }
+    try {
+      const token = getStoredAccessToken();
+      if (token) {
+        await apiFetch('/api/v1/employers/me/profile', {
+          method: 'PUT',
+          body: {
+            fullName: name.trim() || undefined,
+            companyName: company.trim() || undefined,
+            employerType: mappedEmployerType,
+            city,
+            preferredLanguage,
+          },
+        });
+      }
 
-    setTimeout(() => {
+      const profile = {
+        name: name.trim() || 'Valued Client',
+        company: fallbackCompany,
+        accountType: mappedEmployerType,
+        city,
+        locality,
+        address,
+        preferredLanguage,
+        onboardingCompleted: true,
+        registeredAt: new Date().toISOString(),
+      };
+
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('kaamsetu_customer_profile', JSON.stringify(profile));
+        localStorage.setItem('kaamsetu_role', 'CUSTOMER');
+      }
+
       router.push('/customer/dashboard');
-    }, 400);
+    } catch (err: any) {
+      setError(extractApiErrorMessage(err?.details || err?.message || err, err?.status));
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (

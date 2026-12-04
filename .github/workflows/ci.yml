@@ -67,4 +67,5 @@ jobs:
                       tests/unit/production_engineering.test.mjs \
                       tests/unit/pwa_sync_engine.test.mjs \
                       tests/unit/cross_portal_stage9.test.mjs \
-                      tests/unit/stage10_security_audit.test.mjs
+                      tests/unit/stage10_security_audit.test.mjs \
+                      tests/unit/registration_recovery.test.mjs

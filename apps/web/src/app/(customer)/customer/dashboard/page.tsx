@@ -2,32 +2,17 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import {
-  Building,
-  Plus,
-  MapPin,
-  Users,
-  Navigation,
-  CheckCircle2,
-  Clock,
-  ShieldCheck,
-  LogOut,
-  CreditCard,
-  Briefcase,
-  Search,
-  Calendar,
-  AlertCircle,
-  ExternalLink,
-  ChevronRight,
-} from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Building, Plus, MapPin, Users, Navigation, CheckCircle2, Clock, ShieldCheck, LogOut, CreditCard, Briefcase, Search, Calendar, AlertCircle, ExternalLink, ChevronRight } from 'lucide-react';
 import { Card, Button, Badge } from '@/components/ui';
-import { apiFetch, getActiveAccountKey, getStoredAccessToken } from '@/lib/api-client';
-import { loadOfflineDraft, saveOfflineDraft } from '@/lib/offline-db';
+import { apiFetch, extractApiErrorMessage, getActiveAccountKey, getStoredAccessToken } from '@/lib/api-client';
+import { clearAccountOfflineData, loadOfflineDraft, saveOfflineDraft } from '@/lib/offline-db';
 import { enqueueSyncOperation } from '@/lib/sync-engine';
 import { usePwa } from '@/components/pwa/PwaProvider';
 import { CustomerMobileBottomNav } from '@/components/navigation/MobilePortalNav';
 
 export default function CustomerDashboardPage() {
+  const router = useRouter();
   const [profile, setProfile] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<'worksites' | 'post' | 'applicants' | 'escrow'>('worksites');
   const [bookingsCount, setBookingsCount] = useState<number>(0);
@@ -66,11 +51,32 @@ export default function CustomerDashboardPage() {
         return;
       }
       try {
-        const data = await apiFetch<any>('/api/v1/bookings/me');
-        if (Array.isArray(data?.bookings)) {
-          setActiveBookings(data.bookings);
-          setBookingsCount(data.bookings.length);
+        const [meData, data] = await Promise.all([
+          apiFetch<any>('/api/v1/auth/me').catch(() => null),
+          apiFetch<any>('/api/v1/bookings/me').catch(() => []),
+        ]);
+        if (meData?.user) {
+          const syncedProfile = {
+            id: meData.user.id,
+            name: meData.employerProfile?.fullName || meData.user.fullName,
+            company:
+              meData.employerProfile?.organizationName ||
+              meData.employerProfile?.businessName ||
+              (meData.user.primaryRole === 'CONTRACTOR' ? 'Independent Contractor' : 'Individual Client'),
+            phone: meData.user.phoneNumber,
+            accountType: meData.employerProfile?.employerType || 'INDIVIDUAL',
+            city: meData.employerProfile?.city || 'Bengaluru',
+            role: meData.user.primaryRole,
+          };
+          setProfile(syncedProfile);
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('kaamsetu_user', JSON.stringify(meData.user));
+            localStorage.setItem('kaamsetu_customer_profile', JSON.stringify(syncedProfile));
+          }
         }
+        const list = Array.isArray(data) ? data : Array.isArray(data?.bookings) ? data.bookings : [];
+        setActiveBookings(list);
+        setBookingsCount(list.length);
       } catch {
         // Zero demo data retained
       } finally {
@@ -124,11 +130,23 @@ export default function CustomerDashboardPage() {
       setPostMessage('Work order dispatched to marketplace.');
       setJobTitle('');
     } catch (err: any) {
-      setPostMessage(err?.message || 'Sign in as Employer to publish live work orders (draft preserved locally).');
+      setPostMessage(extractApiErrorMessage(err?.details || err?.message || err, err?.status));
       await saveOfflineDraft(getActiveAccountKey(), 'job_draft', { jobTitle, trade, rate });
     } finally {
       setIsPosting(false);
     }
+  };
+
+  const handleLogout = async () => {
+    await clearAccountOfflineData(getActiveAccountKey());
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('kaamsetu_accessToken');
+      localStorage.removeItem('kaamsetu_customer_token');
+      localStorage.removeItem('kaamsetu_role');
+      localStorage.removeItem('kaamsetu_user');
+      localStorage.removeItem('kaamsetu_customer_profile');
+    }
+    router.push('/customer/login');
   };
 
   return (
@@ -172,9 +190,13 @@ export default function CustomerDashboardPage() {
           >
             <Briefcase className="w-4 h-4 text-slate-500" /> Orders ({bookingsCount})
           </Link>
-          <Link href="/" className="text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1 p-1.5">
-            <LogOut className="w-4 h-4" /> <span className="hidden sm:inline">Exit</span>
-          </Link>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1 p-1.5"
+          >
+            <LogOut className="w-4 h-4" /> <span className="hidden sm:inline">Sign Out</span>
+          </button>
         </div>
       </header>
 

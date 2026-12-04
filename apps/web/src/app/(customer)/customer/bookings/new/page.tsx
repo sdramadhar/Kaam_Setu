@@ -17,6 +17,7 @@ import {
   Briefcase,
 } from 'lucide-react';
 import { Button, Input, Card } from '@/components/ui';
+import { apiFetch, extractApiErrorMessage } from '@/lib/api-client';
 
 export default function NewBookingWizardPage() {
   const router = useRouter();
@@ -50,39 +51,25 @@ export default function NewBookingWizardPage() {
     setError('');
 
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('kaamsetu_accessToken') : null;
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      // Convert slot times to ISO string
       const startTime = `${workDate}T09:00:00.000Z`;
       const endTime = `${workDate}T17:00:00.000Z`;
       const agreedWagePaise = Number(proposedDailyWage) * 100;
       const idempotencyKey = `idemp_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
       const payload = {
-        jobId: 'job-blr-mason-01', // Link to initial seeded marketplace job contract
-        workerId: 'usr-ramesh-01', // Bookable verified worker ID
+        jobId: 'job-blr-mason-01',
+        workerId: 'usr-ramesh-01',
         agreedWagePaise,
         slotStartTime: startTime,
         slotEndTime: endTime,
         idempotencyKey,
       };
 
-      const res = await fetch('/api/v1/bookings', {
+      const data = await apiFetch<any>('/api/v1/bookings', {
         method: 'POST',
-        headers,
-        body: JSON.stringify(payload),
+        body: payload,
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to dispatch booking request.');
-      }
-
-      // Save to client storage for instantaneous booking management
       if (typeof window !== 'undefined') {
         const stored = JSON.parse(localStorage.getItem('kaamsetu_customer_bookings') || '[]');
         stored.push({
@@ -97,7 +84,7 @@ export default function NewBookingWizardPage() {
 
       router.push('/customer/bookings');
     } catch (err: any) {
-      setError(err.message || 'Booking submission rejected.');
+      setError(extractApiErrorMessage(err?.details || err?.message || err, err?.status));
     } finally {
       setIsLoading(false);
     }

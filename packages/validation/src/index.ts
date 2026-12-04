@@ -37,9 +37,43 @@ export const RequestOtpSchema = z.object({
 });
 
 export const VerifyOtpSchema = z.object({
-  challengeId: z.string().optional(),
+  challengeId: z.string().min(1, 'Verification challengeId is required').optional(),
   phoneNumber: PhoneNumberSchema,
   otpCode: z.string().regex(/^\d{6}$/, 'OTP must be exactly 6 digits'),
+  purpose: z.enum(['LOGIN', 'REGISTER', 'VERIFY_PHONE', 'RECOVERY']).optional(),
+  role: z
+    .enum([
+      'WORKER',
+      'CUSTOMER',
+      'EMPLOYER',
+      'INDIVIDUAL',
+      'INDIVIDUAL_EMPLOYER',
+      'CONTRACTOR',
+      'SMALL_BUSINESS',
+      'BUSINESS_EMPLOYER',
+      'ENTERPRISE',
+      'ENTERPRISE_OWNER',
+    ])
+    .optional(),
+  fullName: z.string().trim().min(2, 'Full name must be at least 2 characters').max(128).optional(),
+  companyName: z.string().trim().max(160, 'Company name cannot exceed 160 characters').optional(),
+  employerType: z
+    .enum(['INDIVIDUAL', 'CONTRACTOR', 'SMALL_BUSINESS', 'BUSINESS_EMPLOYER', 'ENTERPRISE'])
+    .optional(),
+  primarySkill: z.string().trim().max(64).optional(),
+  preferredLanguage: z.enum(['en', 'hi', 'kn']).optional(),
+  locationConsentGranted: z.boolean().optional(),
+});
+
+export const EmployerProfileUpdateSchema = z.object({
+  fullName: z.string().trim().min(2, 'Contact name must be at least 2 characters').max(128).optional(),
+  companyName: z.string().trim().max(160).optional(),
+  employerType: z
+    .enum(['INDIVIDUAL', 'CONTRACTOR', 'SMALL_BUSINESS', 'BUSINESS_EMPLOYER', 'ENTERPRISE'])
+    .default('INDIVIDUAL'),
+  industry: z.string().trim().max(120).optional(),
+  city: z.string().trim().max(64).optional(),
+  preferredLanguage: z.enum(['en', 'hi', 'kn']).optional(),
 });
 
 export const RefreshTokenSchema = z.object({

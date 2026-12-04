@@ -1,9 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ShieldCheck, ArrowRight, ArrowLeft, Phone, Lock, RefreshCw, AlertCircle } from 'lucide-react';
+import { ShieldCheck, ArrowRight, ArrowLeft, RefreshCw, AlertCircle, Info } from 'lucide-react';
+import {
+  apiFetch,
+  extractApiErrorMessage,
+  normalizeIndianMobileInput,
+} from '@/lib/api-client';
 
 export default function WorkerLoginPage() {
   const router = useRouter();
@@ -11,16 +16,26 @@ export default function WorkerLoginPage() {
   const [otpCode, setOtpCode] = useState('');
   const [step, setStep] = useState<'PHONE' | 'OTP'>('PHONE');
   const [challengeId, setChallengeId] = useState('');
+  const [sandboxNotice, setSandboxNotice] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [countdown, setCountdown] = useState(0);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, []);
 
   const startCountdown = () => {
+    if (timerRef.current) clearInterval(timerRef.current);
     setCountdown(60);
-    const interval = setInterval(() => {
+    timerRef.current = setInterval(() => {
       setCountdown((prev) => {
         if (prev <= 1) {
-          clearInterval(interval);
+          if (timerRef.current) clearInterval(timerRef.current);
+          timerRef.current = null;
           return 0;
         }
         return prev - 1;
@@ -28,33 +43,38 @@ export default function WorkerLoginPage() {
     }, 1000);
   };
 
-  const handleRequestOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleRequestOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (isLoading) return;
     setErrorMessage('');
-    const cleanPhone = phoneNumber.trim().replace(/\D/g, '');
-    if (cleanPhone.length < 10) {
-      setErrorMessage('Please enter a valid 10-digit mobile number.');
+    setSandboxNotice('');
+
+    const phoneCheck = normalizeIndianMobileInput(phoneNumber);
+    if (!phoneCheck.valid) {
+      setErrorMessage(phoneCheck.error || 'Please enter a valid 10-digit mobile number.');
       return;
     }
+
     setIsLoading(true);
     try {
-      const res = await fetch('/api/v1/auth/otp/request', {
+      const data = await apiFetch<any>('/api/v1/auth/otp/request', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phoneNumber: cleanPhone.startsWith('91') && cleanPhone.length > 10 ? cleanPhone : `+91${cleanPhone.slice(-10)}`,
+        skipAuth: true,
+        body: {
+          phoneNumber: phoneCheck.e164,
           purpose: 'LOGIN',
-        }),
+        },
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to send OTP challenge.');
+      setChallengeId(data.challengeId || '');
+      if (data.sandboxMode) {
+        setSandboxNotice(
+          'Development sandbox mode is active: check the local API console for your 6-digit [OTP CODE].'
+        );
       }
-      setChallengeId(data.challengeId);
       setStep('OTP');
       startCountdown();
     } catch (err: any) {
-      setErrorMessage(err.message || 'Unable to connect to authentication service.');
+      setErrorMessage(extractApiErrorMessage(err?.details || err?.message || err, err?.status));
     } finally {
       setIsLoading(false);
     }
@@ -62,45 +82,61 @@ export default function WorkerLoginPage() {
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     setErrorMessage('');
-    if (otpCode.length < 6) {
+    const cleanOtp = otpCode.trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
       setErrorMessage('Please enter the complete 6-digit OTP.');
       return;
     }
+
+    const phoneCheck = normalizeIndianMobileInput(phoneNumber);
+    if (!phoneCheck.valid) {
+      setErrorMessage(phoneCheck.error || 'Please enter a valid 10-digit mobile number.');
+      return;
+    }
+
     setIsLoading(true);
     try {
-      const cleanPhone = phoneNumber.trim().replace(/\D/g, '');
-      const formattedPhone = cleanPhone.startsWith('91') && cleanPhone.length > 10 ? cleanPhone : `+91${cleanPhone.slice(-10)}`;
-      const res = await fetch('/api/v1/auth/otp/verify', {
+      const data = await apiFetch<any>('/api/v1/auth/otp/verify', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phoneNumber: formattedPhone,
-          otpCode: otpCode.trim(),
+        skipAuth: true,
+        body: {
+          phoneNumber: phoneCheck.e164,
+          otpCode: cleanOtp,
           challengeId,
-        }),
+          purpose: 'LOGIN',
+          role: 'WORKER',
+        },
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Invalid or expired OTP code.');
-      }
+
+      const resolvedProfile = {
+        id: data.user?.id,
+        phone: data.user?.phoneNumber || phoneCheck.e164,
+        name: data.user?.fullName || 'Worker Account',
+        primarySkill: data.workerProfile?.primaryOccupation || 'CARPENTER',
+        availabilityStatus: data.workerProfile?.availabilityStatus || 'AVAILABLE',
+        role: 'WORKER',
+      };
+
       if (typeof window !== 'undefined') {
         localStorage.setItem('kaamsetu_accessToken', data.tokens.accessToken);
         localStorage.setItem('kaamsetu_role', 'WORKER');
         if (data.user) {
           localStorage.setItem('kaamsetu_user', JSON.stringify(data.user));
         }
+        localStorage.setItem('kaamsetu_worker_profile', JSON.stringify(resolvedProfile));
       }
       router.push('/worker/dashboard');
     } catch (err: any) {
-      setErrorMessage(err.message || 'Verification rejected. Please try again.');
+      setErrorMessage(extractApiErrorMessage(err?.details || err?.message || err, err?.status));
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8 font-sans">
+    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 font-sans">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <Link
           href="/"
@@ -122,14 +158,17 @@ export default function WorkerLoginPage() {
       <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-5 shadow-sm rounded-2xl border border-slate-200 sm:px-10">
           {errorMessage && (
-            <div className="mb-5 p-3 rounded-xl bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-700">
+            <div
+              role="alert"
+              className="mb-5 p-3 rounded-xl bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-700"
+            >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
               <span>{errorMessage}</span>
             </div>
           )}
 
           {step === 'PHONE' ? (
-            <form onSubmit={handleRequestOtp} className="space-y-5">
+            <form onSubmit={handleRequestOtp} noValidate className="space-y-5">
               <div>
                 <label htmlFor="workerPhone" className="block text-xs font-bold uppercase tracking-wider text-slate-700">
                   Mobile Number (मोबाइल नंबर)
@@ -140,6 +179,7 @@ export default function WorkerLoginPage() {
                   </span>
                   <input
                     type="tel"
+                    inputMode="numeric"
                     id="workerPhone"
                     name="workerPhone"
                     autoComplete="tel"
@@ -153,7 +193,7 @@ export default function WorkerLoginPage() {
               </div>
 
               <div className="p-3 bg-emerald-50/70 rounded-xl border border-emerald-100 text-[11px] text-emerald-900 leading-relaxed">
-                🛡️ <strong>Zero Commission Invariant:</strong> You will keep 100% of your earnings. Verification codes are sent to your mobile phone.
+                <strong>Zero Commission Invariant:</strong> You will keep 100% of your earnings. Verification codes are sent to your mobile phone.
               </div>
 
               <button
@@ -174,6 +214,13 @@ export default function WorkerLoginPage() {
             </form>
           ) : (
             <form onSubmit={handleVerifyOtp} className="space-y-5">
+              {sandboxNotice && (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] flex items-start gap-2">
+                  <Info className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700" />
+                  <span>{sandboxNotice}</span>
+                </div>
+              )}
+
               <div>
                 <div className="flex justify-between items-center">
                   <label htmlFor="workerOtp" className="block text-xs font-bold uppercase tracking-wider text-slate-700">
@@ -181,7 +228,11 @@ export default function WorkerLoginPage() {
                   </label>
                   <button
                     type="button"
-                    onClick={() => setStep('PHONE')}
+                    onClick={() => {
+                      setStep('PHONE');
+                      setOtpCode('');
+                      setErrorMessage('');
+                    }}
                     className="text-[11px] text-emerald-800 hover:underline font-semibold"
                   >
                     Change Number
@@ -189,6 +240,8 @@ export default function WorkerLoginPage() {
                 </div>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   id="workerOtp"
                   name="workerOtp"
                   maxLength={6}
@@ -201,14 +254,15 @@ export default function WorkerLoginPage() {
               </div>
 
               <div className="flex items-center justify-between text-xs text-slate-500">
-                <span>Didn't receive code?</span>
+                <span>Didn&apos;t receive code?</span>
                 {countdown > 0 ? (
                   <span className="font-mono text-slate-400">Resend in {countdown}s</span>
                 ) : (
                   <button
                     type="button"
-                    onClick={handleRequestOtp}
-                    className="font-bold text-emerald-800 hover:underline"
+                    onClick={() => handleRequestOtp()}
+                    disabled={isLoading}
+                    className="font-bold text-emerald-800 hover:underline disabled:opacity-50"
                   >
                     Resend Code
                   </button>
@@ -217,7 +271,7 @@ export default function WorkerLoginPage() {
 
               <button
                 type="submit"
-                disabled={isLoading}
+                disabled={isLoading || otpCode.length < 6}
                 className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg shadow text-sm font-bold text-white bg-emerald-800 hover:bg-emerald-900 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-700 transition disabled:opacity-60"
               >
                 {isLoading ? (
@@ -226,7 +280,7 @@ export default function WorkerLoginPage() {
                   </>
                 ) : (
                   <>
-                    Verify & Access Dashboard <ShieldCheck className="w-4 h-4" />
+                    Verify &amp; Access Dashboard <ShieldCheck className="w-4 h-4" />
                   </>
                 )}
               </button>

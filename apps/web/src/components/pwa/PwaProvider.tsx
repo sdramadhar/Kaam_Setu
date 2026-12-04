@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { WifiOff, RefreshCw, Download, X, Sparkles, Database } from 'lucide-react';
 import { checkBackendReachable, getActiveAccountKey } from '@/lib/api-client';
 import { listSyncOperations, QueuedSyncOperation } from '@/lib/offline-db';
@@ -41,6 +42,10 @@ export function usePwa() {
 }
 
 export function PwaProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const isAuthRoute =
+    pathname?.includes('/register') ||
+    pathname?.includes('/login');
   const [isOnline, setIsOnline] = useState(true);
   const [isBackendReachable, setIsBackendReachable] = useState(true);
   const [lowDataMode, setLowDataModeState] = useState(false);
@@ -272,7 +277,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
       {children}
 
       {/* Non-intrusive Dismissible Install Banner when browser reports eligibility */}
-      {deferredPrompt && !isInstalled && !installDismissed && (
+      {deferredPrompt && !isInstalled && !installDismissed && !isAuthRoute && (
         <div className="fixed bottom-16 md:bottom-4 right-4 left-4 md:left-auto md:w-80 bg-white border border-emerald-200 rounded-2xl shadow-xl p-4 z-50 flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <img src="/icons/icon-192x192.png" alt="Kaam Setu" className="w-10 h-10 rounded-xl shrink-0" />
