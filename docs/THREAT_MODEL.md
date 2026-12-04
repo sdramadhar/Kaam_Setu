@@ -1,18 +1,13 @@
-# ShramSetu AI — Threat Model (STRIDE Methodology)
+# Kaam Setu — STRIDE Threat Model (Stage 10 Verified)
 
-**Threat Analysis Model:** Microsoft STRIDE (Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service, Elevation of Privilege)  
+**Audit Date:** 2026-12-04  
+**Scope:** Actual controls implemented vs deferred controls required prior to public internet launch.
 
----
-
-## 1. Threat Analysis Matrix
-
-| Threat Category | Potential Attack Vector | Impact Level | Likelihood | Mitigation Strategy in ShramSetu AI |
-| :--- | :--- | :---: | :---: | :--- |
-| **Spoofing** | Attacker impersonates a verified contractor or creates fake worker profiles | High | Medium | Mobile OTP verification + optional government credential review; device fingerprinting and suspicious IP detection. |
-| **Spoofing** | Attacker spoofs GPS coordinates to simulate fake attendance at worksite | High | High | Geofence arrival requires consecutive GPS readings with accuracy < 25m; cross-checks cellular tower / IP geolocation; supervisor co-signature. |
-| **Tampering** | Malicious employer alters wage terms or hours after worker completes shift | High | Low | Digital Work Agreements are signed with SHA-256 hashes upon mutual acceptance; any database record tampering invalidates the agreement hash. |
-| **Tampering** | Intercepting and altering payment webhook payload | Critical | Low | Strict HMAC-SHA256 signature verification on all incoming webhook payloads using a private shared secret; replay prevention via timestamp window. |
-| **Repudiation** | Worker or employer denies receiving payment or agreed shift attendance | Medium | Medium | Immutable digital ledger entry with payment gateway transaction reference, timestamp, and digital payment receipt. |
-| **Information Disclosure** | Scraping home addresses or phone numbers of female domestic workers | Critical | High | Public profiles mask home location by 500m; phone numbers masked through virtual proxy calling / in-app chat until assignment is locked. |
-| **Denial of Service** | Flooding dispatch endpoints or OTP endpoints with bot traffic | High | Medium | Redis sliding-window rate limiting; Cloudflare Turnstile / Bot Management; aggressive IP bans for suspicious bursts. |
-| **Elevation of Privilege** | Normal worker or employer tampering with JWT payload to access admin routes | Critical | Low | Asymmetric JWT signing (RS256 / Ed25519) with server-side public key validation; role guards explicitly verified on every controller method. |
+| Category | Threat Vector | Implemented Control (Verified) | Remaining Gap Before Public Launch |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Forged bearer token (`kat_*`) or stolen admin session | `SecureSessionManager` validates opaque SHA-256 hashed access tokens mapped to active non-expired sessions in memory; admin login hashes password via PBKDF2-HMAC-SHA512 (100k iterations, `timingSafeEqual`). | Sessions stored in process memory rather than Redis; admin TOTP 2FA verification is not yet enforced server-side. |
+| **Spoofing** | Brute-force OTP or admin login guessing | OTP challenges expire in 180s with 5-attempt cap; `/api/v1/auth/admin/login` throttles >10 failures per 15-minute window (`429`). | Per-IP rate limiting is process-local (`Map`); public deployment requires shared Redis/WAF throttling. |
+| **Tampering** | Altering agreement wage/terms after signing | Work agreements carry SHA-256 integrity checksums; wage amounts strictly validated as positive integer paise via Zod. | Agreements are currently persisted to local JSON files in default runtime rather than append-only PostgreSQL audit tables. |
+| **Repudiation** | Disputing admin moderation actions | `PATCH /api/v1/admin/users/:id/status` enforces `authenticate + requireAdmin`, derives `adminId` from authenticated token (never `req.body`), and appends audit logs. | Logs write to local `audit_logs.json`; production deployment should stream immutable audit events to central SIEM/cloud logging. |
+| **Information Disclosure** | Unauthorized access to worker earnings, attendance, messages, SOS, or admin PII | Stage 5-8 routes enforce `authenticate` + participant/IDOR checks (`403`); public worker discovery masks exact coordinates with 300m-500m privacy jitter. | Public deployment requires HTTPS/TLS enforcement and dependency CVE upgrades (`pnpm audit`). |
+| **Elevation of Privilege** | Worker/Contractor calling admin routes or acting on another worker's ID | `requireAdmin` enforces admin role whitelist; `/workers/me/location-preferences`, `/attendance/*`, and `/safety/sos/trigger` reject mismatched `workerId` with `403`. | Full RBAC coverage audit should be repeated when migrating routes to PostgreSQL/Prisma services. |

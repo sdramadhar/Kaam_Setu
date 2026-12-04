@@ -39,21 +39,30 @@ export default function AdminDashboardPage() {
   const [statusActionReason, setStatusActionReason] = useState<string>('');
   const [selectedUser, setSelectedUser] = useState<any>(null);
   const [actionSuccess, setActionSuccess] = useState<string>('');
+  const [authRequired, setAuthRequired] = useState<boolean>(false);
 
   useEffect(() => {
     async function fetchAdminData() {
       try {
-        const [mData, uData, hData, aData] = await Promise.all([
-          apiFetch<any>('/api/v1/admin/metrics/overview').catch(() => null),
-          apiFetch<any>('/api/v1/admin/users').catch(() => null),
-          apiFetch<any>('/api/v1/admin/system-health').catch(() => null),
-          apiFetch<any>('/api/v1/admin/audit-logs').catch(() => null),
+        const results = await Promise.allSettled([
+          apiFetch<any>('/api/v1/admin/metrics/overview'),
+          apiFetch<any>('/api/v1/admin/users'),
+          apiFetch<any>('/api/v1/admin/system-health'),
+          apiFetch<any>('/api/v1/admin/audit-logs'),
         ]);
 
-        if (mData?.metrics) setMetrics(mData.metrics);
-        if (uData?.users) setUsers(uData.users);
-        if (hData) setSystemHealth(hData);
-        if (aData?.logs) setAuditLogs(aData.logs);
+        const anyAuthRejected = results.some(
+          (r) => r.status === 'rejected' && (r.reason?.isAuthError || r.reason?.status === 401 || r.reason?.status === 403)
+        );
+        if (anyAuthRejected) {
+          setAuthRequired(true);
+        }
+
+        const [mRes, uRes, hRes, aRes] = results;
+        if (mRes.status === 'fulfilled' && mRes.value?.metrics) setMetrics(mRes.value.metrics);
+        if (uRes.status === 'fulfilled' && uRes.value?.users) setUsers(uRes.value.users);
+        if (hRes.status === 'fulfilled' && hRes.value) setSystemHealth(hRes.value);
+        if (aRes.status === 'fulfilled' && aRes.value?.logs) setAuditLogs(aRes.value.logs);
       } finally {
         setLoading(false);
       }
@@ -140,6 +149,26 @@ export default function AdminDashboardPage() {
 
       {/* Main Admin Body */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
+        {authRequired && (
+          <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <Lock className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <h2 className="text-sm font-bold text-amber-200">Administrator Authentication Required</h2>
+                <p className="text-xs text-slate-300 mt-1">
+                  Platform governance endpoints require an active PBKDF2-verified administrator session token.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/admin/login"
+              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs text-center shrink-0 transition-colors"
+            >
+              Sign In at Admin Gateway
+            </Link>
+          </div>
+        )}
+
         {/* Navigation Tabs */}
         <div className="flex gap-2 border-b border-slate-800 pb-3 overflow-x-auto">
           <button

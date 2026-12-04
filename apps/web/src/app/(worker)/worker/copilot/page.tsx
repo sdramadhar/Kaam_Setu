@@ -35,9 +35,19 @@ export default function WorkerCopilotPage() {
       id: 'welcome',
       sender: 'copilot',
       text: 'Namaste! I am your AI Rozgar Copilot. Tap the microphone or type below to find high-paying jobs near your location, check wage rates, or get help with your Skill Passport.',
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      timestamp: '',
     },
   ]);
+
+  useEffect(() => {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === 'welcome' && !m.timestamp
+          ? { ...m, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }
+          : m
+      )
+    );
+  }, []);
   const [inputText, setInputText] = useState('');
   const [language, setLanguage] = useState<'en' | 'hi' | 'kn'>('en');
   const [isListening, setIsListening] = useState(false);

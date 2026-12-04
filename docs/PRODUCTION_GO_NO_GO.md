@@ -1,32 +1,26 @@
-# Kaam Setu (काम सेतु) — Production Go/No-Go Release Decision
+# Kaam Setu (काम सेतु) — Production Go/No-Go Release Decision (Stage 10)
 
-**Evaluation Target:** Release Candidate `v1.0.0-rc.1`  
-**Decision Authority:** Principal Systems Architect & Startup CTO  
-**Evaluation Date:** November 2026  
-
----
-
-## 1. Definitive Release Decision
-
-### **FINAL DECISION: CONDITIONAL GO FOR RESTRICTED STAGING & CLOSED NON-COMMERCIAL PILOT**
+**Evaluation Date:** 2026-12-04  
+**Branch:** `main`  
+**Audit Scope:** Full Stage 1–10 Verification, Security Hardening, Build, Concurrency & Local Load Benchmarking.
 
 ---
 
-## 2. Evaluation Scorecard & Gate Audit
+## 1. Official Release Decisions
 
-| Gate | Requirement | Actual Observed Evidence | Gate Status |
+- **Local Founder Evaluation & Controlled Staging:** **GO (READY FOR LOCAL FOUNDER TESTING)**
+- **Public Production Internet Launch:** **NO-GO (`NOT READY — RELEASE BLOCKERS REMAIN`)**
+
+---
+
+## 2. Gate Evidence Matrix
+
+| Gate | Requirement | Observed Stage 10 Evidence | Gate Status |
 | :--- | :--- | :--- | :---: |
-| **1. Engineering & Tests** | 100% test pass rate | 150/150 passing unit & integration tests across 32 suites | **CLEARED** |
-| **2. Production Web Build** | Zero compilation errors | Next.js 14 production build compiles cleanly (`49.7 kB` route JS) | **CLEARED** |
-| **3. Financial Precision** | Strict integer paise math | Zero floating-point discrepancies; double-entry ledger balanced | **CLEARED** |
-| **4. Worker Privacy** | Coordinate jitter on public maps | 300m–500m jitter active on public discovery endpoints | **CLEARED** |
-| **5. Container Security** | Non-root container runtime | Multi-stage Dockerfiles enforce UID `1001` across all services | **CLEARED** |
-| **6. Physical Device Trial**| 2-phone walking trial | Stage B test protocol authored; pending founder walk execution | **PENDING FOUNDER** |
-| **7. Commercial Integrations**| Live UPI & DLT SMS | Gated in sandbox mode to prevent unapproved external billing | **PENDING FOUNDER** |
-| **8. Legal Counsel Review** | Terms & DPDP review | Drafts prepared in `docs/`; awaiting formal advocate sign-off | **PENDING COUNSEL** |
-
----
-
-## 3. Clear Boundaries for Next Step
-- **PERMITTED:** Running the complete platform in local development, executing the local multi-container staging stack (`docker-compose.staging.yml`), and conducting the Stage B 2-phone physical walking trial.
-- **INHIBITED:** Unapproved paid cloud provisioning, live UPI payment processing, and public consumer marketing without legal review.
+| **1. Security & RBAC Audit** | Zero unauthenticated admin/PII routes or forged tokens | Fixed opaque SHA-256 session validation, `requireAdmin`, IDOR guards, PBKDF2 `timingSafeEqual`; `stage10_security_audit.test.mjs` `2/2` pass | **CLEARED FOR LOCAL / STAGING** |
+| **2. Automated Regression** | CI test suite passes cleanly | `111/111` tests pass across `22` suites in 15-file CI run (`node --test`); TypeScript `tsc --noEmit` exits `0` | **CLEARED** |
+| **3. Production Web Build & Multi-Viewport UI** | Clean Next.js build + responsive Playwright verification | `37/37` routes built; `65/65` browser checks pass (`320px`-`1440px`), `0` page errors, `0` horizontal overflow after `/worker/copilot` fix | **CLEARED** |
+| **4. Backup & Recovery Drill** | Verified restore checksum parity | Isolated temp backup/corrupt/restore SHA-256 check passed in `stage10_security_audit.test.mjs` | **CLEARED** |
+| **5. Dependency Vulnerabilities** | Zero critical/high CVEs | `pnpm audit --json` reports `3` critical and `12` high CVEs (`next 14.2.35`, `postcss`, `zod`) | **OPEN (P1 BLOCKER)** |
+| **6. Database Runtime Cutover** | Live PostgreSQL + PostGIS + Redis | Active API runtime still uses `JsonFileRepository` (`packages/database/data/*.json`) | **OPEN (P0 BLOCKER)** |
+| **7. Live SMS, Payment & Legal Gates** | Production API keys, DLT, counsel approval, physical 2-phone walk | Sandbox SMS/payment active; physical field walk & advocate sign-off pending founder execution | **OPEN (P0 BLOCKER)** |

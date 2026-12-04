@@ -27,6 +27,9 @@ jobs:
       - name: Install Monorepo Dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Typecheck Web App
+        run: pnpm --filter @shramsetu/web exec tsc --noEmit
+
   test-suite:
     name: Full 13-Phase Monorepo Regression Suite
     runs-on: ubuntu-latest
@@ -61,4 +64,7 @@ jobs:
                       tests/unit/worker_safety.test.mjs \
                       tests/unit/skillos_learning.test.mjs \
                       tests/unit/enterprise_intelligence.test.mjs \
-                      tests/unit/production_engineering.test.mjs
+                      tests/unit/production_engineering.test.mjs \
+                      tests/unit/pwa_sync_engine.test.mjs \
+                      tests/unit/cross_portal_stage9.test.mjs \
+                      tests/unit/stage10_security_audit.test.mjs

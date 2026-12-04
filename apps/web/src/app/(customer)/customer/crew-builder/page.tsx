@@ -17,6 +17,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { Card, Button, Badge } from '@/components/ui';
+import { apiFetch } from '@/lib/api-client';
 
 interface CrewRequirement {
   id: string;
@@ -34,6 +35,7 @@ export default function SmartCrewBuilderPage() {
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [crewResult, setCrewResult] = useState<any>(null);
   const [bookingConfirmed, setBookingConfirmed] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
   const addRequirement = () => {
     setRequirements((prev) => [
@@ -55,23 +57,23 @@ export default function SmartCrewBuilderPage() {
   const handleOptimizeCrew = async () => {
     setIsOptimizing(true);
     setBookingConfirmed(false);
+    setErrorMsg('');
     try {
-      const res = await fetch('/api/v1/customer/crew-builder/optimize', {
+      const data = await apiFetch<any>('/api/v1/customer/crew-builder/optimize', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: {
           requirements,
           worksiteCoordinates: { lat: 12.9698, lng: 77.7500 },
           workDate,
-        }),
+        },
       });
-
-      if (res.ok) {
-        const data = await res.json();
-        setCrewResult(data);
-      }
-    } catch {
-      // fallback
+      setCrewResult(data);
+    } catch (err: any) {
+      setErrorMsg(
+        err?.isAuthError
+          ? 'Sign in with an employer account to run crew optimization.'
+          : err?.message || 'Unable to optimize crew right now.'
+      );
     } finally {
       setIsOptimizing(false);
     }
@@ -111,6 +113,11 @@ export default function SmartCrewBuilderPage() {
 
       {/* Main Form */}
       <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-6">
+        {errorMsg && (
+          <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 font-medium">
+            {errorMsg}
+          </div>
+        )}
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-6">
           <div className="flex items-center justify-between border-b border-slate-100 pb-4">
             <div>

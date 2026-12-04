@@ -13,9 +13,9 @@ The complete local and staging stack runs via Docker Compose with dedicated heal
 | :--- | :--- | :---: | :---: | :--- |
 | `postgres` | `postgis/postgis:16-3.4` | 5432 | 5432 | Relational DB + PostGIS + pgvector |
 | `redis` | `redis:7.2-alpine` | 6379 | 6379 | Session store, BullMQ, Socket.IO adapter |
-| `api` | `node:20-alpine` | 4000 | 4000 | NestJS core backend REST & Socket.IO |
+| `api` | `node:20-alpine` | 4000 | 4000 | Express 4 core backend REST API |
 | `ai-engine` | `python:3.11-slim` | 8000 | 8000 | FastAPI AI semantic matching & copilot |
-| `web` | `node:20-alpine` | 3000 | 3000 | Next.js PWA web frontend |
+| `web` | `node:20-alpine` | 3001 | 3001 | Next.js PWA web frontend (Port 3000 preserved untouched) |
 | `background-worker`| `node:20-alpine` | - | - | BullMQ queue processor |
 
 ---
@@ -42,9 +42,9 @@ Key variables documented in `.env.example`:
 # Node & Application Runtime
 NODE_ENV=development
 PORT=4000
-WEB_PORT=3000
+WEB_PORT=3001
 API_BASE_URL=http://localhost:4000
-WEB_BASE_URL=http://localhost:3000
+WEB_BASE_URL=http://localhost:3001
 
 # Database & Cache
 DATABASE_URL=postgresql://shramsetu_user:shramsetu_pass@localhost:5432/shramsetu_db?schema=public

@@ -32,7 +32,7 @@ JWT_SECRET="staging_super_secure_jwt_secret_token_at_least_32_chars_long"
 ALLOW_ANONYMOUS_SANDBOX=true
 ENABLE_LIVE_PAYMENTS=false
 SMS_SANDBOX_MODE=true
-CORS_ORIGIN="https://staging.kaamsetu.in,http://localhost:3000"
+CORS_ORIGIN="https://staging.kaamsetu.in,http://localhost:3001"
 
 # --------------------------------------------------------
 # PRODUCTION ENVIRONMENT (Requires Founder Authorization)

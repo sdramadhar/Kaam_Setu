@@ -17,9 +17,9 @@ docker compose up -d
 pnpm dev
 
 # 4. Access the Application
-# Web Frontend: http://localhost:3000
+# Web Frontend: http://localhost:3001  (Port 3000 preserved untouched)
 # API Gateway:  http://localhost:4000
-# API Health:   http://localhost:4000/health
+# API Health:   http://localhost:4000/api/v1/health
 ```
 
 ---

@@ -22,7 +22,7 @@ In a separate terminal:
 ```powershell
 pnpm --filter @shramsetu/web dev
 ```
-- Available at `http://localhost:3000`
+- Available at `http://localhost:3001` (Port `3000` is reserved and untouched)
 
 ## 5. Starting the Python AI Matching Service
 In a separate terminal:

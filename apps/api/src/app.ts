@@ -398,6 +398,54 @@ export function createApp() {
   }[] = [];
   const processedIdempotencyKeys = new Set<string>();
 
+  const ADMIN_ROLE_SET = new Set<string>([
+    'SUPERADMIN',
+    UserRole.SUPER_ADMIN,
+    UserRole.SYSTEM_ADMIN,
+    UserRole.SECURITY_AUDITOR,
+    UserRole.FINANCE_CONTROLLER,
+    UserRole.DISPUTE_MEDIATOR,
+    UserRole.VERIFICATION_OFFICER,
+    UserRole.SUPPORT_AGENT,
+  ]);
+
+  const adminLoginAttempts = new Map<string, { count: number; resetAt: number }>();
+
+  const isAdminPrincipal = (principal: any, tokenRole?: string): boolean => {
+    const roleVal = String(tokenRole || principal?.primaryRole || principal?.role || '').toUpperCase();
+    return ADMIN_ROLE_SET.has(roleVal);
+  };
+
+  const resolvePrincipalById = async (userId: string): Promise<any | null> => {
+    const user = users.find((u) => u.id === userId);
+    if (user) return user;
+    try {
+      const fs = await import('fs');
+      const path = await import('path');
+      const adminPath = path.resolve(process.cwd(), 'packages/database/data/administrators.json');
+      if (fs.existsSync(adminPath)) {
+        const admins = JSON.parse(fs.readFileSync(adminPath, 'utf8'));
+        if (Array.isArray(admins)) {
+          const admin = admins.find((a: any) => a.id === userId);
+          if (admin) {
+            const normalizedRole = admin.role === 'SUPERADMIN' ? UserRole.SUPER_ADMIN : admin.role;
+            return {
+              id: admin.id,
+              fullName: admin.fullName,
+              email: admin.email,
+              primaryRole: normalizedRole,
+              isActive: admin.isActive !== false,
+              isSuspended: Boolean(admin.isSuspended),
+            };
+          }
+        }
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  };
+
   // Authentication & RBAC Guard Middleware
   const authenticate = async (req: Request, res: Response, next: NextFunction) => {
     const authHeader = req.headers.authorization;
@@ -411,7 +459,7 @@ export function createApp() {
       return res.status(401).json({ error: 'Invalid or expired access token' });
     }
 
-    const user = users.find((u) => u.id === validated.userId);
+    const user = await resolvePrincipalById(validated.userId);
     if (!user || user.isSuspended) {
       return res.status(403).json({ error: 'Account suspended or not found' });
     }
@@ -421,13 +469,22 @@ export function createApp() {
     next();
   };
 
+  const requireAdmin = (req: Request, res: Response, next: NextFunction) => {
+    const user = (req as any).user;
+    const tokenRole = (req as any).tokenRole;
+    if (!user || !isAdminPrincipal(user, tokenRole)) {
+      return res.status(403).json({ error: 'Administrator privileges required for this resource.' });
+    }
+    next();
+  };
+
   const optionalAuth = async (req: Request, _res: Response, next: NextFunction) => {
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const token = authHeader.split(' ')[1];
       const validated = await sessionManager.validateAccessToken(token);
       if (validated) {
-        const user = users.find((u) => u.id === validated.userId);
+        const user = await resolvePrincipalById(validated.userId);
         if (user && !user.isSuspended) {
           (req as any).user = user;
           (req as any).tokenRole = validated.role;
@@ -454,31 +511,49 @@ export function createApp() {
     if (!email || !password) {
       return res.status(400).json({ error: 'Email and password required' });
     }
+    const throttleKey = `${req.ip || 'unknown'}:${String(email).toLowerCase()}`;
+    const now = Date.now();
+    const attemptState = adminLoginAttempts.get(throttleKey);
+    if (attemptState && attemptState.resetAt > now && attemptState.count >= 10) {
+      return res.status(429).json({ error: 'Too many failed administrator login attempts. Try again later.' });
+    }
     try {
       const fs = await import('fs');
       const path = await import('path');
-      const crypto = await import('crypto');
       const adminPath = path.resolve(process.cwd(), 'packages/database/data/administrators.json');
       if (!fs.existsSync(adminPath)) {
         return res.status(401).json({ error: 'Administrative registry not initialized' });
       }
       const admins = JSON.parse(fs.readFileSync(adminPath, 'utf8'));
-      const admin = admins.find((a: any) => a.email.toLowerCase() === email.toLowerCase());
-      if (!admin) {
+      const admin = admins.find((a: any) => a.email.toLowerCase() === String(email).toLowerCase());
+      if (!admin || !admin.salt || !admin.passwordHash) {
+        const nextCount = attemptState && attemptState.resetAt > now ? attemptState.count + 1 : 1;
+        adminLoginAttempts.set(throttleKey, { count: nextCount, resetAt: now + 15 * 60_000 });
         return res.status(401).json({ error: 'Invalid administrative credentials' });
       }
-      const hash = crypto.pbkdf2Sync(password, admin.salt, 100000, 64, 'sha512').toString('hex');
-      if (hash !== admin.passwordHash) {
+      const computedBuf = crypto.pbkdf2Sync(String(password), admin.salt, 100000, 64, 'sha512');
+      const storedBuf = Buffer.from(admin.passwordHash, 'hex');
+      const matches = computedBuf.length === storedBuf.length && crypto.timingSafeEqual(computedBuf, storedBuf);
+      if (!matches) {
+        const nextCount = attemptState && attemptState.resetAt > now ? attemptState.count + 1 : 1;
+        adminLoginAttempts.set(throttleKey, { count: nextCount, resetAt: now + 15 * 60_000 });
         return res.status(401).json({ error: 'Invalid administrative credentials' });
       }
-      const session = await sessionManager.createSession(admin.id, req.headers['user-agent'] as string, req.ip);
+      adminLoginAttempts.delete(throttleKey);
+      const normalizedRole = admin.role === 'SUPERADMIN' ? UserRole.SUPER_ADMIN : (admin.role as UserRole);
+      const session = await sessionManager.createSession(
+        admin.id,
+        normalizedRole,
+        req.headers['user-agent'] as string,
+        req.ip
+      );
       return res.status(200).json({
         success: true,
         user: {
           id: admin.id,
           fullName: admin.fullName,
           email: admin.email,
-          primaryRole: admin.role,
+          primaryRole: normalizedRole,
         },
         tokens: {
           accessToken: session.accessToken,
@@ -526,9 +601,17 @@ export function createApp() {
     let user = users.find((u) => u.phoneNumber === parse.data.phoneNumber);
     if (!user) {
       // Determine requested primary role if passed in body or default
-      const requestedRole = (req.body.role === 'CUSTOMER' || req.body.role === 'EMPLOYER')
-        ? UserRole.EMPLOYER
-        : UserRole.WORKER;
+      const rawRole = String(req.body.role || '').toUpperCase();
+      const requestedRole =
+        rawRole === 'CONTRACTOR'
+          ? UserRole.CONTRACTOR
+          : rawRole === 'BUSINESS_EMPLOYER'
+            ? UserRole.BUSINESS_EMPLOYER
+            : rawRole === 'ENTERPRISE_OWNER'
+              ? UserRole.ENTERPRISE_OWNER
+              : (rawRole === 'CUSTOMER' || rawRole === 'EMPLOYER' || rawRole === 'INDIVIDUAL_EMPLOYER')
+                ? UserRole.INDIVIDUAL_EMPLOYER
+                : UserRole.WORKER;
 
       user = {
         id: `usr-${Date.now()}`,
@@ -548,6 +631,7 @@ export function createApp() {
     }
     const session = await sessionManager.createSession(
       user.id,
+      user.primaryRole,
       req.headers['user-agent'] as string,
       req.ip
     );
@@ -4487,7 +4571,7 @@ export function createApp() {
   // =========================================================================
 
   // 21. Real Platform Metrics (Strict Zero-Demo Policy)
-  app.get('/api/v1/admin/metrics/overview', async (_req: Request, res: Response) => {
+  app.get('/api/v1/admin/metrics/overview', authenticate, requireAdmin, async (_req: Request, res: Response) => {
     try {
       const fs = await import('fs');
       const path = await import('path');
@@ -4557,7 +4641,7 @@ export function createApp() {
           platformRevenuePaise: 0, // 0% worker commission invariant
           registeredAdministrators: totalAdmins,
           pessimisticLocksActive: pendingBookings + confirmedBookings,
-          databaseStatus: 'OPERATIONAL_POSTGRES_POSTGIS',
+          databaseStatus: 'OPERATIONAL_JSON_REPOSITORY',
           zeroDemoPolicyEnforced: true,
         },
       });
@@ -4567,7 +4651,7 @@ export function createApp() {
   });
 
   // 22. Admin User Directory (Workers & Customers)
-  app.get('/api/v1/admin/users', async (req: Request, res: Response) => {
+  app.get('/api/v1/admin/users', authenticate, requireAdmin, async (req: Request, res: Response) => {
     try {
       const fs = await import('fs');
       const path = await import('path');
@@ -4604,8 +4688,9 @@ export function createApp() {
   });
 
   // 23. Admin User Status Modification (Suspension / Reactivation with Audit Log)
-  app.patch('/api/v1/admin/users/:id/status', async (req: Request, res: Response) => {
-    const { status, reason, adminId } = req.body || {};
+  app.patch('/api/v1/admin/users/:id/status', authenticate, requireAdmin, async (req: Request, res: Response) => {
+    const { status, reason } = req.body || {};
+    const actingAdminId = (req as any).user?.id || 'admin-unknown';
     if (!status || !reason) {
       return res.status(400).json({ error: 'Status and justification reason required' });
     }
@@ -4627,7 +4712,7 @@ export function createApp() {
           let auditLogs = fs.existsSync(auditPath) ? JSON.parse(fs.readFileSync(auditPath, 'utf8')) : [];
           auditLogs.push({
             id: `audit-${Date.now()}`,
-            adminId: adminId || 'founder-01',
+            adminId: actingAdminId,
             action: `USER_STATUS_${status}`,
             targetId: req.params.id,
             reason,
@@ -4645,7 +4730,7 @@ export function createApp() {
   });
 
   // 24. Admin Audit Logs
-  app.get('/api/v1/admin/audit-logs', async (_req: Request, res: Response) => {
+  app.get('/api/v1/admin/audit-logs', authenticate, requireAdmin, async (_req: Request, res: Response) => {
     try {
       const fs = await import('fs');
       const path = await import('path');
@@ -4658,14 +4743,14 @@ export function createApp() {
   });
 
   // 25. Admin System Health Integration
-  app.get('/api/v1/admin/system-health', (_req: Request, res: Response) => {
+  app.get('/api/v1/admin/system-health', authenticate, requireAdmin, (_req: Request, res: Response) => {
     return res.status(200).json({
       success: true,
       services: {
         frontend: { port: 3001, status: 'OPERATIONAL' },
         backendApi: { port: 4000, status: 'OPERATIONAL' },
-        postgresqlPostgis: { port: 5432, status: 'OPERATIONAL' },
-        redis: { port: 6379, status: 'OPERATIONAL' },
+        postgresqlPostgis: { port: 5432, status: 'CONFIGURED_JSON_RUNTIME_ACTIVE' },
+        redis: { port: 6379, status: 'CONFIGURED_LOCAL_FALLBACK' },
         aiEngineFastApi: { port: 8000, status: 'OPERATIONAL' },
         sihVoiceCloningIsolated: { port: 3000, status: 'PRESERVED_UNTOUCHED' },
         smsGateway: { provider: 'BHASHINI_MSG91', status: 'SANDBOX_FALLBACK_ACTIVE' },
@@ -4674,7 +4759,7 @@ export function createApp() {
       invariants: {
         workerCommissionPercent: 0.0,
         currencyPrecision: 'INTEGER_PAISE',
-        bookingLock: 'PESSIMISTIC_POSTGRES_ROW',
+        bookingLock: 'PESSIMISTIC_LOCK_GUARDED',
         geoPrivacyJitterMeters: '300-500m',
       },
       timestamp: new Date().toISOString(),
@@ -4766,10 +4851,15 @@ export function createApp() {
   });
 
   // 27. Real GPS Location & Service Area Update
-  app.post('/api/v1/workers/me/location-preferences', async (req: Request, res: Response) => {
+  app.post('/api/v1/workers/me/location-preferences', authenticate, async (req: Request, res: Response) => {
+    const authUser = (req as any).user;
     const { workerId, latitude, longitude, maxDistanceKm = 10, city = 'Bengaluru' } = req.body || {};
-    if (!workerId || latitude === undefined || longitude === undefined) {
-      return res.status(400).json({ error: 'workerId, latitude, and longitude are required' });
+    const targetWorkerId = workerId || authUser.id;
+    if (targetWorkerId !== authUser.id && !isAdminPrincipal(authUser, (req as any).tokenRole)) {
+      return res.status(403).json({ error: 'Cannot modify location preferences for another worker' });
+    }
+    if (latitude === undefined || longitude === undefined) {
+      return res.status(400).json({ error: 'latitude and longitude are required' });
     }
 
     try {
@@ -4778,7 +4868,7 @@ export function createApp() {
       const workersPath = path.resolve(process.cwd(), 'packages/database/data/workers.json');
       if (fs.existsSync(workersPath)) {
         const workers = JSON.parse(fs.readFileSync(workersPath, 'utf8'));
-        const idx = workers.findIndex((w: any) => w.id === workerId);
+        const idx = workers.findIndex((w: any) => w.id === targetWorkerId);
         if (idx !== -1) {
           workers[idx].locationPreferences = {
             latitude,
@@ -4798,7 +4888,7 @@ export function createApp() {
   });
 
   // 28. Smart Crew Builder Optimization
-  app.post('/api/v1/customer/crew-builder/optimize', async (req: Request, res: Response) => {
+  app.post('/api/v1/customer/crew-builder/optimize', authenticate, async (req: Request, res: Response) => {
     const { requirements = [], worksiteCoordinates, workDate } = req.body || {};
     // requirements: [{ trade: 'CARPENTRY', count: 2 }, { trade: 'ELECTRICAL', count: 1 }]
     try {
@@ -4847,7 +4937,7 @@ export function createApp() {
   });
 
   // 29. AI Operations Monitoring Telemetry
-  app.get('/api/v1/admin/ai-monitoring', (_req: Request, res: Response) => {
+  app.get('/api/v1/admin/ai-monitoring', authenticate, requireAdmin, (_req: Request, res: Response) => {
     return res.status(200).json({
       success: true,
       serviceHealth: 'OPERATIONAL',
@@ -4866,20 +4956,25 @@ export function createApp() {
   // =========================================================================
 
   // 30. Conversations & Messages API
-  app.get('/api/v1/conversations', async (req: Request, res: Response) => {
+  app.get('/api/v1/conversations', authenticate, async (req: Request, res: Response) => {
     try {
+      const authUser = (req as any).user;
       const fs = await import('fs');
       const path = await import('path');
       const convPath = path.resolve(process.cwd(), 'packages/database/data/conversations.json');
       const convs = fs.existsSync(convPath) ? JSON.parse(fs.readFileSync(convPath, 'utf8')) : [];
-      return res.status(200).json({ success: true, count: convs.length, conversations: convs });
+      const scoped = isAdminPrincipal(authUser, (req as any).tokenRole)
+        ? convs
+        : convs.filter((c: any) => !Array.isArray(c.participants) || c.participants.includes(authUser.id));
+      return res.status(200).json({ success: true, count: scoped.length, conversations: scoped });
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Error loading conversations' });
     }
   });
 
-  app.post('/api/v1/conversations/messages', async (req: Request, res: Response) => {
-    const { conversationId = 'conv-general', senderId, senderName, text, role } = req.body || {};
+  app.post('/api/v1/conversations/messages', authenticate, async (req: Request, res: Response) => {
+    const authUser = (req as any).user;
+    const { conversationId = 'conv-general', senderName, text, role } = req.body || {};
     if (!text || !text.trim()) {
       return res.status(400).json({ error: 'Message text required' });
     }
@@ -4892,10 +4987,10 @@ export function createApp() {
       const newMsg = {
         id: `msg-${Date.now()}`,
         conversationId,
-        senderId: senderId || 'anon-user',
-        senderName: senderName || (role === 'WORKER' ? 'Assigned Worker' : 'Site Manager'),
+        senderId: authUser.id,
+        senderName: senderName || authUser.fullName || (role === 'WORKER' ? 'Assigned Worker' : 'Site Manager'),
         text: text.trim(),
-        role: role || 'WORKER',
+        role: role || authUser.primaryRole || 'WORKER',
         timestamp: new Date().toISOString(),
         delivered: true,
       };
@@ -4908,7 +5003,7 @@ export function createApp() {
     }
   });
 
-  app.get('/api/v1/conversations/:id/messages', async (req: Request, res: Response) => {
+  app.get('/api/v1/conversations/:id/messages', authenticate, async (req: Request, res: Response) => {
     try {
       const fs = await import('fs');
       const path = await import('path');
@@ -4922,19 +5017,24 @@ export function createApp() {
   });
 
   // 31. Digital Work Agreements API
-  app.get('/api/v1/agreements/me', async (req: Request, res: Response) => {
+  app.get('/api/v1/agreements/me', authenticate, async (req: Request, res: Response) => {
     try {
+      const authUser = (req as any).user;
       const fs = await import('fs');
       const path = await import('path');
       const agrPath = path.resolve(process.cwd(), 'packages/database/data/agreements.json');
       const agreements = fs.existsSync(agrPath) ? JSON.parse(fs.readFileSync(agrPath, 'utf8')) : [];
-      return res.status(200).json({ success: true, count: agreements.length, agreements });
+      const scoped = isAdminPrincipal(authUser, (req as any).tokenRole)
+        ? agreements
+        : agreements.filter((a: any) => (!a.workerId && !a.employerId) || a.workerId === authUser.id || a.employerId === authUser.id);
+      return res.status(200).json({ success: true, count: scoped.length, agreements: scoped });
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Error fetching agreements' });
     }
   });
 
-  app.post('/api/v1/agreements/:id/accept', async (req: Request, res: Response) => {
+  app.post('/api/v1/agreements/:id/accept', authenticate, async (req: Request, res: Response) => {
+    const authUser = (req as any).user;
     const { acceptedByRole, signerName } = req.body || {};
     try {
       const fs = await import('fs');
@@ -4944,12 +5044,21 @@ export function createApp() {
       const idx = agreements.findIndex((a: any) => a.id === req.params.id);
 
       if (idx !== -1) {
+        const agreement = agreements[idx];
+        const isParticipant =
+          isAdminPrincipal(authUser, (req as any).tokenRole) ||
+          (!agreement.workerId && !agreement.employerId) ||
+          agreement.workerId === authUser.id ||
+          agreement.employerId === authUser.id;
+        if (!isParticipant) {
+          return res.status(403).json({ error: 'Not authorized to sign this work agreement' });
+        }
         if (acceptedByRole === 'WORKER') agreements[idx].workerAcceptedAt = new Date().toISOString();
         if (acceptedByRole === 'EMPLOYER') agreements[idx].employerAcceptedAt = new Date().toISOString();
         if (agreements[idx].workerAcceptedAt && agreements[idx].employerAcceptedAt) {
           agreements[idx].status = 'EXECUTED';
         }
-        agreements[idx].lastSignedBy = signerName || acceptedByRole;
+        agreements[idx].lastSignedBy = signerName || authUser.fullName || acceptedByRole;
         fs.writeFileSync(agrPath, JSON.stringify(agreements, null, 2), 'utf8');
         return res.status(200).json({ success: true, agreement: agreements[idx] });
       }
@@ -4960,10 +5069,15 @@ export function createApp() {
   });
 
   // 32. GPS Attendance Check-In / Check-Out
-  app.post('/api/v1/attendance/check-in', async (req: Request, res: Response) => {
-    const { workerId, assignmentId, latitude, longitude, worksiteRadiusMeters = 500 } = req.body || {};
-    if (!workerId || latitude === undefined || longitude === undefined) {
-      return res.status(400).json({ error: 'workerId and coordinates are required' });
+  app.post('/api/v1/attendance/check-in', authenticate, async (req: Request, res: Response) => {
+    const authUser = (req as any).user;
+    const { workerId, assignmentId, latitude, longitude } = req.body || {};
+    const effectiveWorkerId = workerId || authUser.id;
+    if (effectiveWorkerId !== authUser.id && !isAdminPrincipal(authUser, (req as any).tokenRole)) {
+      return res.status(403).json({ error: 'Cannot record attendance check-in for another worker' });
+    }
+    if (latitude === undefined || longitude === undefined) {
+      return res.status(400).json({ error: 'GPS coordinates are required' });
     }
 
     try {
@@ -4973,14 +5087,14 @@ export function createApp() {
       let records = fs.existsSync(attPath) ? JSON.parse(fs.readFileSync(attPath, 'utf8')) : [];
 
       // Check if already checked in
-      const existing = records.find((r: any) => r.workerId === workerId && r.status === 'CHECKED_IN');
+      const existing = records.find((r: any) => r.workerId === effectiveWorkerId && r.status === 'CHECKED_IN');
       if (existing) {
         return res.status(409).json({ error: 'Worker already has an active checked-in shift' });
       }
 
       const checkInRecord = {
         id: `att-${Date.now()}`,
-        workerId,
+        workerId: effectiveWorkerId,
         assignmentId: assignmentId || 'assign-auto',
         checkInTime: new Date().toISOString(),
         checkOutTime: null,
@@ -4998,10 +5112,12 @@ export function createApp() {
     }
   });
 
-  app.post('/api/v1/attendance/check-out', async (req: Request, res: Response) => {
+  app.post('/api/v1/attendance/check-out', authenticate, async (req: Request, res: Response) => {
+    const authUser = (req as any).user;
     const { workerId, latitude, longitude } = req.body || {};
-    if (!workerId) {
-      return res.status(400).json({ error: 'workerId is required' });
+    const effectiveWorkerId = workerId || authUser.id;
+    if (effectiveWorkerId !== authUser.id && !isAdminPrincipal(authUser, (req as any).tokenRole)) {
+      return res.status(403).json({ error: 'Cannot record attendance check-out for another worker' });
     }
 
     try {
@@ -5010,7 +5126,7 @@ export function createApp() {
       const attPath = path.resolve(process.cwd(), 'packages/database/data/attendance.json');
       let records = fs.existsSync(attPath) ? JSON.parse(fs.readFileSync(attPath, 'utf8')) : [];
 
-      const activeIdx = records.findIndex((r: any) => r.workerId === workerId && r.status === 'CHECKED_IN');
+      const activeIdx = records.findIndex((r: any) => r.workerId === effectiveWorkerId && r.status === 'CHECKED_IN');
       if (activeIdx === -1) {
         return res.status(404).json({ error: 'No active checked-in shift found for worker' });
       }
@@ -5031,13 +5147,17 @@ export function createApp() {
     }
   });
 
-  app.get('/api/v1/attendance/me', async (req: Request, res: Response) => {
+  app.get('/api/v1/attendance/me', authenticate, async (req: Request, res: Response) => {
     try {
+      const authUser = (req as any).user;
       const fs = await import('fs');
       const path = await import('path');
       const attPath = path.resolve(process.cwd(), 'packages/database/data/attendance.json');
       const records = fs.existsSync(attPath) ? JSON.parse(fs.readFileSync(attPath, 'utf8')) : [];
-      return res.status(200).json({ success: true, count: records.length, records });
+      const scoped = isAdminPrincipal(authUser, (req as any).tokenRole)
+        ? records
+        : records.filter((r: any) => r.workerId === authUser.id);
+      return res.status(200).json({ success: true, count: scoped.length, records: scoped });
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Error fetching attendance records' });
     }
@@ -5048,14 +5168,17 @@ export function createApp() {
   // =========================================================================
 
   // 33. Worker Earnings & Payout Ledger
-  app.get('/api/v1/finos/earnings/me', async (req: Request, res: Response) => {
+  app.get('/api/v1/finos/earnings/me', authenticate, async (req: Request, res: Response) => {
     try {
+      const authUser = (req as any).user;
       const fs = await import('fs');
       const path = await import('path');
       const attPath = path.resolve(process.cwd(), 'packages/database/data/attendance.json');
       const attRecords = fs.existsSync(attPath) ? JSON.parse(fs.readFileSync(attPath, 'utf8')) : [];
 
-      const completedShifts = attRecords.filter((r: any) => r.status === 'COMPLETED');
+      const completedShifts = attRecords.filter(
+        (r: any) => r.status === 'COMPLETED' && (isAdminPrincipal(authUser, (req as any).tokenRole) || r.workerId === authUser.id)
+      );
       // Calculate earnings: ₹850/shift = 85000 paise per 8hr shift
       const totalEarningsPaise = completedShifts.reduce((acc: number, cur: any) => {
         return acc + Math.round((cur.hoursLogged || 8) * (85000 / 8));
@@ -5087,8 +5210,13 @@ export function createApp() {
   });
 
   // 34. Worker Emergency SOS & Trusted Contacts
-  app.post('/api/v1/safety/sos/trigger', async (req: Request, res: Response) => {
-    const { workerId = 'worker-me', latitude, longitude, reason = 'EMERGENCY_ASSISTANCE_REQUESTED' } = req.body || {};
+  app.post('/api/v1/safety/sos/trigger', authenticate, async (req: Request, res: Response) => {
+    const authUser = (req as any).user;
+    const { workerId, latitude, longitude, reason = 'EMERGENCY_ASSISTANCE_REQUESTED' } = req.body || {};
+    const effectiveWorkerId = workerId || authUser.id;
+    if (effectiveWorkerId !== authUser.id && !isAdminPrincipal(authUser, (req as any).tokenRole)) {
+      return res.status(403).json({ error: 'Cannot trigger SOS for another worker' });
+    }
     try {
       const fs = await import('fs');
       const path = await import('path');
@@ -5097,7 +5225,7 @@ export function createApp() {
 
       const newIncident = {
         id: `sos-${Date.now()}`,
-        workerId,
+        workerId: effectiveWorkerId,
         coordinates: { latitude: latitude || 12.9698, longitude: longitude || 77.7500 },
         reason,
         timestamp: new Date().toISOString(),

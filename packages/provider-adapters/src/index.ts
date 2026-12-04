@@ -303,7 +303,8 @@ export class SandboxSmsAdapter {
  */
 export class SecureSessionManager implements ISessionManager {
   private static sessions = new Map<string, UserSessionRecord>();
-  private static tokenToSessionId = new Map<string, string>(); // tokenHash -> sessionId
+  private static tokenToSessionId = new Map<string, string>(); // refreshTokenHash -> sessionId
+  private static accessTokenToSessionId = new Map<string, string>(); // accessTokenHash -> sessionId
 
   private static hashToken(token: string): string {
     return crypto.createHash('sha256').update(token).digest('hex');
@@ -316,9 +317,10 @@ export class SecureSessionManager implements ISessionManager {
     ip?: string
   ): Promise<{ accessToken: string; refreshToken: string; sessionId: string; expiresAt: Date }> {
     const sessionId = `sess_${crypto.randomUUID()}`;
-    const accessToken = `kat_${crypto.randomBytes(32).toString('hex')}_${userId}_${role}`;
+    const accessToken = `kat_${crypto.randomBytes(32).toString('hex')}`;
     const refreshToken = `krt_${crypto.randomBytes(48).toString('hex')}`;
 
+    const accessTokenHash = SecureSessionManager.hashToken(accessToken);
     const refreshTokenHash = SecureSessionManager.hashToken(refreshToken);
     const now = Date.now();
     const expiresAt = now + SYSTEM_CONFIG.AUTH.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000;
@@ -337,6 +339,7 @@ export class SecureSessionManager implements ISessionManager {
 
     SecureSessionManager.sessions.set(sessionId, record);
     SecureSessionManager.tokenToSessionId.set(refreshTokenHash, sessionId);
+    SecureSessionManager.accessTokenToSessionId.set(accessTokenHash, sessionId);
 
     return {
       sessionId,
@@ -385,7 +388,9 @@ export class SecureSessionManager implements ISessionManager {
     session.refreshTokenHash = newHash;
     SecureSessionManager.tokenToSessionId.set(newHash, sessionId);
 
-    const newAccessToken = `kat_${crypto.randomBytes(32).toString('hex')}_${session.userId}_${session.role}`;
+    const newAccessToken = `kat_${crypto.randomBytes(32).toString('hex')}`;
+    const newAccessHash = SecureSessionManager.hashToken(newAccessToken);
+    SecureSessionManager.accessTokenToSessionId.set(newAccessHash, sessionId);
 
     return {
       sessionId,
@@ -430,13 +435,16 @@ export class SecureSessionManager implements ISessionManager {
     if (!token || !token.startsWith('kat_')) {
       return null;
     }
-    const parts = token.split('_');
-    if (parts.length >= 4) {
-      const userId = parts[2];
-      const role = parts[3] as UserRole;
-      return { userId, role };
+    const tokenHash = SecureSessionManager.hashToken(token);
+    const sessionId = SecureSessionManager.accessTokenToSessionId.get(tokenHash);
+    if (!sessionId) {
+      return null;
     }
-    return null;
+    const session = SecureSessionManager.sessions.get(sessionId);
+    if (!session || !session.isValid || Date.now() > session.expiresAt) {
+      return null;
+    }
+    return { userId: session.userId, role: session.role };
   }
 }
 

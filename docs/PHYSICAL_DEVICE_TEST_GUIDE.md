@@ -14,9 +14,9 @@
    ```
 3. Start the Next.js development or production server bound to all interfaces:
    ```bash
-   pnpm --filter @shramsetu/web dev -- -H 0.0.0.0 -p 3000
+   pnpm --filter @shramsetu/web dev -- -H 0.0.0.0 -p 3001
    ```
-4. Verify firewall allows inbound traffic on port 3000 and port 4000 (API).
+4. Verify firewall allows inbound traffic on port `3001` (Web UI) and port `4000` (API). Note: Port `3000` is reserved for the separate sibling project and must not be bound.
 
 ---
 
@@ -25,7 +25,7 @@
 ```
 [Phone A: Worker Device]                         [Phone B: Employer Device]
         │                                                │
-1. Open http://192.168.1.15:3000                 1. Open http://192.168.1.15:3000
+1. Open http://192.168.1.15:3001                 1. Open http://192.168.1.15:3001
 2. Install PWA ("Add to Home screen")            2. Post Job: Masonry at Worksite
 3. Complete Onboarding (Hindi/Kannada)                   │
 4. Search nearby jobs -> Tap Apply                       ▼

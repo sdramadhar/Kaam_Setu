@@ -1,7 +1,7 @@
-# ShramSetu AI — Security Architecture & Hardening Standards
+# Kaam Setu — Security Architecture & Hardening Standards
 
-**Security Standard:** OWASP Top 10 (2021/2024), Defense-in-Depth, Zero-Trust Architecture  
-**Cryptographic Primitives:** AES-256-GCM (Data at Rest), TLS 1.3 (Data in Transit), HMAC-SHA256 (Webhook Signing), Argon2id (Secret Hashing)  
+**Security Standard:** OWASP Top 10 (2021/2024), Defense-in-Depth  
+**Actual Cryptographic Primitives:** PBKDF2-HMAC-SHA512 (Admin password hashing, 100k iterations, timingSafeEqual), SHA-256 salted OTP challenges, SHA-256 hashed server-tracked bearer session tokens (`SecureSessionManager`)  
 
 ---
 
@@ -22,13 +22,12 @@ graph TD
 ## 2. Authentication & Session Hardening
 
 1. **OTP Rate Limiting & Abuse Prevention:**
-   - Maximum 3 OTP requests per phone number per 15-minute window.
-   - Global IP rate limiting: Maximum 10 OTP requests per hour per IP.
+   - OTP requests rate-limited in `SecureOtpProvider` with 60s resend cooldown and max 5 verification attempts per challenge.
    - OTP expiration set to strictly 3 minutes (180 seconds).
-   - In dev/sandbox environment, synthetic OTP `777888` is activated only when `NODE_ENV !== 'production'`.
-2. **Session Tokens:**
-   - Authenticated sessions use cryptographically signed JWTs with short expiry (15 minutes for access tokens; 7 days for rolling refresh tokens stored in `HttpOnly`, `SameSite=Strict`, `Secure` cookies).
-   - Instant token invalidation via Redis token revocation blacklist upon logout or password/phone reset.
+   - Static bypass OTP codes (e.g., `777888`) are disabled; sandbox mode prints dynamic cryptographically generated 6-digit single-use codes to server console logs only.
+2. **Session Tokens & RBAC:**
+   - Authenticated sessions use SHA-256 hashed opaque access tokens (`kat_*`) tracked against active server sessions in `SecureSessionManager` (with refresh rotation + reuse detection).
+   - Every `/api/v1/admin/*` endpoint enforces `authenticate` + `requireAdmin`, and worker/employer endpoints enforce participant/IDOR ownership checks (`403`).
 
 ---
 
