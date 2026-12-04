@@ -13,6 +13,9 @@ import {
 } from 'lucide-react';
 import { Card, Button, Badge } from '@/components/ui';
 
+import { apiFetch } from '@/lib/api-client';
+import { WorkerMobileBottomNav } from '@/components/navigation/MobilePortalNav';
+
 export default function WorkerWelfarePage() {
   const [schemes, setSchemes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -20,13 +23,11 @@ export default function WorkerWelfarePage() {
   useEffect(() => {
     async function loadSchemes() {
       try {
-        const res = await fetch('http://127.0.0.1:4000/api/v1/welfare/schemes');
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data.schemes)) setSchemes(data.schemes);
-        }
+        const data = await apiFetch<any>('/api/v1/welfare/schemes');
+        const list = Array.isArray(data) ? data : data?.schemes || data?.value || [];
+        setSchemes(list);
       } catch {
-        // Fallback
+        // Fallback handled
       } finally {
         setLoading(false);
       }
@@ -98,6 +99,7 @@ export default function WorkerWelfarePage() {
           ))}
         </div>
       </main>
+      <WorkerMobileBottomNav />
     </div>
   );
 }

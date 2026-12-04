@@ -14,6 +14,9 @@ import {
 } from 'lucide-react';
 import { Card, Button, Badge } from '@/components/ui';
 
+import { apiFetch } from '@/lib/api-client';
+import { WorkerMobileBottomNav } from '@/components/navigation/MobilePortalNav';
+
 export default function WorkerLearnPage() {
   const [courses, setCourses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -21,13 +24,10 @@ export default function WorkerLearnPage() {
   useEffect(() => {
     async function loadCourses() {
       try {
-        const res = await fetch('http://127.0.0.1:4000/api/v1/skillos/courses');
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data.courses)) setCourses(data.courses);
-        }
+        const data = await apiFetch<any>('/api/v1/skillos/courses');
+        if (Array.isArray(data?.courses)) setCourses(data.courses);
       } catch {
-        // fallback
+        // Fallback handled
       } finally {
         setLoading(false);
       }
@@ -95,6 +95,7 @@ export default function WorkerLearnPage() {
           ))}
         </div>
       </main>
+      <WorkerMobileBottomNav />
     </div>
   );
 }

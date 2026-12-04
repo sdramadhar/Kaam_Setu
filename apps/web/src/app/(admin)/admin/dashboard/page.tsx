@@ -26,6 +26,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { Card, Button, Badge } from '@/components/ui';
+import { apiFetch } from '@/lib/api-client';
 
 export default function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState<'overview' | 'users' | 'verifications' | 'disputes' | 'health' | 'audit'>('overview');
@@ -42,31 +43,17 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     async function fetchAdminData() {
       try {
-        const [mRes, uRes, hRes, aRes] = await Promise.all([
-          fetch('http://127.0.0.1:4000/api/v1/admin/metrics/overview'),
-          fetch('http://127.0.0.1:4000/api/v1/admin/users'),
-          fetch('http://127.0.0.1:4000/api/v1/admin/system-health'),
-          fetch('http://127.0.0.1:4000/api/v1/admin/audit-logs'),
+        const [mData, uData, hData, aData] = await Promise.all([
+          apiFetch<any>('/api/v1/admin/metrics/overview').catch(() => null),
+          apiFetch<any>('/api/v1/admin/users').catch(() => null),
+          apiFetch<any>('/api/v1/admin/system-health').catch(() => null),
+          apiFetch<any>('/api/v1/admin/audit-logs').catch(() => null),
         ]);
 
-        if (mRes.ok) {
-          const mData = await mRes.json();
-          setMetrics(mData.metrics);
-        }
-        if (uRes.ok) {
-          const uData = await uRes.json();
-          setUsers(uData.users || []);
-        }
-        if (hRes.ok) {
-          const hData = await hRes.json();
-          setSystemHealth(hData);
-        }
-        if (aRes.ok) {
-          const aData = await aRes.json();
-          setAuditLogs(aData.logs || []);
-        }
-      } catch (err) {
-        // Handled gracefully with fallback real state
+        if (mData?.metrics) setMetrics(mData.metrics);
+        if (uData?.users) setUsers(uData.users);
+        if (hData) setSystemHealth(hData);
+        if (aData?.logs) setAuditLogs(aData.logs);
       } finally {
         setLoading(false);
       }
@@ -80,35 +67,26 @@ export default function AdminDashboardPage() {
     const reason = statusActionReason.trim() || 'Administrative compliance review';
 
     try {
-      const res = await fetch(`http://127.0.0.1:4000/api/v1/admin/users/${userId}/status`, {
+      await apiFetch(`/api/v1/admin/users/${userId}/status`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: {
           status: nextStatus,
           reason,
           adminId: 'founder@kaamsetu.in',
-        }),
+        },
       });
 
-      if (res.ok) {
-        setActionSuccess(`User ${userId} successfully set to ${nextStatus}.`);
-        setStatusActionReason('');
-        setSelectedUser(null);
-        // Refresh users
-        const uRes = await fetch('http://127.0.0.1:4000/api/v1/admin/users');
-        if (uRes.ok) {
-          const uData = await uRes.json();
-          setUsers(uData.users || []);
-        }
-        // Refresh audit logs
-        const aRes = await fetch('http://127.0.0.1:4000/api/v1/admin/audit-logs');
-        if (aRes.ok) {
-          const aData = await aRes.json();
-          setAuditLogs(aData.logs || []);
-        }
-      }
-    } catch (err) {
-      // error handled
+      setActionSuccess(`User ${userId} successfully set to ${nextStatus}.`);
+      setStatusActionReason('');
+      setSelectedUser(null);
+      const [uData, aData] = await Promise.all([
+        apiFetch<any>('/api/v1/admin/users').catch(() => null),
+        apiFetch<any>('/api/v1/admin/audit-logs').catch(() => null),
+      ]);
+      if (uData?.users) setUsers(uData.users);
+      if (aData?.logs) setAuditLogs(aData.logs);
+    } catch {
+      // Handled gracefully
     }
   };
 
@@ -119,37 +97,43 @@ export default function AdminDashboardPage() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans overflow-x-hidden">
       {/* Top Admin Header */}
-      <header className="bg-slate-900 border-b border-slate-800 sticky top-0 z-40 px-6 py-4 flex items-center justify-between shadow-md">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 font-black flex items-center justify-center shadow-xs">
+      <header className="bg-slate-900 border-b border-slate-800 sticky top-0 z-40 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-md">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 font-black flex items-center justify-center shadow-xs shrink-0">
             KS
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-base font-bold text-white tracking-wide">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-sm sm:text-base font-bold text-white tracking-wide truncate">
                 Kaam Setu Command Center
               </h1>
               <Badge variant="warning" size="sm">
                 SUPER_ADMIN
               </Badge>
             </div>
-            <p className="text-xs text-amber-400 font-medium flex items-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5" /> Founder & Platform Administrator • founder@kaamsetu.in
+            <p className="text-[11px] sm:text-xs text-amber-400 font-medium flex items-center gap-1 truncate">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" /> Founder & Platform Admin
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <span className="hidden sm:inline-flex text-xs px-2.5 py-1 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-full font-mono">
+        <div className="flex items-center gap-2 shrink-0">
+          <Link
+            href="/admin/notifications"
+            className="text-xs text-slate-300 hover:text-white px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 transition-colors"
+          >
+            Alerts
+          </Link>
+          <span className="hidden md:inline-flex text-xs px-2.5 py-1 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-full font-mono">
             Zero Demo Policy Enforced
           </span>
           <Link
             href="/admin/login"
-            className="text-xs text-slate-400 hover:text-white flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 transition-colors"
+            className="text-xs text-slate-400 hover:text-white flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 transition-colors"
           >
-            <LogOut className="w-3.5 h-3.5" /> Sign Out
+            <LogOut className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Sign Out</span>
           </Link>
         </div>
       </header>

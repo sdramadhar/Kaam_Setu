@@ -21,6 +21,11 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { Card, Button, Badge } from '@/components/ui';
+import { apiFetch, getActiveAccountKey, getStoredAccessToken } from '@/lib/api-client';
+import { loadOfflineDraft, saveOfflineDraft } from '@/lib/offline-db';
+import { enqueueSyncOperation } from '@/lib/sync-engine';
+import { usePwa } from '@/components/pwa/PwaProvider';
+import { CustomerMobileBottomNav } from '@/components/navigation/MobilePortalNav';
 
 export default function CustomerDashboardPage() {
   const [profile, setProfile] = useState<any>(null);
@@ -30,38 +35,44 @@ export default function CustomerDashboardPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [isPosting, setIsPosting] = useState(false);
   const [jobTitle, setJobTitle] = useState('');
-  const [trade, setTrade] = useState('CARPENTRY');
+  const [trade, setTrade] = useState('CARPENTER');
   const [rate, setRate] = useState('850');
-  const [postSuccess, setPostSuccess] = useState(false);
+  const [postMessage, setPostMessage] = useState('');
+  const { isOnline, isBackendReachable } = usePwa();
 
   useEffect(() => {
+    const accountKey = getActiveAccountKey();
     if (typeof window !== 'undefined') {
       const stored = localStorage.getItem('kaamsetu_customer_profile');
       if (stored) {
         try {
           setProfile(JSON.parse(stored));
-        } catch {
-          // fallback
-        }
+        } catch {}
       }
     }
 
-    // Fetch active bookings count from real API
+    loadOfflineDraft<any>(accountKey, 'job_draft').then((draft) => {
+      if (draft) {
+        if (draft.jobTitle) setJobTitle(draft.jobTitle);
+        if (draft.trade) setTrade(draft.trade);
+        if (draft.rate) setRate(draft.rate);
+      }
+    });
+
     async function loadCustomerData() {
+      const token = getStoredAccessToken();
+      if (!token) {
+        setLoading(false);
+        return;
+      }
       try {
-        const token = typeof window !== 'undefined' ? localStorage.getItem('kaamsetu_customer_token') : null;
-        const res = await fetch('http://127.0.0.1:4000/api/v1/bookings/me', {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data.bookings)) {
-            setActiveBookings(data.bookings);
-            setBookingsCount(data.bookings.length);
-          }
+        const data = await apiFetch<any>('/api/v1/bookings/me');
+        if (Array.isArray(data?.bookings)) {
+          setActiveBookings(data.bookings);
+          setBookingsCount(data.bookings.length);
         }
-      } catch (err) {
-        // Handled silently - zero demo data retained
+      } catch {
+        // Zero demo data retained
       } finally {
         setLoading(false);
       }
@@ -70,59 +81,99 @@ export default function CustomerDashboardPage() {
     loadCustomerData();
   }, []);
 
-  const handleCreateJob = (e: React.FormEvent) => {
+  const handleSaveDraft = async () => {
+    await saveOfflineDraft(getActiveAccountKey(), 'job_draft', { jobTitle, trade, rate });
+    setPostMessage('Work order draft saved locally to IndexedDB.');
+  };
+
+  const handleCreateJob = async (e: React.FormEvent) => {
     e.preventDefault();
-    setPostSuccess(true);
-    setTimeout(() => {
-      setPostSuccess(false);
-      setActiveTab('worksites');
-    }, 1500);
+    setIsPosting(true);
+    setPostMessage('');
+    const wagePaise = Math.max(40000, Math.round((Number(rate) || 850) * 100));
+
+    const jobPayload = {
+      title: jobTitle,
+      description: `${jobTitle} (${trade}) — Daily Wage Work Order`,
+      trade,
+      wageOfferedPaise: wagePaise,
+      worksiteAddress: profile?.worksiteAddress || 'Bengaluru Worksite',
+      worksiteLocation: { latitude: 12.9716, longitude: 77.5946 },
+      startDate: new Date().toISOString().slice(0, 10),
+      startTime: '08:30',
+    };
+
+    if (!isOnline || !isBackendReachable) {
+      await enqueueSyncOperation({
+        type: 'JOB_DRAFT',
+        label: `Work Order Draft: ${jobTitle}`,
+        endpoint: '/api/v1/jobs',
+        method: 'POST',
+        payload: jobPayload,
+      });
+      setPostMessage('Offline Mode: Work order queued for server submission once online.');
+      setIsPosting(false);
+      return;
+    }
+
+    try {
+      await apiFetch('/api/v1/jobs', {
+        method: 'POST',
+        body: jobPayload,
+      });
+      setPostMessage('Work order dispatched to marketplace.');
+      setJobTitle('');
+    } catch (err: any) {
+      setPostMessage(err?.message || 'Sign in as Employer to publish live work orders (draft preserved locally).');
+      await saveOfflineDraft(getActiveAccountKey(), 'job_draft', { jobTitle, trade, rate });
+    } finally {
+      setIsPosting(false);
+    }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
-      {/* Header */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 px-6 py-4 flex items-center justify-between shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-800 text-white font-bold flex items-center justify-center shadow-sm">
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans pb-24 md:pb-8 overflow-x-hidden">
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-blue-800 text-white font-bold flex items-center justify-center shadow-sm shrink-0">
             KS
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-base font-bold text-slate-900 leading-tight">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h1 className="text-sm sm:text-base font-bold text-slate-900 leading-tight truncate">
                 {profile?.company || profile?.fullName || 'Employer Command Center'}
               </h1>
               <Badge variant="info" size="sm">
-                {profile?.accountType === 'ENTERPRISE' ? 'Contracting Enterprise' : 'Verified Employer'}
+                {profile?.accountType === 'ENTERPRISE' ? 'Enterprise' : 'Employer'}
               </Badge>
             </div>
-            <p className="text-xs text-slate-500">
-              {profile?.city || 'Bengaluru, Karnataka'} • Client ID: #{profile?.id?.slice(0, 8) || 'CORP-8821'}
+            <p className="text-[11px] text-slate-500 truncate">
+              {profile?.city || 'Select City'} • {profile?.id ? `Client #${profile.id.slice(0, 8)}` : 'Onboarding Pending'}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 shrink-0">
           <Link
             href="/customer/bookings/new"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-800 text-white text-xs font-bold rounded-lg hover:bg-blue-900 transition-colors shadow-xs"
+            className="inline-flex items-center gap-1 px-3 py-2 bg-blue-800 text-white text-xs font-bold rounded-lg hover:bg-blue-900 transition-colors shadow-xs"
           >
-            <Plus className="w-4 h-4" /> Book Verified Worker
+            <Plus className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Book Verified</span> Worker
           </Link>
           <Link
             href="/find-workers"
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-bold rounded-lg hover:bg-slate-50 transition-colors"
+            className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-bold rounded-lg hover:bg-slate-50 transition-colors"
           >
             <Search className="w-4 h-4 text-slate-400" /> Discover Directory
           </Link>
           <Link
             href="/customer/bookings"
-            className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-lg hover:bg-slate-200 transition-colors"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-lg hover:bg-slate-200 transition-colors"
           >
-            <Briefcase className="w-4 h-4 text-slate-500" /> My Orders ({bookingsCount})
+            <Briefcase className="w-4 h-4 text-slate-500" /> Orders ({bookingsCount})
           </Link>
-          <Link href="/" className="text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1 ml-2">
-            <LogOut className="w-4 h-4" /> Exit
+          <Link href="/" className="text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1 p-1.5">
+            <LogOut className="w-4 h-4" /> <span className="hidden sm:inline">Exit</span>
           </Link>
         </div>
       </header>
@@ -131,7 +182,7 @@ export default function CustomerDashboardPage() {
       <main className="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-6">
         {/* Onboarding Banner if Profile Not Completed */}
         {!profile && (
-          <div className="bg-linear-to-r from-blue-900 to-indigo-900 text-white p-5 rounded-2xl shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div className="bg-gradient-to-r from-blue-900 to-indigo-900 text-white p-5 rounded-2xl shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div className="space-y-1">
               <span className="text-xs uppercase tracking-wider text-blue-200 font-bold">Action Recommended</span>
               <h2 className="text-lg font-bold">Complete Your Employer Organization Profile</h2>
@@ -280,76 +331,82 @@ export default function CustomerDashboardPage() {
           <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-xs max-w-xl mx-auto">
             <h2 className="text-lg font-bold text-slate-900 mb-1">Post Work Requirement</h2>
             <p className="text-xs text-slate-500 mb-6">
-              Specify trade, daily rate, and crew size. Dispatched instantly to nearby verified workers.
+              Specify trade and daily rate. Dispatches online or queues safely as an offline draft.
             </p>
 
-            {postSuccess ? (
-              <div className="text-center py-8">
-                <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto mb-3" />
-                <h3 className="text-base font-bold text-slate-900">Work Order Dispatched!</h3>
-                <p className="text-xs text-slate-500 mt-1">Pessimistic concurrency lock initiated. Searching local radius...</p>
+            {postMessage && (
+              <div className="mb-4 p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900">
+                {postMessage}
               </div>
-            ) : (
-              <form onSubmit={handleCreateJob} className="space-y-4">
+            )}
+
+            <form onSubmit={handleCreateJob} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700">Project / Site Title</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Door & Window Carpentry"
+                  value={jobTitle}
+                  onChange={(e) => setJobTitle(e.target.value)}
+                  className="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-blue-500 focus:border-blue-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700">Project / Site Title</label>
+                  <label className="block text-xs font-bold text-slate-700">Trade Skill Needed</label>
+                  <select
+                    value={trade}
+                    onChange={(e) => setTrade(e.target.value)}
+                    className="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  >
+                    <option value="CARPENTER">Carpenter</option>
+                    <option value="ELECTRICIAN">Electrician</option>
+                    <option value="PLUMBER">Plumber</option>
+                    <option value="MASON">Mason</option>
+                    <option value="PAINTER">Painter</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700">Daily Wage (₹)</label>
                   <input
-                    type="text"
+                    type="number"
                     required
-                    placeholder="e.g. Brigade Gateway Door & Window Carpentry"
-                    value={jobTitle}
-                    onChange={(e) => setJobTitle(e.target.value)}
-                    className="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-blue-500 focus:border-blue-500"
+                    value={rate}
+                    onChange={(e) => setRate(e.target.value)}
+                    className="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                   />
                 </div>
+              </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700">Trade Skill Needed</label>
-                    <select
-                      value={trade}
-                      onChange={(e) => setTrade(e.target.value)}
-                      className="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                    >
-                      <option value="CARPENTRY">Carpentry</option>
-                      <option value="ELECTRICAL">Electrical</option>
-                      <option value="PLUMBING">Plumbing</option>
-                      <option value="MASONRY">Masonry</option>
-                      <option value="PAINTING">Painting</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700">Daily Wage (₹)</label>
-                    <input
-                      type="number"
-                      required
-                      value={rate}
-                      onChange={(e) => setRate(e.target.value)}
-                      className="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                    />
-                  </div>
-                </div>
+              <div className="p-3 bg-blue-50 rounded-lg border border-blue-100 text-xs text-blue-900">
+                <strong>Zero-Commission Wage Guarantee:</strong> Wages are calculated in integer Indian paise with zero worker commission deduction.
+              </div>
 
-                <div className="p-3 bg-blue-50 rounded-lg border border-blue-100 text-xs text-blue-900">
-                  🛡️ <strong>Escrow Protection:</strong> Wage is secured in integer-paise escrow. Released only upon verified attendance and completion.
-                </div>
-
-                <div className="flex gap-3">
-                  <button
-                    type="submit"
-                    className="flex-1 py-2.5 bg-blue-800 text-white font-bold text-sm rounded-lg hover:bg-blue-900 transition-colors shadow-xs"
-                  >
-                    Confirm & Dispatch Work Order
-                  </button>
-                  <Link
-                    href="/customer/bookings/new"
-                    className="px-4 py-2.5 bg-slate-100 text-slate-700 font-bold text-sm rounded-lg hover:bg-slate-200 transition-colors text-center"
-                  >
-                    Use Wizard
-                  </Link>
-                </div>
-              </form>
-            )}
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="submit"
+                  disabled={isPosting}
+                  className="flex-1 py-2.5 bg-blue-800 text-white font-bold text-sm rounded-lg hover:bg-blue-900 transition-colors shadow-xs disabled:opacity-50"
+                >
+                  {isPosting ? 'Dispatching...' : 'Dispatch Work Order'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveDraft}
+                  className="px-4 py-2.5 bg-slate-100 text-slate-700 font-bold text-sm rounded-lg hover:bg-slate-200 transition-colors"
+                >
+                  Save Draft
+                </button>
+                <Link
+                  href="/customer/bookings/new"
+                  className="px-4 py-2.5 bg-slate-100 text-slate-700 font-bold text-sm rounded-lg hover:bg-slate-200 transition-colors text-center"
+                >
+                  Wizard
+                </Link>
+              </div>
+            </form>
           </div>
         )}
 
@@ -391,6 +448,7 @@ export default function CustomerDashboardPage() {
           </div>
         )}
       </main>
+      <CustomerMobileBottomNav />
     </div>
   );
 }

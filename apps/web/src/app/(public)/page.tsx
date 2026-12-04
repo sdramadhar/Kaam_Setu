@@ -309,6 +309,7 @@ export default function PublicHomePage() {
             <Link href="/services" className="hover:text-white transition">Services</Link>
             <Link href="/find-workers" className="hover:text-white transition">Find Workers</Link>
             <Link href="/how-it-works" className="hover:text-white transition">How It Works</Link>
+            <Link href="/install" className="hover:text-white transition">Install App</Link>
             <Link href="/about" className="hover:text-white transition">About Us</Link>
             <Link href="/support" className="hover:text-white transition">Support & FAQ</Link>
             <Link href="/privacy" className="hover:text-white transition">Privacy Policy</Link>

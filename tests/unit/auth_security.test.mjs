@@ -45,11 +45,31 @@ describe('Kaam Setu — Phase 2 Authentication & Identity Security Suite', () =>
 
   it('Secure OTP: Enforces single-use verification (reuse is rejected)', async () => {
     const phone = '9845012888';
-    const challenge = await otpProvider.generateAndSendOtp(phone);
+    let capturedOtp = '';
+    const originalLog = console.log;
+    console.log = (...args) => {
+      const text = args.map((a) => String(a)).join(' ');
+      const match = text.match(/\[OTP CODE\]\s+(\d{6})/);
+      if (match) capturedOtp = match[1];
+      originalLog(...args);
+    };
 
-    // First verification with sandbox code succeeds in dev mode
-    const check1 = await otpProvider.verifyOtp(challenge.challengeId, phone, '777888');
+    let challenge;
+    try {
+      challenge = await otpProvider.generateAndSendOtp(phone);
+    } finally {
+      console.log = originalLog;
+    }
+
+    assert.match(capturedOtp, /^\d{6}$/);
+
+    // First verification with the generated OTP succeeds
+    const check1 = await otpProvider.verifyOtp(challenge.challengeId, phone, capturedOtp);
     assert.equal(check1.success, true);
+
+    // Second verification attempt with the same challenge must be rejected
+    const check2 = await otpProvider.verifyOtp(challenge.challengeId, phone, capturedOtp);
+    assert.equal(check2.success, false);
   });
 
   it('Session Management: Creates session with access token and refresh token', async () => {

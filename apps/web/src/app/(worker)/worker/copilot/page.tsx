@@ -86,7 +86,7 @@ export default function WorkerCopilotPage() {
     setIsLoading(true);
 
     try {
-      const res = await fetch('http://127.0.0.1:4000/api/v1/copilot/message', {
+      const res = await fetch('/api/v1/copilot/message', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

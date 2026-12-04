@@ -5,25 +5,26 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Briefcase,
-  MapPin,
-  Clock,
   ShieldCheck,
-  CheckCircle,
   QrCode,
   DollarSign,
-  User,
   LogOut,
   Bell,
   RefreshCw,
-  Search,
-  BookOpen,
   AlertTriangle,
   FileCheck2,
   Calendar,
   Sparkles,
-  Navigation,
+  MessageSquare,
+  GraduationCap,
+  HeartHandshake,
+  Download,
 } from 'lucide-react';
 import { Button, Badge, Card, EmptyState } from '@/components/ui';
+import { apiFetch, getActiveAccountKey, getStoredAccessToken } from '@/lib/api-client';
+import { clearAccountOfflineData, loadCachedReference, saveCachedReference } from '@/lib/offline-db';
+import { WorkerMobileBottomNav } from '@/components/navigation/MobilePortalNav';
+import { usePwa } from '@/components/pwa/PwaProvider';
 
 export default function WorkerDashboardPage() {
   const router = useRouter();
@@ -31,11 +32,12 @@ export default function WorkerDashboardPage() {
   const [activeTab, setActiveTab] = useState<'available' | 'active' | 'attendance' | 'earnings' | 'passport' | 'safety'>('available');
   const [jobs, setJobs] = useState<any[]>([]);
   const [activeAssignments, setActiveAssignments] = useState<any[]>([]);
+  const [cachedAt, setCachedAt] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [availability, setAvailability] = useState('AVAILABLE');
   const [isUpdatingAvailability, setIsUpdatingAvailability] = useState(false);
+  const { pendingSyncCount, canInstall } = usePwa();
 
-  // Load genuine session
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const stored = localStorage.getItem('kaamsetu_worker_profile');
@@ -45,38 +47,38 @@ export default function WorkerDashboardPage() {
           setProfile(parsed);
           if (parsed.availabilityStatus) setAvailability(parsed.availabilityStatus);
         } catch {}
-      } else {
-        setProfile({
-          name: 'Skilled Artisan',
-          phone: '+91 98765 43210',
-          primarySkill: 'CARPENTRY',
-        });
       }
     }
 
-    // Query genuine jobs
-    fetch('/api/v1/jobs')
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data) => {
-        setJobs(Array.isArray(data) ? data : data.items || []);
-        setIsLoading(false);
+    const accountKey = getActiveAccountKey();
+    apiFetch<any>('/api/v1/jobs')
+      .then(async (data) => {
+        const list = Array.isArray(data) ? data : data?.jobs || data?.items || [];
+        setJobs(list);
+        setCachedAt(null);
+        await saveCachedReference(accountKey, 'public_jobs', list);
       })
-      .catch(() => {
-        setJobs([]);
-        setIsLoading(false);
-      });
+      .catch(async () => {
+        const cached = await loadCachedReference<any[]>(accountKey, 'public_jobs');
+        if (cached) {
+          setJobs(cached.data);
+          setCachedAt(cached.cachedAt);
+        } else {
+          setJobs([]);
+        }
+      })
+      .finally(() => setIsLoading(false));
   }, []);
 
   const handleToggleAvailability = async () => {
     const nextStatus = availability === 'AVAILABLE' ? 'UNAVAILABLE' : 'AVAILABLE';
     setIsUpdatingAvailability(true);
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('kaamsetu_accessToken') : null;
+      const token = getStoredAccessToken();
       if (token) {
-        await fetch('/api/v1/workers/me/availability', {
+        await apiFetch('/api/v1/workers/me/availability', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ status: nextStatus }),
+          body: { status: nextStatus },
         });
       }
       setAvailability(nextStatus);
@@ -89,18 +91,19 @@ export default function WorkerDashboardPage() {
     setIsUpdatingAvailability(false);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await clearAccountOfflineData(getActiveAccountKey());
     if (typeof window !== 'undefined') {
       localStorage.removeItem('kaamsetu_accessToken');
       localStorage.removeItem('kaamsetu_role');
+      localStorage.removeItem('kaamsetu_user');
       localStorage.removeItem('kaamsetu_worker_profile');
     }
     router.push('/worker/login');
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col pb-20 md:pb-8 font-sans">
-      {/* Top Header */}
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col pb-24 md:pb-8 font-sans">
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30 px-4 sm:px-6 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-emerald-800 text-white font-bold flex items-center justify-center shrink-0">
@@ -108,105 +111,129 @@ export default function WorkerDashboardPage() {
           </div>
           <div>
             <h1 className="text-sm font-bold text-slate-900 leading-tight">
-              {profile ? profile.name : 'Worker Command Hub'}
+              {profile?.name || 'Worker Command Hub'}
             </h1>
             <p className="text-[11px] text-emerald-800 font-semibold flex items-center gap-1">
-              <ShieldCheck className="w-3 h-3" /> 0% Commission Active • Verified Trade
+              <ShieldCheck className="w-3 h-3" /> 0% Commission • {profile?.primarySkill || 'Trade Profile'}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <Link
+            href="/worker/notifications"
+            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 relative"
+            aria-label="Notifications and Offline Sync"
+          >
+            <Bell className="w-4 h-4" />
+            {pendingSyncCount > 0 && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-500 text-white text-[9px] font-bold flex items-center justify-center">
+                {pendingSyncCount}
+              </span>
+            )}
+          </Link>
+
           <Button
             variant={availability === 'AVAILABLE' ? 'primary' : 'outline'}
             size="sm"
             isLoading={isUpdatingAvailability}
             onClick={handleToggleAvailability}
           >
-            {availability === 'AVAILABLE' ? '🟢 Available' : '🔴 Off Duty'}
+            {availability === 'AVAILABLE' ? 'Available' : 'Off Duty'}
           </Button>
 
           <button
             onClick={handleLogout}
             title="Secure Logout"
-            className="text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1 p-1.5"
+            className="hidden sm:flex text-xs text-slate-500 hover:text-slate-800 items-center gap-1 p-1.5"
           >
             <LogOut className="w-4 h-4" />
           </button>
         </div>
       </header>
 
-      {/* Main Container */}
       <main className="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-6 space-y-6">
-        {/* Navigation Tabs */}
-        <div className="flex gap-2 border-b border-slate-200 pb-2 overflow-x-auto">
-          <button
-            onClick={() => setActiveTab('available')}
-            className={`px-3.5 py-2 text-xs font-bold rounded-lg transition shrink-0 ${
-              activeTab === 'available' ? 'bg-emerald-800 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            Available Jobs ({jobs.length})
-          </button>
+        {!profile && (
+          <div className="bg-emerald-900 text-white p-4 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+            <div className="text-xs">
+              <p className="font-bold text-sm">Complete Your Worker Profile & Skill Passport</p>
+              <p className="text-emerald-100 mt-0.5">
+                Sign in with OTP or complete onboarding to receive real hyperlocal job offers.
+              </p>
+            </div>
+            <Link
+              href="/worker/onboarding"
+              className="px-4 py-2 bg-amber-400 text-emerald-950 font-bold text-xs rounded-xl shrink-0 hover:bg-amber-300"
+            >
+              Complete Onboarding &rarr;
+            </Link>
+          </div>
+        )}
 
-          <button
-            onClick={() => setActiveTab('active')}
-            className={`px-3.5 py-2 text-xs font-bold rounded-lg transition shrink-0 ${
-              activeTab === 'active' ? 'bg-emerald-800 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            Active Work ({activeAssignments.length})
-          </button>
-
-          <button
-            onClick={() => setActiveTab('attendance')}
-            className={`px-3.5 py-2 text-xs font-bold rounded-lg transition shrink-0 ${
-              activeTab === 'attendance' ? 'bg-emerald-800 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            Attendance & QR
-          </button>
-
-          <button
-            onClick={() => setActiveTab('earnings')}
-            className={`px-3.5 py-2 text-xs font-bold rounded-lg transition shrink-0 ${
-              activeTab === 'earnings' ? 'bg-emerald-800 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            FinOS Earnings
-          </button>
-
-          <button
-            onClick={() => setActiveTab('passport')}
-            className={`px-3.5 py-2 text-xs font-bold rounded-lg transition shrink-0 ${
-              activeTab === 'passport' ? 'bg-emerald-800 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            Skill Passport
-          </button>
-
-          <button
-            onClick={() => setActiveTab('safety')}
-            className={`px-3.5 py-2 text-xs font-bold rounded-lg transition shrink-0 ${
-              activeTab === 'safety' ? 'bg-emerald-800 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            SOS & Safety
-          </button>
+        {/* Quick Worker Ecosystem Shortcuts */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 text-xs">
+          <Link href="/worker/copilot" className="p-3 bg-white rounded-xl border border-slate-200 hover:border-emerald-400 flex items-center gap-2 font-bold text-slate-800 shadow-2xs">
+            <Sparkles className="w-4 h-4 text-emerald-700 shrink-0" /> AI Copilot
+          </Link>
+          <Link href="/worker/messages" className="p-3 bg-white rounded-xl border border-slate-200 hover:border-emerald-400 flex items-center gap-2 font-bold text-slate-800 shadow-2xs">
+            <MessageSquare className="w-4 h-4 text-emerald-700 shrink-0" /> Messages
+          </Link>
+          <Link href="/worker/attendance" className="p-3 bg-white rounded-xl border border-slate-200 hover:border-emerald-400 flex items-center gap-2 font-bold text-slate-800 shadow-2xs">
+            <QrCode className="w-4 h-4 text-emerald-700 shrink-0" /> Attendance
+          </Link>
+          <Link href="/worker/agreements" className="p-3 bg-white rounded-xl border border-slate-200 hover:border-emerald-400 flex items-center gap-2 font-bold text-slate-800 shadow-2xs">
+            <FileCheck2 className="w-4 h-4 text-emerald-700 shrink-0" /> Agreements
+          </Link>
+          <Link href="/worker/learn" className="p-3 bg-white rounded-xl border border-slate-200 hover:border-emerald-400 flex items-center gap-2 font-bold text-slate-800 shadow-2xs">
+            <GraduationCap className="w-4 h-4 text-emerald-700 shrink-0" /> SkillOS
+          </Link>
+          <Link href="/worker/welfare" className="p-3 bg-white rounded-xl border border-slate-200 hover:border-emerald-400 flex items-center gap-2 font-bold text-slate-800 shadow-2xs">
+            <HeartHandshake className="w-4 h-4 text-emerald-700 shrink-0" /> Welfare
+          </Link>
         </div>
 
-        {/* Tab 1: Available Jobs */}
+        {/* Navigation Tabs */}
+        <div className="flex gap-2 border-b border-slate-200 pb-2 overflow-x-auto">
+          {(['available', 'active', 'attendance', 'earnings', 'passport', 'safety'] as const).map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={`px-3.5 py-2 text-xs font-bold rounded-lg transition shrink-0 ${
+                activeTab === tab
+                  ? 'bg-emerald-800 text-white'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              {tab === 'available'
+                ? `Available Jobs (${jobs.length})`
+                : tab === 'active'
+                  ? `Active Work (${activeAssignments.length})`
+                  : tab === 'attendance'
+                    ? 'Attendance & GPS'
+                    : tab === 'earnings'
+                      ? 'FinOS Earnings'
+                      : tab === 'passport'
+                        ? 'Skill Passport'
+                        : 'SOS & Safety'}
+            </button>
+          ))}
+        </div>
+
+        {cachedAt && (
+          <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900">
+            Showing cached job listings from {new Date(cachedAt).toLocaleString()}. Connect to internet to verify live availability.
+          </div>
+        )}
+
         {activeTab === 'available' && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-base font-bold text-slate-900">Nearby Livelihood Opportunities</h2>
-                <p className="text-xs text-slate-500">Jobs filtered by your trade radius & verified statutory wage floors.</p>
+                <p className="text-xs text-slate-500">Live jobs matching your trade radius & statutory wage floors.</p>
               </div>
               <Link href="/worker/onboarding">
-                <Button variant="outline" size="sm">
-                  Edit Preferences
-                </Button>
+                <Button variant="outline" size="sm">Edit Preferences</Button>
               </Link>
             </div>
 
@@ -219,9 +246,9 @@ export default function WorkerDashboardPage() {
               <EmptyState
                 icon={Briefcase}
                 title="No Open Jobs in This Radius"
-                description="There are currently no active job postings matching your trade and travel radius. You will receive an instant notification when a contractor posts work nearby."
-                actionText="Adjust Travel Radius"
-                onAction={() => router.push('/worker/onboarding')}
+                description="There are currently no active job postings matching your trade and travel radius."
+                actionText="Ask AI Rozgar Copilot"
+                onAction={() => router.push('/worker/copilot')}
               />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -230,18 +257,18 @@ export default function WorkerDashboardPage() {
                     <div className="flex items-start justify-between">
                       <div>
                         <h3 className="text-sm font-bold text-slate-900">{j.title}</h3>
-                        <p className="text-xs text-slate-500">{j.trade}</p>
+                        <p className="text-xs text-slate-500">{j.trade || j.category}</p>
                       </div>
-                      <Badge variant="success">Active</Badge>
+                      <Badge variant="success">{j.status || 'Active'}</Badge>
                     </div>
                     <div className="text-xs text-slate-600 space-y-1">
-                      <p>Offered Wage: <strong>₹{(j.dailyWagePaise / 100).toFixed(0)} / day</strong></p>
+                      <p>Offered Wage: <strong>₹{((j.dailyWagePaise || j.wageOfferedPaise || 0) / 100).toFixed(0)} / day</strong></p>
                       <p>Location: <strong>{j.city || 'Bengaluru'}</strong></p>
                     </div>
                     <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                      <Button variant="primary" size="sm">
-                        Apply with 1-Click
-                      </Button>
+                      <Link href={`/worker/copilot`} className="text-xs font-bold text-emerald-800 hover:underline">
+                        Review Details &rarr;
+                      </Link>
                     </div>
                   </Card>
                 ))}
@@ -250,154 +277,86 @@ export default function WorkerDashboardPage() {
           </div>
         )}
 
-        {/* Tab 2: Active Work */}
         {activeTab === 'active' && (
           <div className="space-y-4">
             <h2 className="text-base font-bold text-slate-900">Active Work Assignments</h2>
-            {activeAssignments.length === 0 ? (
-              <EmptyState
-                icon={Calendar}
-                title="No Active Assignments"
-                description="You do not have any confirmed work orders scheduled today. Apply to nearby jobs or remain available for incoming employer booking requests."
-              />
-            ) : null}
+            <EmptyState
+              icon={Calendar}
+              title="No Active Assignments"
+              description="Confirmed work orders scheduled for you will appear here."
+            />
           </div>
         )}
 
-        {/* Tab 3: Attendance & QR Check-in */}
         {activeTab === 'attendance' && (
           <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
             <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <QrCode className="w-5 h-5 text-emerald-800" /> Tamper-Proof Worksite Attendance
+              <QrCode className="w-5 h-5 text-emerald-800" /> Worksite Digital Attendance
             </h2>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Scan the employer's dynamic QR code upon arrival at the worksite. Attendance check-in activates instant escrow lock and guarantees wage disbursement.
+              Use consented GPS check-in and worksite QR verification to record shifts accurately.
             </p>
-            <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-              <div>
-                <p className="font-bold text-emerald-950">Next Shift Check-in</p>
-                <p className="text-emerald-800">Scan worksite code within geofence radius</p>
-              </div>
-              <Button variant="primary" size="sm" leftIcon={QrCode}>
-                Open QR Scanner
-              </Button>
-            </div>
+            <Link href="/worker/attendance" className="inline-block">
+              <Button variant="primary" size="sm" leftIcon={QrCode}>Open GPS Attendance Screen</Button>
+            </Link>
           </div>
         )}
 
-        {/* Tab 4: Earnings & FinOS */}
         {activeTab === 'earnings' && (
-          <div className="space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
             <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <DollarSign className="w-5 h-5 text-emerald-800" /> FinOS Transparent Earnings Ledger
+              <DollarSign className="w-5 h-5 text-emerald-800" /> FinOS Transparent Earnings
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <Card className="p-4 text-center">
-                <p className="text-xs text-slate-500 font-semibold uppercase">Today's Earnings</p>
-                <p className="text-xl font-black text-slate-900 mt-1">₹0</p>
-                <p className="text-[10px] text-emerald-800 font-semibold">100% Take-home</p>
-              </Card>
-
-              <Card className="p-4 text-center">
-                <p className="text-xs text-slate-500 font-semibold uppercase">Pending in Escrow</p>
-                <p className="text-xl font-black text-amber-700 mt-1">₹0</p>
-                <p className="text-[10px] text-slate-400">Locked by employers</p>
-              </Card>
-
-              <Card className="p-4 text-center">
-                <p className="text-xs text-slate-500 font-semibold uppercase">Total Disbursed</p>
-                <p className="text-xl font-black text-emerald-800 mt-1">₹0</p>
-                <p className="text-[10px] text-emerald-700">0% Platform Fee</p>
-              </Card>
-            </div>
+            <p className="text-xs text-slate-600">
+              All earnings are tracked in atomic Indian paise with 0.00% worker commission.
+            </p>
+            <Link href="/worker/earnings" className="inline-block">
+              <Button variant="primary" size="sm">Open Earnings Ledger</Button>
+            </Link>
           </div>
         )}
 
-        {/* Tab 5: Digital Skill Passport */}
         {activeTab === 'passport' && (
           <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <FileCheck2 className="w-5 h-5 text-emerald-800" /> Digital Skill Passport
-                </h2>
-                <p className="text-xs text-slate-500">Tamper-proof record of verified skills, safety badges & worksite hours.</p>
-              </div>
-              <Badge variant="success">Verified Artisan</Badge>
+              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <FileCheck2 className="w-5 h-5 text-emerald-800" /> Digital Skill Passport
+              </h2>
+              <Badge variant={profile ? 'success' : 'neutral'}>
+                {profile ? 'Profile Saved' : 'Incomplete'}
+              </Badge>
             </div>
-
-            <div className="bg-slate-50 p-4 rounded-xl space-y-2 text-xs">
-              <p><strong>Passport ID:</strong> KS-PASSPORT-{profile?.phone?.slice(-4) || '8888'}</p>
-              <p><strong>Primary Trade:</strong> {profile?.primarySkill || 'Carpentry'}</p>
-              <p><strong>Attendance Integrity:</strong> 100% Verified QR Check-ins</p>
-              <p><strong>Platform Standing:</strong> Good Standing (0 Disciplinary Flags)</p>
+            <div className="bg-slate-50 p-4 rounded-xl space-y-1.5 text-xs">
+              <p><strong>Primary Trade:</strong> {profile?.primarySkill || 'Not Selected Yet'}</p>
+              <p><strong>Phone Verification:</strong> {profile?.phone ? 'Verified' : 'Sign in required'}</p>
             </div>
+            <Link href="/worker/onboarding" className="inline-block">
+              <Button variant="outline" size="sm">Update Skill Passport</Button>
+            </Link>
           </div>
         )}
 
-        {/* Tab 6: SOS & Safety */}
         {activeTab === 'safety' && (
           <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
             <h2 className="text-base font-bold text-red-700 flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-red-600" /> SOS Desk & Worker Protection
+              <AlertTriangle className="w-5 h-5 text-red-600" /> KaamSetu Shield & SOS
             </h2>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              In an emergency or worksite dispute, dispatch immediate SOS alerts to designated emergency contacts and the Kaam Setu dispute resolution authority.
+            <p className="text-xs text-slate-600">
+              Manage emergency contacts, call national helpline 112, or report unsafe worksite conditions.
             </p>
-            <div className="pt-2 flex flex-col sm:flex-row gap-3">
-              <Button variant="danger" size="md">
-                Trigger Immediate SOS Alert
-              </Button>
-              <Button variant="outline" size="md">
-                Report Worksite Safety Hazard
-              </Button>
+            <div className="flex flex-wrap gap-3">
+              <Link href="/worker/safety">
+                <Button variant="danger" size="sm">Open SOS & Safety Desk</Button>
+              </Link>
+              <Link href="/install">
+                <Button variant="outline" size="sm" leftIcon={Download}>Install PWA App</Button>
+              </Link>
             </div>
           </div>
         )}
       </main>
 
-      {/* Mobile Sticky Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 flex items-center justify-around py-2.5 z-40 shadow-lg text-[10px] font-semibold text-slate-600">
-        <button
-          onClick={() => setActiveTab('available')}
-          className={`flex flex-col items-center gap-0.5 ${activeTab === 'available' ? 'text-emerald-800' : ''}`}
-        >
-          <Briefcase className="w-4 h-4" />
-          <span>Jobs</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('attendance')}
-          className={`flex flex-col items-center gap-0.5 ${activeTab === 'attendance' ? 'text-emerald-800' : ''}`}
-        >
-          <QrCode className="w-4 h-4" />
-          <span>Attendance</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('earnings')}
-          className={`flex flex-col items-center gap-0.5 ${activeTab === 'earnings' ? 'text-emerald-800' : ''}`}
-        >
-          <DollarSign className="w-4 h-4" />
-          <span>FinOS</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('passport')}
-          className={`flex flex-col items-center gap-0.5 ${activeTab === 'passport' ? 'text-emerald-800' : ''}`}
-        >
-          <FileCheck2 className="w-4 h-4" />
-          <span>Passport</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('safety')}
-          className={`flex flex-col items-center gap-0.5 ${activeTab === 'safety' ? 'text-red-700' : ''}`}
-        >
-          <AlertTriangle className="w-4 h-4" />
-          <span>SOS</span>
-        </button>
-      </nav>
+      <WorkerMobileBottomNav />
     </div>
   );
 }

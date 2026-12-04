@@ -1,18 +1,38 @@
 {
-  "short_name": "KaamSetu",
+  "id": "/",
+  "short_name": "Kaam Setu",
   "name": "Kaam Setu — Hyperlocal Workforce Operating System",
   "description": "Connecting Skills. Creating Livelihoods. AI-Powered Hyperlocal Employment Platform for India in English, Hindi, and Kannada.",
   "icons": [
     {
+      "src": "/icons/icon-192x192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512x512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512x512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    },
+    {
       "src": "/favicon.svg",
       "type": "image/svg+xml",
-      "sizes": "64x64"
+      "sizes": "64x64",
+      "purpose": "any"
     },
     {
       "src": "/logo.svg",
       "type": "image/svg+xml",
-      "sizes": "192x192 512x512",
-      "purpose": "any maskable"
+      "sizes": "512x512",
+      "purpose": "any"
     }
   ],
   "start_url": "/",
@@ -20,5 +40,26 @@
   "theme_color": "#103F32",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "scope": "/"
+  "scope": "/",
+  "categories": ["business", "productivity", "utilities"],
+  "shortcuts": [
+    {
+      "name": "Find Work Nearby",
+      "short_name": "Find Work",
+      "url": "/worker/dashboard",
+      "icons": [{ "src": "/icons/icon-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Worker Earnings",
+      "short_name": "Earnings",
+      "url": "/worker/earnings",
+      "icons": [{ "src": "/icons/icon-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Emergency SOS (112)",
+      "short_name": "SOS Safety",
+      "url": "/worker/safety",
+      "icons": [{ "src": "/icons/icon-192x192.png", "sizes": "192x192" }]
+    }
+  ]
 }

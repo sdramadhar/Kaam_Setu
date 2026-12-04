@@ -14,6 +14,8 @@ import {
   Clock,
 } from 'lucide-react';
 import { Card, Button, Badge } from '@/components/ui';
+import { apiFetch } from '@/lib/api-client';
+import { WorkerMobileBottomNav } from '@/components/navigation/MobilePortalNav';
 
 interface ChatMessage {
   id: string;
@@ -32,15 +34,12 @@ export default function WorkerMessagesPage() {
   useEffect(() => {
     async function loadMessages() {
       try {
-        const res = await fetch('http://127.0.0.1:4000/api/v1/conversations/conv-general/messages');
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data.messages)) {
-            setMessages(data.messages);
-          }
+        const data = await apiFetch<any>('/api/v1/conversations/conv-general/messages');
+        if (Array.isArray(data?.messages)) {
+          setMessages(data.messages);
         }
       } catch {
-        // Fallback
+        // Handled gracefully
       }
     }
 
@@ -62,31 +61,28 @@ export default function WorkerMessagesPage() {
     setInputText('');
 
     try {
-      const res = await fetch('http://127.0.0.1:4000/api/v1/conversations/messages', {
+      const data = await apiFetch<any>('/api/v1/conversations/messages', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: {
           conversationId: 'conv-general',
           senderId: 'worker-me',
           senderName: 'Verified Worker',
           role: 'WORKER',
           text,
-        }),
+        },
       });
-
-      if (res.ok) {
-        const data = await res.json();
+      if (data?.message) {
         setMessages((prev) => [...prev, data.message]);
       }
     } catch {
-      // fallback
+      // Handled gracefully
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-900">
+    <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-900 pb-20 md:pb-0">
       {/* Header */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30 px-6 py-4 flex items-center justify-between shadow-xs">
         <div className="flex items-center gap-3">
@@ -101,7 +97,7 @@ export default function WorkerMessagesPage() {
               <h1 className="text-base font-bold text-slate-900">
                 Worksite Communication Channel
               </h1>
-              <Badge variant="emerald" size="sm">Active Order #BK-8821</Badge>
+              <Badge variant="emerald" size="sm">Direct Thread</Badge>
             </div>
             <p className="text-xs text-slate-500">
               Direct encrypted communication with hiring site manager
@@ -183,6 +179,7 @@ export default function WorkerMessagesPage() {
           </button>
         </form>
       </footer>
+      <WorkerMobileBottomNav />
     </div>
   );
 }
