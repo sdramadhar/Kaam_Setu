@@ -16,5 +16,29 @@
     "industry": "Residential Renovation",
     "verificationStatus": "VERIFIED",
     "totalHiresCount": 5
+  },
+  {
+    "id": "ep-usr-1796408213260",
+    "userId": "usr-1796408213260",
+    "fullName": "Anand Contractor",
+    "employerType": "CONTRACTOR",
+    "businessName": null,
+    "organizationName": null,
+    "verificationStatus": "NOT_SUBMITTED",
+    "totalHiresCount": 0,
+    "createdAt": "2026-12-04T18:16:53.260Z",
+    "updatedAt": "2026-12-04T18:16:53.260Z"
+  },
+  {
+    "id": "ep-usr-1796409365764",
+    "userId": "usr-1796409365764",
+    "fullName": "Ramadhar Sahu",
+    "employerType": "CONTRACTOR",
+    "businessName": null,
+    "organizationName": null,
+    "verificationStatus": "NOT_SUBMITTED",
+    "totalHiresCount": 0,
+    "createdAt": "2026-12-04T18:36:05.764Z",
+    "updatedAt": "2026-12-04T18:36:05.764Z"
   }
 ]

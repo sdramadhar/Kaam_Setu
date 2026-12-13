@@ -208,5 +208,18 @@
     "expiresAt": "2026-11-29T07:24:39.976Z",
     "confirmedAt": "2026-11-28T07:24:39.976Z",
     "createdAt": "2026-11-28T07:24:39.976Z"
+  },
+  {
+    "id": "book-1796409432211",
+    "jobId": "job-blr-mason-01",
+    "workerId": "usr-ramesh-01",
+    "employerId": "usr-1796409365764",
+    "status": "PENDING_WORKER_ACCEPTANCE",
+    "idempotencyKey": "idemp_1796409432201_0uf2uzi",
+    "agreedWagePaise": 95000,
+    "slotStartTime": "2026-12-04T09:00:00.000Z",
+    "slotEndTime": "2026-12-04T17:00:00.000Z",
+    "expiresAt": "2026-12-04T18:52:12.211Z",
+    "createdAt": "2026-12-04T18:37:12.211Z"
   }
 ]
