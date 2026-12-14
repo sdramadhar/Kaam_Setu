@@ -6,6 +6,9 @@ build/
 .env
 .env.local
 .env.production
+backups/
+*.dump
+*.sql
 .DS_Store
 Thumbs.db
 coverage/

@@ -6,15 +6,15 @@ services:
     container_name: shramsetu_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: shramsetu_user
-      POSTGRES_PASSWORD: shramsetu_pass
-      POSTGRES_DB: shramsetu_db
+      POSTGRES_USER: ${POSTGRES_USER:-kaamsetu}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_database_only}
+      POSTGRES_DB: ${POSTGRES_DB:-kaamsetu_db}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5434}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U shramsetu_user -d shramsetu_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kaamsetu} -d ${POSTGRES_DB:-kaamsetu_db}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -23,13 +23,13 @@ services:
     image: redis:7.2-alpine
     container_name: shramsetu_redis
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-local_redis_only}"]
     ports:
-      - "6379:6379"
+      - "127.0.0.1:${REDIS_PORT:-56380}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-local_redis_only}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
