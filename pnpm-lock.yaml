@@ -356,6 +356,9 @@ importers:
       '@shramsetu/config':
         specifier: workspace:*
         version: link:../config
+      '@shramsetu/database':
+        specifier: workspace:*
+        version: link:../database
       '@shramsetu/shared-types':
         specifier: workspace:*
         version: link:../shared-types

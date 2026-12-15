@@ -173,9 +173,10 @@ import {
   KaamSetuLaunchOS,
   KaamSetuBusinessOS,
   KaamSetuGrowthOS,
+  acquireRedisLock,
+  releaseRedisLock,
+  checkRedisRateLimit,
 } from '../../../packages/provider-adapters/src/index.ts';
-
-
 
 import {
   SEED_JOBS,
@@ -190,6 +191,53 @@ import {
   SEED_NOTIFICATIONS,
   SEED_TRACKING_SESSIONS,
   SEED_ROUTES,
+  checkInfrastructureHealth,
+  isPostgresActive,
+  isPostgresRequired,
+  isRedisActive,
+  isRedisRequired,
+  findAdminByEmailPg,
+  findAdminByIdPg,
+  updateAdminLastLoginPg,
+  findUserWithProfilesByIdPg,
+  registerOrSignInUserPg,
+  upsertEmployerProfilePg,
+  upsertWorkerProfilePg,
+  updateWorkerAvailabilityPg,
+  updateWorkerLocationPreferencesPg,
+  listSkillsPg,
+  discoverWorkersPg,
+  listJobsPg,
+  getJobByIdPg,
+  createJobPg,
+  updateJobPg,
+  transitionJobStatusPg,
+  listNearbyJobsPg,
+  toggleSavedJobPg,
+  listSavedJobsPg,
+  createBookingTransactionPg,
+  acceptBookingTransactionPg,
+  declineBookingPg,
+  cancelBookingTransactionPg,
+  listBookingsForUserPg,
+  getBookingByIdPg,
+  getAgreementByIdPg,
+  listAgreementsForUserPg,
+  acceptAgreementPg,
+  listNotificationsPg,
+  markNotificationReadPg,
+  markAllNotificationsReadPg,
+  checkInAttendancePg,
+  checkOutAttendancePg,
+  listAttendancePg,
+  getEarningsSummaryPg,
+  createChatMessagePg,
+  listChatMessagesPg,
+  triggerSosIncidentPg,
+  getAdminOverviewMetricsPg,
+  listAdminUsersPg,
+  updateAdminUserStatusPg,
+  listAdminAuditLogsPg,
 } from '../../../packages/database/src/index.ts';
 import { JsonFileRepository } from '../../../packages/database/src/persistence.ts';
 import {
@@ -323,26 +371,28 @@ export function createApp() {
     },
   ];
 
-  // Persistent Database Repositories
-  const usersRepo = new JsonFileRepository<any>('users', users);
-  const workerProfilesRepo = new JsonFileRepository<WorkerProfileDto>('worker_profiles', workerProfiles);
-  const employerProfilesRepo = new JsonFileRepository<any>('employer_profiles', employerProfiles);
-  const jobsRepo = new JsonFileRepository<JobDto>('jobs', SEED_JOBS);
-  const applicationsRepo = new JsonFileRepository<JobApplicationDto>('applications', SEED_APPLICATIONS);
-  const bookingsRepo = new JsonFileRepository<BookingDto>('bookings', SEED_BOOKINGS);
-  const agreementsRepo = new JsonFileRepository<WorkAgreementDto>('agreements', SEED_AGREEMENTS);
+  const pgActive = isPostgresActive();
 
-  users = usersRepo.findAll();
-  workerProfiles = workerProfilesRepo.findAll();
-  employerProfiles = employerProfilesRepo.findAll();
-  let organizations = [...SEED_ORGANIZATIONS];
-  let worksites = [...SEED_WORKSITES];
-  let jobs: JobDto[] = jobsRepo.findAll();
-  let applications: JobApplicationDto[] = applicationsRepo.findAll();
-  let jobOffers: JobOfferDto[] = [...SEED_OFFERS];
-  let bookings: BookingDto[] = bookingsRepo.findAll();
-  let workAgreements: WorkAgreementDto[] = agreementsRepo.findAll();
-  let notifications: NotificationDto[] = [...SEED_NOTIFICATIONS];
+  // Fallback File Repositories ONLY active in isolated test mode when PostgreSQL is unconfigured
+  const usersRepo = new JsonFileRepository<any>('users', pgActive ? [] : users);
+  const workerProfilesRepo = new JsonFileRepository<WorkerProfileDto>('worker_profiles', pgActive ? [] : workerProfiles);
+  const employerProfilesRepo = new JsonFileRepository<any>('employer_profiles', pgActive ? [] : employerProfiles);
+  const jobsRepo = new JsonFileRepository<JobDto>('jobs', pgActive ? [] : SEED_JOBS);
+  const applicationsRepo = new JsonFileRepository<JobApplicationDto>('applications', pgActive ? [] : SEED_APPLICATIONS);
+  const bookingsRepo = new JsonFileRepository<BookingDto>('bookings', pgActive ? [] : SEED_BOOKINGS);
+  const agreementsRepo = new JsonFileRepository<WorkAgreementDto>('agreements', pgActive ? [] : SEED_AGREEMENTS);
+
+  users = pgActive ? [] : usersRepo.findAll();
+  workerProfiles = pgActive ? [] : workerProfilesRepo.findAll();
+  employerProfiles = pgActive ? [] : employerProfilesRepo.findAll();
+  let organizations = pgActive ? [] : [...SEED_ORGANIZATIONS];
+  let worksites = pgActive ? [] : [...SEED_WORKSITES];
+  let jobs: JobDto[] = pgActive ? [] : jobsRepo.findAll();
+  let applications: JobApplicationDto[] = pgActive ? [] : applicationsRepo.findAll();
+  let jobOffers: JobOfferDto[] = pgActive ? [] : [...SEED_OFFERS];
+  let bookings: BookingDto[] = pgActive ? [] : bookingsRepo.findAll();
+  let workAgreements: WorkAgreementDto[] = pgActive ? [] : agreementsRepo.findAll();
+  let notifications: NotificationDto[] = pgActive ? [] : [...SEED_NOTIFICATIONS];
   let verificationRequests: any[] = [];
   let userConsents: any[] = [];
   let assignments: any[] = [
@@ -418,6 +468,23 @@ export function createApp() {
   };
 
   const resolvePrincipalById = async (userId: string): Promise<any | null> => {
+    if (pgActive) {
+      const userRecord = await findUserWithProfilesByIdPg(userId);
+      if (userRecord?.user) return userRecord.user;
+      const admin = await findAdminByIdPg(userId);
+      if (admin) {
+        const normalizedRole = admin.role === 'SUPERADMIN' ? UserRole.SUPER_ADMIN : admin.role;
+        return {
+          id: admin.id,
+          fullName: admin.fullName,
+          email: admin.email,
+          primaryRole: normalizedRole,
+          isActive: admin.isActive !== false,
+          isSuspended: Boolean(admin.isSuspended),
+        };
+      }
+      return null;
+    }
     const user = users.find((u) => u.id === userId);
     if (user) return user;
     try {
@@ -495,13 +562,22 @@ export function createApp() {
     next();
   };
 
-  // 1. Health & Status
-  app.get('/api/v1/health', (_req: Request, res: Response) => {
-    return res.json({
-      status: 'UP',
+  // 1. Health & Status (Fail-closed when required PostgreSQL/Redis infrastructure is unavailable)
+  app.get('/api/v1/health', async (_req: Request, res: Response) => {
+    const infra = await checkInfrastructureHealth();
+    const pgFailed = isPostgresRequired() && !infra.postgres.connected;
+    const redisFailed = isRedisRequired() && !infra.redis.connected;
+    const overallStatus = pgFailed || redisFailed ? 'DEGRADED_UNAVAILABLE' : 'UP';
+    return res.status(pgFailed || redisFailed ? 503 : 200).json({
+      status: overallStatus,
       service: 'kaam-setu-core-api',
-      phase: 'Phase 3 — Hyperlocal Job Marketplace, Discovery & Concurrency-Safe Booking',
-      version: '3.0.0-PROD',
+      phase: 'Stage 11 — PostgreSQL + PostGIS + Redis Authoritative Marketplace Engine',
+      version: '4.0.0-STAGE11',
+      infrastructure: {
+        postgres: infra.postgres.status,
+        postgis: infra.postgres.postgisVersion || null,
+        redis: infra.redis.status,
+      },
       timestamp: new Date().toISOString(),
     });
   });
@@ -512,35 +588,39 @@ export function createApp() {
     if (!email || !password) {
       return res.status(400).json({ error: 'Email and password required' });
     }
-    const throttleKey = `${req.ip || 'unknown'}:${String(email).toLowerCase()}`;
-    const now = Date.now();
-    const attemptState = adminLoginAttempts.get(throttleKey);
-    if (attemptState && attemptState.resetAt > now && attemptState.count >= 10) {
-      return res.status(429).json({ error: 'Too many failed administrator login attempts. Try again later.' });
+    const throttleKey = `admin_login:${req.ip || 'unknown'}:${String(email).toLowerCase()}`;
+    const rateCheck = await checkRedisRateLimit(throttleKey, 10, 15 * 60);
+    if (!rateCheck.allowed) {
+      return res.status(429).json({
+        error: `Too many failed administrator login attempts. Try again after ${rateCheck.retryAfterSec} seconds.`,
+      });
     }
     try {
-      const fs = await import('fs');
-      const path = await import('path');
-      const adminPath = path.resolve(process.cwd(), 'packages/database/data/administrators.json');
-      if (!fs.existsSync(adminPath)) {
-        return res.status(401).json({ error: 'Administrative registry not initialized' });
+      let admin: any = null;
+      if (pgActive) {
+        admin = await findAdminByEmailPg(String(email));
+      } else {
+        const fs = await import('fs');
+        const path = await import('path');
+        const adminPath = path.resolve(process.cwd(), 'packages/database/data/administrators.json');
+        if (!fs.existsSync(adminPath)) {
+          return res.status(401).json({ error: 'Administrative registry not initialized' });
+        }
+        const admins = JSON.parse(fs.readFileSync(adminPath, 'utf8'));
+        admin = admins.find((a: any) => a.email.toLowerCase() === String(email).toLowerCase());
       }
-      const admins = JSON.parse(fs.readFileSync(adminPath, 'utf8'));
-      const admin = admins.find((a: any) => a.email.toLowerCase() === String(email).toLowerCase());
       if (!admin || !admin.salt || !admin.passwordHash) {
-        const nextCount = attemptState && attemptState.resetAt > now ? attemptState.count + 1 : 1;
-        adminLoginAttempts.set(throttleKey, { count: nextCount, resetAt: now + 15 * 60_000 });
         return res.status(401).json({ error: 'Invalid administrative credentials' });
       }
       const computedBuf = crypto.pbkdf2Sync(String(password), admin.salt, 100000, 64, 'sha512');
       const storedBuf = Buffer.from(admin.passwordHash, 'hex');
       const matches = computedBuf.length === storedBuf.length && crypto.timingSafeEqual(computedBuf, storedBuf);
       if (!matches) {
-        const nextCount = attemptState && attemptState.resetAt > now ? attemptState.count + 1 : 1;
-        adminLoginAttempts.set(throttleKey, { count: nextCount, resetAt: now + 15 * 60_000 });
         return res.status(401).json({ error: 'Invalid administrative credentials' });
       }
-      adminLoginAttempts.delete(throttleKey);
+      if (pgActive) {
+        await updateAdminLastLoginPg(admin.id);
+      }
       const normalizedRole = admin.role === 'SUPERADMIN' ? UserRole.SUPER_ADMIN : (admin.role as UserRole);
       const session = await sessionManager.createSession(
         admin.id,
@@ -563,7 +643,7 @@ export function createApp() {
         },
       });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Administrative authentication error' });
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'Administrative authentication error' });
     }
   });
 
@@ -673,6 +753,44 @@ export function createApp() {
       if (rawRole === 'ENTERPRISE' || rawRole === 'ENTERPRISE_OWNER') return 'ENTERPRISE';
       return 'INDIVIDUAL';
     };
+
+    if (pgActive) {
+      const requestedRole = resolveRequestedRole();
+      const employerType = resolveEmployerType();
+      const primaryOccupation = normalizeRegisteredSkill(parse.data.primarySkill);
+      const pgRes = await registerOrSignInUserPg({
+        phoneNumber: parse.data.phoneNumber,
+        fullName: parse.data.fullName,
+        preferredLanguage: parse.data.preferredLanguage || 'en',
+        requestedRole: requestedRole as any,
+        employerType,
+        companyName: parse.data.companyName,
+        primarySkill: primaryOccupation as any,
+        locationConsentGranted: Boolean(parse.data.locationConsentGranted ?? false),
+      });
+      const session = await sessionManager.createSession(
+        pgRes.user.id,
+        pgRes.user.primaryRole as any,
+        req.headers['user-agent'] as string,
+        req.ip
+      );
+      return res.status(200).json({
+        success: true,
+        alreadyRegistered: pgRes.alreadyRegistered,
+        message:
+          pgRes.alreadyRegistered && parse.data.purpose === 'REGISTER'
+            ? 'Account already exists for this verified mobile number. Signed in to your existing profile.'
+            : 'Verification successful.',
+        user: pgRes.user,
+        workerProfile: pgRes.workerProfile,
+        employerProfile: pgRes.employerProfile,
+        tokens: {
+          accessToken: session.accessToken,
+          refreshToken: session.refreshToken,
+          expiresIn: 900,
+        },
+      });
+    }
 
     let user = users.find((u) => u.phoneNumber === parse.data.phoneNumber);
     const alreadyRegistered = Boolean(user);
@@ -785,8 +903,15 @@ export function createApp() {
     }
   });
 
-  app.get('/api/v1/auth/me', authenticate, (req: Request, res: Response) => {
+  app.get('/api/v1/auth/me', authenticate, async (req: Request, res: Response) => {
     const user = (req as any).user;
+    if (pgActive) {
+      const full = await findUserWithProfilesByIdPg(user.id);
+      if (full) {
+        return res.json(full);
+      }
+      return res.json({ user, workerProfile: null, employerProfile: null });
+    }
     const workerProfile = workerProfiles.find((w) => w.userId === user.id);
     const employerProfile = employerProfiles.find((e) => e.userId === user.id);
     return res.json({
@@ -797,7 +922,11 @@ export function createApp() {
   });
 
   // 3. Skills API
-  app.get('/api/v1/skills', (_req: Request, res: Response) => {
+  app.get('/api/v1/skills', async (_req: Request, res: Response) => {
+    if (pgActive) {
+      const skills = await listSkillsPg();
+      return res.json(skills);
+    }
     return res.json(SEED_SKILLS);
   });
 
@@ -806,7 +935,7 @@ export function createApp() {
   // ==========================================
 
   // List Jobs with Filters, Search & Pagination
-  app.get('/api/v1/jobs', optionalAuth, (req: Request, res: Response) => {
+  app.get('/api/v1/jobs', optionalAuth, async (req: Request, res: Response) => {
     const {
       trade,
       employmentType,
@@ -818,6 +947,32 @@ export function createApp() {
       page = 1,
       limit = 20,
     } = req.query;
+
+    const p = Math.max(1, Number(page));
+    const l = Math.min(100, Math.max(1, Number(limit)));
+
+    if (pgActive) {
+      const result = await listJobsPg({
+        trade: trade ? String(trade) : undefined,
+        employmentType: employmentType ? String(employmentType) : undefined,
+        urgency: urgency ? String(urgency) : undefined,
+        status: status ? String(status) : undefined,
+        minWagePaise: minWagePaise ? Number(minWagePaise) : undefined,
+        maxWagePaise: maxWagePaise ? Number(maxWagePaise) : undefined,
+        sortBy: String(sortBy),
+        page: p,
+        limit: l,
+      });
+      return res.json({
+        jobs: result.jobs,
+        pagination: {
+          page: p,
+          limit: l,
+          total: result.total,
+          totalPages: Math.ceil(result.total / l),
+        },
+      });
+    }
 
     let filtered = jobs.filter((j) => {
       if (status) {
@@ -849,8 +1004,6 @@ export function createApp() {
     }
 
     const total = filtered.length;
-    const p = Math.max(1, Number(page));
-    const l = Math.min(100, Math.max(1, Number(limit)));
     const paginated = filtered.slice((p - 1) * l, p * l);
 
     return res.json({
@@ -865,8 +1018,9 @@ export function createApp() {
   });
 
   // Get Job By ID
-  app.get('/api/v1/jobs/:id', (req: Request, res: Response) => {
-    const job = jobs.find((j) => j.id === req.params.id);
+  app.get('/api/v1/jobs/:id', async (req: Request, res: Response, next: NextFunction) => {
+    if (req.params.id === 'nearby') return next();
+    const job = pgActive ? await getJobByIdPg(req.params.id) : jobs.find((j) => j.id === req.params.id);
     if (!job) {
       return res.status(404).json({ error: 'Job not found' });
     }
@@ -874,13 +1028,17 @@ export function createApp() {
   });
 
   // Create Job (Supports Draft & Published)
-  app.post('/api/v1/jobs', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/jobs', authenticate, async (req: Request, res: Response) => {
     const parse = CreateJobSchema.safeParse(req.body);
     if (!parse.success) {
       return res.status(400).json({ error: parse.error.format() });
     }
 
     const user = (req as any).user;
+    if (pgActive) {
+      const created = await createJobPg(user.id, parse.data);
+      return res.status(201).json(created);
+    }
     const worksiteId = parse.data.worksiteId || `ws-${Date.now()}`;
     const newJob: JobDto = {
       id: `job-${Date.now()}`,
@@ -948,12 +1106,25 @@ export function createApp() {
   });
 
   // Edit Job Fields
-  app.patch('/api/v1/jobs/:id', authenticate, (req: Request, res: Response) => {
+  app.patch('/api/v1/jobs/:id', authenticate, async (req: Request, res: Response) => {
+    const parse = UpdateJobSchema.safeParse(req.body);
+    if (!parse.success) {
+      return res.status(400).json({ error: parse.error.format() });
+    }
+    const user = (req as any).user;
+    if (pgActive) {
+      const result = await updateJobPg(req.params.id, user.id, parse.data);
+      if (!result.ok) {
+        return res.status(result.error === 'NOT_FOUND' ? 404 : 403).json({
+          error: result.error === 'NOT_FOUND' ? 'Job not found' : 'Forbidden: You do not own this job',
+        });
+      }
+      return res.json(result.job);
+    }
     const job = jobs.find((j) => j.id === req.params.id);
     if (!job) {
       return res.status(404).json({ error: 'Job not found' });
     }
-    const user = (req as any).user;
     if (job.employerId !== user.id && user.primaryRole !== UserRole.SUPER_ADMIN) {
       return res.status(403).json({ error: 'Forbidden: You do not own this job' });
     }
@@ -961,17 +1132,22 @@ export function createApp() {
       return res.status(400).json({ error: `Cannot edit job in ${job.status} status` });
     }
 
-    const parse = UpdateJobSchema.safeParse(req.body);
-    if (!parse.success) {
-      return res.status(400).json({ error: parse.error.format() });
-    }
-
     Object.assign(job, parse.data, { updatedAt: new Date().toISOString() });
     return res.json(job);
   });
 
   // Publish Job
-  app.post('/api/v1/jobs/:id/publish', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/jobs/:id/publish', authenticate, async (req: Request, res: Response) => {
+    const user = (req as any).user;
+    if (pgActive) {
+      const result = await transitionJobStatusPg(req.params.id, user.id, JobStatus.PUBLISHED, 'Published by employer');
+      if (!result.ok) {
+        return res.status(result.error === 'NOT_FOUND' ? 404 : 403).json({
+          error: result.error === 'NOT_FOUND' ? 'Job not found' : 'Forbidden',
+        });
+      }
+      return res.json(result.job);
+    }
     const job = jobs.find((j) => j.id === req.params.id);
     if (!job) return res.status(404).json({ error: 'Job not found' });
     if (!canTransitionJob(job.status, JobStatus.PUBLISHED)) {
@@ -983,7 +1159,7 @@ export function createApp() {
     jobActivityLogs.push({
       id: `log-${Date.now()}`,
       jobId: job.id,
-      actorId: (req as any).user.id,
+      actorId: user.id,
       fromState: previous,
       toState: JobStatus.PUBLISHED,
       reason: 'Published by employer',
@@ -993,7 +1169,17 @@ export function createApp() {
   });
 
   // Pause Job
-  app.post('/api/v1/jobs/:id/pause', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/jobs/:id/pause', authenticate, async (req: Request, res: Response) => {
+    const user = (req as any).user;
+    if (pgActive) {
+      const result = await transitionJobStatusPg(req.params.id, user.id, JobStatus.PAUSED, 'Paused by employer');
+      if (!result.ok) {
+        return res.status(result.error === 'NOT_FOUND' ? 404 : 403).json({
+          error: result.error === 'NOT_FOUND' ? 'Job not found' : 'Forbidden',
+        });
+      }
+      return res.json(result.job);
+    }
     const job = jobs.find((j) => j.id === req.params.id);
     if (!job) return res.status(404).json({ error: 'Job not found' });
     if (!canTransitionJob(job.status, JobStatus.PAUSED)) {
@@ -1005,7 +1191,7 @@ export function createApp() {
     jobActivityLogs.push({
       id: `log-${Date.now()}`,
       jobId: job.id,
-      actorId: (req as any).user.id,
+      actorId: user.id,
       fromState: previous,
       toState: JobStatus.PAUSED,
       reason: 'Paused by employer',
@@ -1015,20 +1201,30 @@ export function createApp() {
   });
 
   // Cancel Job (with Reason & Capacity Release)
-  app.post('/api/v1/jobs/:id/cancel', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/jobs/:id/cancel', authenticate, async (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const { reason = 'Cancelled by employer' } = req.body || {};
+    if (pgActive) {
+      const result = await transitionJobStatusPg(req.params.id, user.id, JobStatus.CANCELLED, reason);
+      if (!result.ok) {
+        return res.status(result.error === 'NOT_FOUND' ? 404 : 403).json({
+          error: result.error === 'NOT_FOUND' ? 'Job not found' : 'Forbidden',
+        });
+      }
+      return res.json({ success: true, message: 'Job cancelled successfully', job: result.job });
+    }
     const job = jobs.find((j) => j.id === req.params.id);
     if (!job) return res.status(404).json({ error: 'Job not found' });
     if (!canTransitionJob(job.status, JobStatus.CANCELLED)) {
       return res.status(400).json({ error: `Cannot transition from ${job.status} to CANCELLED` });
     }
-    const { reason = 'Cancelled by employer' } = req.body;
     const previous = job.status;
     job.status = JobStatus.CANCELLED;
     job.updatedAt = new Date().toISOString();
     jobActivityLogs.push({
       id: `log-${Date.now()}`,
       jobId: job.id,
-      actorId: (req as any).user.id,
+      actorId: user.id,
       fromState: previous,
       toState: JobStatus.CANCELLED,
       reason,
@@ -1061,8 +1257,8 @@ export function createApp() {
   // CHECKPOINT 3B: HYPERLOCAL JOB DISCOVERY
   // ==========================================
 
-  // Nearby Jobs (Spatial Query with Straight-Line vs Road distance distinction and Net Earnings)
-  app.get('/api/v1/jobs/nearby', (req: Request, res: Response) => {
+  // Nearby Jobs (Spatial Query with PostGIS ST_DWithin & Straight-Line vs Road distance distinction)
+  app.get('/api/v1/jobs/nearby', async (req: Request, res: Response) => {
     const parse = JobDiscoveryQuerySchema.safeParse(req.query);
     if (!parse.success) {
       return res.status(400).json({ error: parse.error.format() });
@@ -1083,6 +1279,44 @@ export function createApp() {
     } = parse.data;
 
     const userPoint = { latitude, longitude };
+
+    if (pgActive) {
+      const offset = (page - 1) * limit;
+      const spatialMatches = await listNearbyJobsPg({
+        latitude,
+        longitude,
+        radiusMeters,
+        trade: trade && trade !== 'ALL' ? String(trade) : undefined,
+        minWagePaise: minWagePaise ? Number(minWagePaise) : undefined,
+        maxWagePaise: maxWagePaise ? Number(maxWagePaise) : undefined,
+        limit,
+        offset,
+      });
+
+      const enriched = spatialMatches.map((j) => {
+        const net = calculateNetEarnings(j.wageOfferedPaise, j.distanceMeters);
+        return {
+          ...j,
+          location: { latitude: j.latitude, longitude: j.longitude },
+          distanceType: 'POSTGIS_SPHEROID_HAVERSINE',
+          netEarningsPaise: net.netEarningsPaise,
+          estimatedTravelCostPaise: net.travelCostPaise,
+          commuteDurationMinutes: net.commuteMinutes,
+        };
+      });
+
+      return res.json({
+        jobs: enriched,
+        metadata: {
+          searchedCenter: userPoint,
+          searchRadiusMeters: radiusMeters,
+          distanceMeasurement: 'PostGIS ST_Distance spheroid spatial metric. Road distance may vary by traffic.',
+          total: enriched.length,
+          page,
+          limit,
+        },
+      });
+    }
 
     let candidateJobs = jobs.filter((j) => j.status === JobStatus.PUBLISHED || j.status === JobStatus.OPEN);
 
@@ -1150,9 +1384,16 @@ export function createApp() {
   });
 
   // Saved Jobs
-  app.post('/api/v1/jobs/:id/save', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/jobs/:id/save', authenticate, async (req: Request, res: Response) => {
     const user = (req as any).user;
     const jobId = req.params.id;
+    if (pgActive) {
+      const result = await toggleSavedJobPg(user.id, jobId);
+      return res.json({
+        saved: result.saved,
+        message: result.saved ? 'Job saved successfully' : 'Job removed from saved list',
+      });
+    }
     const exists = savedJobs.some((s) => s.userId === user.id && s.jobId === jobId);
     if (exists) {
       savedJobs = savedJobs.filter((s) => !(s.userId === user.id && s.jobId === jobId));
@@ -1162,8 +1403,12 @@ export function createApp() {
     return res.json({ saved: true, message: 'Job saved successfully' });
   });
 
-  app.get('/api/v1/jobs/saved/me', authenticate, (req: Request, res: Response) => {
+  app.get('/api/v1/jobs/saved/me', authenticate, async (req: Request, res: Response) => {
     const user = (req as any).user;
+    if (pgActive) {
+      const matched = await listSavedJobsPg(user.id);
+      return res.json(matched);
+    }
     const userSaved = savedJobs.filter((s) => s.userId === user.id).map((s) => s.jobId);
     const matchedJobs = jobs.filter((j) => userSaved.includes(j.id));
     return res.json(matchedJobs);
@@ -1174,8 +1419,15 @@ export function createApp() {
   // ==========================================
 
   // Employer Profile Management (Persistence across Sessions & Restarts)
-  app.get('/api/v1/employers/me/profile', authenticate, (req: Request, res: Response) => {
+  app.get('/api/v1/employers/me/profile', authenticate, async (req: Request, res: Response) => {
     const user = (req as any).user;
+    if (pgActive) {
+      const full = await findUserWithProfilesByIdPg(user.id);
+      if (!full?.employerProfile) {
+        return res.status(404).json({ error: 'Employer profile not initialized' });
+      }
+      return res.json({ profile: full.employerProfile, user: full.user });
+    }
     const profile = employerProfiles.find((e) => e.userId === user.id);
     if (!profile) {
       return res.status(404).json({ error: 'Employer profile not initialized' });
@@ -1183,11 +1435,16 @@ export function createApp() {
     return res.json({ profile, user });
   });
 
-  app.put('/api/v1/employers/me/profile', authenticate, (req: Request, res: Response) => {
+  app.put('/api/v1/employers/me/profile', authenticate, async (req: Request, res: Response) => {
     const user = (req as any).user;
     const parse = EmployerProfileUpdateSchema.safeParse(req.body);
     if (!parse.success) {
       return res.status(400).json(formatValidationError(parse.error));
+    }
+
+    if (pgActive) {
+      const result = await upsertEmployerProfilePg(user.id, parse.data);
+      return res.json({ success: true, profile: result.profile, user: result.user });
     }
 
     const nowIso = new Date().toISOString();
@@ -1236,8 +1493,15 @@ export function createApp() {
   });
 
   // Worker Profile Management (Persistence & Discoverability)
-  app.get('/api/v1/workers/me/profile', authenticate, (req: Request, res: Response) => {
+  app.get('/api/v1/workers/me/profile', authenticate, async (req: Request, res: Response) => {
     const user = (req as any).user;
+    if (pgActive) {
+      const full = await findUserWithProfilesByIdPg(user.id);
+      if (!full?.workerProfile) {
+        return res.status(404).json({ error: 'Worker profile not initialized' });
+      }
+      return res.json({ profile: full.workerProfile, user: full.user });
+    }
     let profile = workerProfiles.find((w) => w.userId === user.id);
     if (!profile) {
       return res.status(404).json({ error: 'Worker profile not initialized' });
@@ -1245,8 +1509,24 @@ export function createApp() {
     return res.json({ profile, user });
   });
 
-  app.put('/api/v1/workers/me/profile', authenticate, (req: Request, res: Response) => {
+  app.put('/api/v1/workers/me/profile', authenticate, async (req: Request, res: Response) => {
     const user = (req as any).user;
+    if (pgActive) {
+      const occ = normalizeRegisteredSkill(req.body.primaryOccupation || 'GENERAL_LABOUR');
+      const profile = await upsertWorkerProfilePg(user.id, {
+        headline: req.body.headline,
+        primaryOccupation: occ as any,
+        skills: Array.isArray(req.body.skills) ? req.body.skills : [occ],
+        experienceYears: req.body.experienceYears,
+        dailyRateExpectedPaise: req.body.dailyRateExpectedPaise,
+        hourlyRateExpectedPaise: req.body.hourlyRateExpectedPaise,
+        availabilityStatus: req.body.availabilityStatus,
+        serviceRadiusMeters: req.body.serviceRadiusMeters,
+        currentLocation: req.body.currentLocation,
+        locationConsentGranted: req.body.locationConsentGranted,
+      });
+      return res.json({ success: true, profile });
+    }
     let profileIndex = workerProfiles.findIndex((w) => w.userId === user.id);
 
     const nowIso = new Date().toISOString();
@@ -1298,27 +1578,61 @@ export function createApp() {
   });
 
   // Toggle Worker Availability State Atomically
-  app.post('/api/v1/workers/me/availability', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/workers/me/availability', authenticate, async (req: Request, res: Response) => {
     const user = (req as any).user;
+    const newStatus = req.body.status || AvailabilityStatus.AVAILABLE;
+    if (pgActive) {
+      const updatedStatus = await updateWorkerAvailabilityPg(user.id, newStatus);
+      if (!updatedStatus) {
+        return res.status(404).json({ error: 'Worker profile not found' });
+      }
+      return res.json({ success: true, availabilityStatus: updatedStatus });
+    }
     let profile = workerProfiles.find((w) => w.userId === user.id);
     if (!profile) {
       return res.status(404).json({ error: 'Worker profile not found' });
     }
-    const newStatus = req.body.status || AvailabilityStatus.AVAILABLE;
     profile.availabilityStatus = newStatus;
     profile.updatedAt = new Date().toISOString();
     workerProfilesRepo.save(profile);
     return res.json({ success: true, availabilityStatus: profile.availabilityStatus });
   });
 
-  // Employer Worker Search (with 300m-500m privacy jitter on coordinates)
-  app.get('/api/v1/workers/discover', (req: Request, res: Response) => {
+  // Employer Worker Search (PostGIS ST_DWithin + 300m-500m privacy jitter on coordinates)
+  app.get('/api/v1/workers/discover', async (req: Request, res: Response) => {
     const parse = WorkerDiscoveryQuerySchema.safeParse(req.query);
     if (!parse.success) {
       return res.status(400).json({ error: parse.error.format() });
     }
 
     const { trade, experienceYearsMin, maxWagePaise, availabilityOnly, verifiedOnly, page = 1, limit = 20 } = parse.data;
+    const latNum = req.query.latitude !== undefined ? Number(req.query.latitude) : undefined;
+    const lngNum = req.query.longitude !== undefined ? Number(req.query.longitude) : undefined;
+    const radiusMeters = req.query.radiusMeters !== undefined ? Number(req.query.radiusMeters) : undefined;
+
+    if (pgActive) {
+      const result = await discoverWorkersPg({
+        trade: trade ? String(trade) : undefined,
+        experienceYearsMin: experienceYearsMin ? Number(experienceYearsMin) : undefined,
+        maxWagePaise: maxWagePaise ? Number(maxWagePaise) : undefined,
+        availabilityOnly: Boolean(availabilityOnly),
+        verifiedOnly: Boolean(verifiedOnly),
+        latitude: latNum,
+        longitude: lngNum,
+        radiusMeters,
+        page,
+        limit,
+      });
+      return res.json({
+        workers: result.workers,
+        pagination: {
+          total: result.total,
+          page,
+          limit,
+          totalPages: Math.ceil(result.total / limit),
+        },
+      });
+    }
 
     let candidates = [...workerProfiles];
     if (trade && trade !== 'ALL') {
@@ -1862,14 +2176,47 @@ export function createApp() {
   // CHECKPOINT 3E: CONCURRENCY-SAFE BOOKING
   // ==========================================
 
-  // Transactional Booking Creation with Pessimistic Capacity Lock & Idempotency
-  app.post('/api/v1/bookings', authenticate, (req: Request, res: Response) => {
+  // Transactional Booking Creation with Redis Lock, PostgreSQL SELECT FOR UPDATE & Idempotency
+  app.post('/api/v1/bookings', authenticate, async (req: Request, res: Response) => {
     const parse = CreateBookingRequestSchema.safeParse(req.body);
     if (!parse.success) return res.status(400).json({ error: parse.error.format() });
 
     const { jobId, workerId, agreedWagePaise, slotStartTime, slotEndTime, idempotencyKey } = parse.data;
 
-    // 1. Idempotency Check
+    if (pgActive) {
+      const lockToken = await acquireRedisLock(`booking:${jobId}:${workerId}`, 10000);
+      if (!lockToken) {
+        return res.status(409).json({ error: 'Booking concurrency lock active for this slot. Please retry briefly.' });
+      }
+      try {
+        const result = await createBookingTransactionPg({
+          employerId: (req as any).user.id,
+          jobId,
+          workerId,
+          agreedWagePaise,
+          slotStartTime,
+          slotEndTime,
+          idempotencyKey,
+        });
+        if (result.status === 'REPLAY') return res.status(200).json(result.booking);
+        if (result.status === 'JOB_NOT_FOUND') return res.status(404).json({ error: 'Job not found' });
+        if (result.status === 'CAPACITY_FULL') {
+          return res.status(409).json({
+            error: `Job capacity reached. Required: ${result.headcountRequired}, Filled: ${result.headcountFilled}`,
+          });
+        }
+        if (result.status === 'SHIFT_CONFLICT') {
+          return res.status(409).json({
+            error: 'Worker has a conflicting confirmed booking during this work shift.',
+          });
+        }
+        return res.status(201).json(result.booking);
+      } finally {
+        await releaseRedisLock(`booking:${jobId}:${workerId}`, lockToken);
+      }
+    }
+
+    // 1. Idempotency Check (in-memory fallback mode only)
     if (processedIdempotencyKeys.has(idempotencyKey)) {
       const existing = bookings.find((b) => b.idempotencyKey === idempotencyKey);
       if (existing) {
@@ -1936,7 +2283,24 @@ export function createApp() {
   });
 
   // Worker Accepts Booking -> Confirms Slot & Increments Filled Headcount
-  app.post('/api/v1/bookings/:id/accept', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/bookings/:id/accept', authenticate, async (req: Request, res: Response) => {
+    if (pgActive) {
+      const result = await acceptBookingTransactionPg(req.params.id);
+      if (result.status === 'NOT_FOUND') return res.status(404).json({ error: 'Booking not found' });
+      if (result.status === 'JOB_NOT_FOUND') return res.status(404).json({ error: 'Associated job not found' });
+      if (result.status === 'INVALID_STATE') {
+        return res.status(400).json({ error: `Cannot confirm booking in state ${result.currentStatus}` });
+      }
+      if (result.status === 'CAPACITY_FULL') {
+        return res.status(409).json({ error: 'Booking could not be confirmed: Job capacity already fulfilled.' });
+      }
+      return res.json({
+        success: true,
+        message: 'Booking confirmed and agreement established',
+        booking: result.booking,
+        agreement: result.agreement,
+      });
+    }
     const booking = bookings.find((b) => b.id === req.params.id);
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
     if (!canTransitionBooking(booking.status, BookingStatus.CONFIRMED)) {
@@ -2000,7 +2364,12 @@ export function createApp() {
   });
 
   // Decline Booking
-  app.post('/api/v1/bookings/:id/decline', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/bookings/:id/decline', authenticate, async (req: Request, res: Response) => {
+    if (pgActive) {
+      const updated = await declineBookingPg(req.params.id);
+      if (!updated) return res.status(404).json({ error: 'Booking not found' });
+      return res.json(updated);
+    }
     const booking = bookings.find((b) => b.id === req.params.id);
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
     booking.status = BookingStatus.REJECTED;
@@ -2008,14 +2377,31 @@ export function createApp() {
   });
 
   // Cancel Booking (with Job Rescue Engine triggering)
-  app.post('/api/v1/bookings/:id/cancel', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/bookings/:id/cancel', authenticate, async (req: Request, res: Response) => {
+    const { reason = 'Cancelled by party' } = req.body || {};
+    if (pgActive) {
+      const result = await cancelBookingTransactionPg(req.params.id, reason);
+      if (result.status === 'NOT_FOUND') return res.status(404).json({ error: 'Booking not found' });
+      if (result.status === 'INVALID_STATE') {
+        return res.status(400).json({ error: `Cannot cancel booking from ${result.currentStatus}` });
+      }
+      return res.json({
+        success: true,
+        message: 'Booking cancelled. Capacity reopened.',
+        booking: result.booking,
+        jobRescue: {
+          capacityReopened: true,
+          remainingVacancies: result.remainingVacancies,
+          suggestedReplacements: result.replacementCandidates,
+        },
+      });
+    }
     const booking = bookings.find((b) => b.id === req.params.id);
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
     if (!canTransitionBooking(booking.status, BookingStatus.CANCELLED)) {
       return res.status(400).json({ error: `Cannot cancel booking from ${booking.status}` });
     }
 
-    const { reason = 'Cancelled by party' } = req.body;
     booking.status = BookingStatus.CANCELLED;
     booking.cancelledAt = new Date().toISOString();
     booking.cancellationReason = reason;
@@ -2046,13 +2432,22 @@ export function createApp() {
     });
   });
 
-  app.get('/api/v1/bookings/me', authenticate, (req: Request, res: Response) => {
+  app.get('/api/v1/bookings/me', authenticate, async (req: Request, res: Response) => {
     const user = (req as any).user;
+    if (pgActive) {
+      const list = await listBookingsForUserPg(user.id);
+      return res.json(list);
+    }
     const userBookings = bookings.filter((b) => b.workerId === user.id || b.employerId === user.id);
     return res.json(userBookings);
   });
 
-  app.get('/api/v1/bookings/:id', authenticate, (req: Request, res: Response) => {
+  app.get('/api/v1/bookings/:id', authenticate, async (req: Request, res: Response) => {
+    if (pgActive) {
+      const booking = await getBookingByIdPg(req.params.id);
+      if (!booking) return res.status(404).json({ error: 'Booking not found' });
+      return res.json(booking);
+    }
     const booking = bookings.find((b) => b.id === req.params.id);
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
     return res.json(booking);
@@ -2063,29 +2458,47 @@ export function createApp() {
   // ==========================================
 
   // View Work Agreement
-  app.get('/api/v1/agreements/:id', authenticate, (req: Request, res: Response) => {
+  app.get('/api/v1/agreements/:id', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+    if (req.params.id === 'me') return next();
+    if (pgActive) {
+      const agreement = await getAgreementByIdPg(req.params.id);
+      if (!agreement) return res.status(404).json({ error: 'Agreement not found' });
+      return res.json(agreement);
+    }
     const agreement = workAgreements.find((a) => a.id === req.params.id);
     if (!agreement) return res.status(404).json({ error: 'Agreement not found' });
     return res.json(agreement);
   });
 
   // Notifications
-  app.get('/api/v1/notifications', authenticate, (req: Request, res: Response) => {
+  app.get('/api/v1/notifications', authenticate, async (req: Request, res: Response) => {
     const user = (req as any).user;
+    if (pgActive) {
+      const list = await listNotificationsPg(user.id);
+      return res.json(list);
+    }
     const userNotifs = notifications
       .filter((n) => n.recipientId === user.id)
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     return res.json(userNotifs);
   });
 
-  app.patch('/api/v1/notifications/:id/read', authenticate, (req: Request, res: Response) => {
+  app.patch('/api/v1/notifications/:id/read', authenticate, async (req: Request, res: Response) => {
+    if (pgActive) {
+      const notif = await markNotificationReadPg(req.params.id);
+      return res.json({ success: true, notification: notif });
+    }
     const notif = notifications.find((n) => n.id === req.params.id);
     if (notif) notif.isRead = true;
     return res.json({ success: true, notification: notif });
   });
 
-  app.patch('/api/v1/notifications/read-all', authenticate, (req: Request, res: Response) => {
+  app.patch('/api/v1/notifications/read-all', authenticate, async (req: Request, res: Response) => {
     const user = (req as any).user;
+    if (pgActive) {
+      await markAllNotificationsReadPg(user.id);
+      return res.json({ success: true });
+    }
     notifications.filter((n) => n.recipientId === user.id).forEach((n) => (n.isRead = true));
     return res.json({ success: true });
   });
@@ -4756,6 +5169,10 @@ export function createApp() {
   // 21. Real Platform Metrics (Strict Zero-Demo Policy)
   app.get('/api/v1/admin/metrics/overview', authenticate, requireAdmin, async (_req: Request, res: Response) => {
     try {
+      if (pgActive) {
+        const metrics = await getAdminOverviewMetricsPg();
+        return res.status(200).json({ success: true, metrics });
+      }
       const fs = await import('fs');
       const path = await import('path');
       
@@ -4829,16 +5246,20 @@ export function createApp() {
         },
       });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Metrics computation error' });
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'Metrics computation error' });
     }
   });
 
   // 22. Admin User Directory (Workers & Customers)
   app.get('/api/v1/admin/users', authenticate, requireAdmin, async (req: Request, res: Response) => {
     try {
+      const roleFilter = req.query.role as string;
+      if (pgActive) {
+        const adminUsers = await listAdminUsersPg(roleFilter);
+        return res.status(200).json({ success: true, count: adminUsers.length, users: adminUsers });
+      }
       const fs = await import('fs');
       const path = await import('path');
-      const roleFilter = req.query.role as string;
       const workersPath = path.resolve(process.cwd(), 'packages/database/data/workers.json');
       let users: any[] = [];
 
@@ -4866,7 +5287,7 @@ export function createApp() {
 
       return res.status(200).json({ success: true, count: users.length, users });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Users directory retrieval error' });
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'Users directory retrieval error' });
     }
   });
 
@@ -4878,6 +5299,13 @@ export function createApp() {
       return res.status(400).json({ error: 'Status and justification reason required' });
     }
     try {
+      if (pgActive) {
+        const updatedUser = await updateAdminUserStatusPg(req.params.id, status, reason, actingAdminId);
+        if (!updatedUser) {
+          return res.status(404).json({ error: 'User not found in registry' });
+        }
+        return res.status(200).json({ success: true, updatedUser });
+      }
       const fs = await import('fs');
       const path = await import('path');
       const workersPath = path.resolve(process.cwd(), 'packages/database/data/workers.json');
@@ -4908,32 +5336,45 @@ export function createApp() {
       }
       return res.status(404).json({ error: 'User not found in registry' });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Error updating user status' });
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'Error updating user status' });
     }
   });
 
   // 24. Admin Audit Logs
   app.get('/api/v1/admin/audit-logs', authenticate, requireAdmin, async (_req: Request, res: Response) => {
     try {
+      if (pgActive) {
+        const logs = await listAdminAuditLogsPg();
+        return res.status(200).json({ success: true, count: logs.length, logs });
+      }
       const fs = await import('fs');
       const path = await import('path');
       const auditPath = path.resolve(process.cwd(), 'packages/database/data/audit_logs.json');
       const logs = fs.existsSync(auditPath) ? JSON.parse(fs.readFileSync(auditPath, 'utf8')) : [];
       return res.status(200).json({ success: true, count: logs.length, logs });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Audit logs retrieval error' });
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'Audit logs retrieval error' });
     }
   });
 
   // 25. Admin System Health Integration
-  app.get('/api/v1/admin/system-health', authenticate, requireAdmin, (_req: Request, res: Response) => {
+  app.get('/api/v1/admin/system-health', authenticate, requireAdmin, async (_req: Request, res: Response) => {
+    const infra = await checkInfrastructureHealth();
     return res.status(200).json({
       success: true,
       services: {
         frontend: { port: 3001, status: 'OPERATIONAL' },
         backendApi: { port: 4000, status: 'OPERATIONAL' },
-        postgresqlPostgis: { port: 5432, status: 'CONFIGURED_JSON_RUNTIME_ACTIVE' },
-        redis: { port: 6379, status: 'CONFIGURED_LOCAL_FALLBACK' },
+        postgresqlPostgis: {
+          port: 5434,
+          status: infra.postgres.status,
+          postgisVersion: infra.postgres.postgisVersion,
+          tableCount: infra.postgres.tableCount,
+        },
+        redis: {
+          port: 56380,
+          status: infra.redis.status,
+        },
         aiEngineFastApi: { port: 8000, status: 'OPERATIONAL' },
         sihVoiceCloningIsolated: { port: 3000, status: 'PRESERVED_UNTOUCHED' },
         smsGateway: { provider: 'BHASHINI_MSG91', status: 'SANDBOX_FALLBACK_ACTIVE' },
@@ -4942,7 +5383,7 @@ export function createApp() {
       invariants: {
         workerCommissionPercent: 0.0,
         currencyPrecision: 'INTEGER_PAISE',
-        bookingLock: 'PESSIMISTIC_LOCK_GUARDED',
+        bookingLock: isRedisActive() ? 'REDIS_DISTRIBUTED_LOCK_PLUS_PG_FOR_UPDATE' : 'PESSIMISTIC_LOCK_GUARDED',
         geoPrivacyJitterMeters: '300-500m',
       },
       timestamp: new Date().toISOString(),
@@ -5046,6 +5487,16 @@ export function createApp() {
     }
 
     try {
+      if (pgActive) {
+        const preferences = await updateWorkerLocationPreferencesPg(targetWorkerId, {
+          latitude: Number(latitude),
+          longitude: Number(longitude),
+          maxDistanceKm: Number(maxDistanceKm),
+          city,
+        });
+        if (!preferences) return res.status(404).json({ error: 'Worker not found' });
+        return res.status(200).json({ success: true, preferences });
+      }
       const fs = await import('fs');
       const path = await import('path');
       const workersPath = path.resolve(process.cwd(), 'packages/database/data/workers.json');
@@ -5066,7 +5517,7 @@ export function createApp() {
       }
       return res.status(404).json({ error: 'Worker not found' });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Error updating location preferences' });
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'Error updating location preferences' });
     }
   });
 
@@ -5162,6 +5613,16 @@ export function createApp() {
       return res.status(400).json({ error: 'Message text required' });
     }
     try {
+      if (pgActive) {
+        const newMsg = await createChatMessagePg({
+          conversationId,
+          senderUserId: authUser.id,
+          senderName: senderName || authUser.fullName || (role === 'WORKER' ? 'Assigned Worker' : 'Site Manager'),
+          text: text.trim(),
+          role: role || authUser.primaryRole || 'WORKER',
+        });
+        return res.status(201).json({ success: true, message: newMsg });
+      }
       const fs = await import('fs');
       const path = await import('path');
       const msgPath = path.resolve(process.cwd(), 'packages/database/data/messages.json');
@@ -5182,12 +5643,16 @@ export function createApp() {
       fs.writeFileSync(msgPath, JSON.stringify(messages, null, 2), 'utf8');
       return res.status(201).json({ success: true, message: newMsg });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Error sending message' });
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'Error sending message' });
     }
   });
 
   app.get('/api/v1/conversations/:id/messages', authenticate, async (req: Request, res: Response) => {
     try {
+      if (pgActive) {
+        const filtered = await listChatMessagesPg(req.params.id);
+        return res.status(200).json({ success: true, count: filtered.length, messages: filtered });
+      }
       const fs = await import('fs');
       const path = await import('path');
       const msgPath = path.resolve(process.cwd(), 'packages/database/data/messages.json');
@@ -5195,7 +5660,7 @@ export function createApp() {
       const filtered = messages.filter((m: any) => m.conversationId === req.params.id || req.params.id === 'conv-general');
       return res.status(200).json({ success: true, count: filtered.length, messages: filtered });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Error fetching messages' });
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'Error fetching messages' });
     }
   });
 
@@ -5203,6 +5668,10 @@ export function createApp() {
   app.get('/api/v1/agreements/me', authenticate, async (req: Request, res: Response) => {
     try {
       const authUser = (req as any).user;
+      if (pgActive) {
+        const scoped = await listAgreementsForUserPg(authUser.id, isAdminPrincipal(authUser, (req as any).tokenRole));
+        return res.status(200).json({ success: true, count: scoped.length, agreements: scoped });
+      }
       const fs = await import('fs');
       const path = await import('path');
       const agrPath = path.resolve(process.cwd(), 'packages/database/data/agreements.json');
@@ -5212,7 +5681,7 @@ export function createApp() {
         : agreements.filter((a: any) => (!a.workerId && !a.employerId) || a.workerId === authUser.id || a.employerId === authUser.id);
       return res.status(200).json({ success: true, count: scoped.length, agreements: scoped });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Error fetching agreements' });
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'Error fetching agreements' });
     }
   });
 
@@ -5220,6 +5689,17 @@ export function createApp() {
     const authUser = (req as any).user;
     const { acceptedByRole, signerName } = req.body || {};
     try {
+      if (pgActive) {
+        const result = await acceptAgreementPg(
+          req.params.id,
+          authUser.id,
+          acceptedByRole,
+          isAdminPrincipal(authUser, (req as any).tokenRole)
+        );
+        if (result.status === 'NOT_FOUND') return res.status(404).json({ error: 'Agreement not found' });
+        if (result.status === 'FORBIDDEN') return res.status(403).json({ error: 'Not authorized to sign this work agreement' });
+        return res.status(200).json({ success: true, agreement: result.agreement });
+      }
       const fs = await import('fs');
       const path = await import('path');
       const agrPath = path.resolve(process.cwd(), 'packages/database/data/agreements.json');
@@ -5247,7 +5727,7 @@ export function createApp() {
       }
       return res.status(404).json({ error: 'Agreement not found' });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Error accepting agreement' });
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'Error accepting agreement' });
     }
   });
 
@@ -5264,6 +5744,13 @@ export function createApp() {
     }
 
     try {
+      if (pgActive) {
+        const result = await checkInAttendancePg(effectiveWorkerId, assignmentId || 'assign-auto');
+        if (result.status === 'ALREADY_CHECKED_IN') {
+          return res.status(409).json({ error: 'Worker already has an active checked-in shift' });
+        }
+        return res.status(201).json({ success: true, attendance: result.record });
+      }
       const fs = await import('fs');
       const path = await import('path');
       const attPath = path.resolve(process.cwd(), 'packages/database/data/attendance.json');
@@ -5291,7 +5778,7 @@ export function createApp() {
       fs.writeFileSync(attPath, JSON.stringify(records, null, 2), 'utf8');
       return res.status(201).json({ success: true, attendance: checkInRecord });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Check-in failed' });
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'Check-in failed' });
     }
   });
 
@@ -5304,6 +5791,13 @@ export function createApp() {
     }
 
     try {
+      if (pgActive) {
+        const result = await checkOutAttendancePg(effectiveWorkerId);
+        if (result.status === 'NO_ACTIVE_SHIFT') {
+          return res.status(404).json({ error: 'No active checked-in shift found for worker' });
+        }
+        return res.status(200).json({ success: true, attendance: result.record });
+      }
       const fs = await import('fs');
       const path = await import('path');
       const attPath = path.resolve(process.cwd(), 'packages/database/data/attendance.json');
@@ -5326,13 +5820,17 @@ export function createApp() {
       fs.writeFileSync(attPath, JSON.stringify(records, null, 2), 'utf8');
       return res.status(200).json({ success: true, attendance: records[activeIdx] });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Check-out failed' });
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'Check-out failed' });
     }
   });
 
   app.get('/api/v1/attendance/me', authenticate, async (req: Request, res: Response) => {
     try {
       const authUser = (req as any).user;
+      if (pgActive) {
+        const scoped = await listAttendancePg(authUser.id, isAdminPrincipal(authUser, (req as any).tokenRole));
+        return res.status(200).json({ success: true, count: scoped.length, records: scoped });
+      }
       const fs = await import('fs');
       const path = await import('path');
       const attPath = path.resolve(process.cwd(), 'packages/database/data/attendance.json');
@@ -5342,7 +5840,7 @@ export function createApp() {
         : records.filter((r: any) => r.workerId === authUser.id);
       return res.status(200).json({ success: true, count: scoped.length, records: scoped });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Error fetching attendance records' });
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'Error fetching attendance records' });
     }
   });
 
@@ -5354,6 +5852,10 @@ export function createApp() {
   app.get('/api/v1/finos/earnings/me', authenticate, async (req: Request, res: Response) => {
     try {
       const authUser = (req as any).user;
+      if (pgActive) {
+        const earnings = await getEarningsSummaryPg(authUser.id, isAdminPrincipal(authUser, (req as any).tokenRole));
+        return res.status(200).json({ success: true, earnings });
+      }
       const fs = await import('fs');
       const path = await import('path');
       const attPath = path.resolve(process.cwd(), 'packages/database/data/attendance.json');
@@ -5388,7 +5890,7 @@ export function createApp() {
         },
       });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Error fetching earnings' });
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'Error fetching earnings' });
     }
   });
 
@@ -5401,6 +5903,19 @@ export function createApp() {
       return res.status(403).json({ error: 'Cannot trigger SOS for another worker' });
     }
     try {
+      if (pgActive) {
+        const incident = await triggerSosIncidentPg({
+          workerId: effectiveWorkerId,
+          workerName: authUser.fullName || 'Worker',
+          latitude: latitude !== undefined ? Number(latitude) : undefined,
+          longitude: longitude !== undefined ? Number(longitude) : undefined,
+        });
+        return res.status(201).json({
+          success: true,
+          incident,
+          message: 'Emergency SOS Signal Active. National Emergency 112 & Trusted Contacts Routed.',
+        });
+      }
       const fs = await import('fs');
       const path = await import('path');
       const sosPath = path.resolve(process.cwd(), 'packages/database/data/sos_incidents.json');
@@ -5425,7 +5940,7 @@ export function createApp() {
         message: 'Emergency SOS Signal Active. National Emergency 112 & Trusted Contacts Routed.',
       });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'SOS dispatch failed' });
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'SOS dispatch failed' });
     }
   });
 

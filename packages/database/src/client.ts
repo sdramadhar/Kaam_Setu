@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PrismaClient } from '@prisma/client';
 import pg from 'pg';
-import Redis from 'ioredis';
+import { Redis } from 'ioredis';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -17,6 +17,7 @@ let envLoaded = false;
 export function loadWorkspaceEnv(): void {
   if (envLoaded) return;
   envLoaded = true;
+  if (process.env.KAAMSETU_SKIP_DOTENV === 'true') return;
   const envPath = path.join(WORKSPACE_ROOT, '.env');
   if (!fs.existsSync(envPath)) return;
 
@@ -40,18 +41,22 @@ export function loadWorkspaceEnv(): void {
 loadWorkspaceEnv();
 
 export function isPostgresActive(): boolean {
+  if (process.env.KAAMSETU_SKIP_DOTENV === 'true') return false;
   return Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.startsWith('postgres'));
 }
 
 export function isPostgresRequired(): boolean {
+  if (process.env.KAAMSETU_SKIP_DOTENV === 'true') return false;
   return process.env.REQUIRE_POSTGRES === 'true';
 }
 
 export function isRedisActive(): boolean {
+  if (process.env.KAAMSETU_SKIP_DOTENV === 'true') return false;
   return Boolean(process.env.REDIS_URL && process.env.REDIS_URL.startsWith('redis'));
 }
 
 export function isRedisRequired(): boolean {
+  if (process.env.KAAMSETU_SKIP_DOTENV === 'true') return false;
   return process.env.REQUIRE_REDIS === 'true';
 }
 

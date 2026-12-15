@@ -26,7 +26,7 @@ export default function NewBookingWizardPage() {
   const [error, setError] = useState('');
 
   // Booking fields
-  const [serviceTrade, setServiceTrade] = useState('CARPENTRY');
+  const [serviceTrade, setServiceTrade] = useState('CARPENTER');
   const [workTitle, setWorkTitle] = useState('Cabinet & Door Repair Work');
   const [workDescription, setWorkDescription] = useState('Full day wooden door alignment and hinge installations.');
   const [workersCount, setWorkersCount] = useState('1');
@@ -35,18 +35,49 @@ export default function NewBookingWizardPage() {
   const [proposedDailyWage, setProposedDailyWage] = useState('950');
   const [locationCity, setLocationCity] = useState('Bengaluru');
   const [locality, setLocality] = useState('Indiranagar');
+  const [availableWorkers, setAvailableWorkers] = useState<any[]>([]);
+  const [selectedWorkerId, setSelectedWorkerId] = useState<string>('');
+  const [loadingWorkers, setLoadingWorkers] = useState(true);
 
   const trades = [
-    { code: 'CARPENTRY', label: 'Carpentry (बढ़ई)' },
-    { code: 'ELECTRICAL', label: 'Electrical (इलेक्ट्रिशियन)' },
-    { code: 'PLUMBING', label: 'Plumbing (नलसाज)' },
-    { code: 'MASONRY', label: 'Masonry / Civil (राजमिस्त्री)' },
-    { code: 'PAINTING', label: 'Painting (पेंटिंग)' },
-    { code: 'CLEANING', label: 'Cleaning (सफाई कर्मी)' },
-    { code: 'WELDING', label: 'Welding (वेल्डिंग)' },
+    { code: 'CARPENTER', label: 'Carpentry (बढ़ई)' },
+    { code: 'ELECTRICIAN', label: 'Electrical (इलेक्ट्रिशियन)' },
+    { code: 'PLUMBER', label: 'Plumbing (नलसाज)' },
+    { code: 'MASON', label: 'Masonry / Civil (राजमिस्त्री)' },
+    { code: 'PAINTER', label: 'Painting (पेंटिंग)' },
+    { code: 'HOUSEKEEPING', label: 'Cleaning (सफाई कर्मी)' },
+    { code: 'WELDER', label: 'Welding (वेल्डिंग)' },
   ];
 
+  useEffect(() => {
+    let active = true;
+    const loadEligibleWorkers = async () => {
+      setLoadingWorkers(true);
+      try {
+        const res = await apiFetch<any>('/api/v1/workers/discover?availabilityOnly=true&limit=20');
+        const list = Array.isArray(res?.workers) ? res.workers : [];
+        if (!active) return;
+        setAvailableWorkers(list);
+        if (list.length > 0) {
+          setSelectedWorkerId(list[0].userId || list[0].id);
+        }
+      } catch {
+        if (active) setAvailableWorkers([]);
+      } finally {
+        if (active) setLoadingWorkers(false);
+      }
+    };
+    loadEligibleWorkers();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleCreateBooking = async () => {
+    if (!selectedWorkerId) {
+      setError('No available registered worker selected. Please post an open job so nearby workers can apply.');
+      return;
+    }
     setIsLoading(true);
     setError('');
 
@@ -56,31 +87,40 @@ export default function NewBookingWizardPage() {
       const agreedWagePaise = Number(proposedDailyWage) * 100;
       const idempotencyKey = `idemp_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
+      const createdJob = await apiFetch<any>('/api/v1/jobs', {
+        method: 'POST',
+        body: {
+          title: workTitle,
+          description: workDescription,
+          trade: serviceTrade,
+          requiredSkills: [serviceTrade],
+          employmentType: 'DAILY_WAGE',
+          urgency: 'NORMAL',
+          wageType: 'DAILY',
+          wageOfferedPaise: agreedWagePaise,
+          headcountRequired: Number(workersCount) || 1,
+          startDate: workDate,
+          startTime: '09:00',
+          estimatedDurationHours: Number(shiftHours) || 8,
+          worksiteAddress: `${locality}, ${locationCity}`,
+          worksiteLocation: { latitude: 12.9716, longitude: 77.5946 },
+          status: 'PUBLISHED',
+        },
+      });
+
       const payload = {
-        jobId: 'job-blr-mason-01',
-        workerId: 'usr-ramesh-01',
+        jobId: createdJob.id,
+        workerId: selectedWorkerId,
         agreedWagePaise,
         slotStartTime: startTime,
         slotEndTime: endTime,
         idempotencyKey,
       };
 
-      const data = await apiFetch<any>('/api/v1/bookings', {
+      await apiFetch<any>('/api/v1/bookings', {
         method: 'POST',
         body: payload,
       });
-
-      if (typeof window !== 'undefined') {
-        const stored = JSON.parse(localStorage.getItem('kaamsetu_customer_bookings') || '[]');
-        stored.push({
-          ...data,
-          title: workTitle,
-          trade: serviceTrade,
-          city: locationCity,
-          locality,
-        });
-        localStorage.setItem('kaamsetu_customer_bookings', JSON.stringify(stored));
-      }
 
       router.push('/customer/bookings');
     } catch (err: any) {
@@ -117,7 +157,34 @@ export default function NewBookingWizardPage() {
                 <p className="text-xs text-slate-500">Describe the job requirement for verified local workers.</p>
               </div>
 
-              <div className="space-y-1.5 text-left">
+                <div className="space-y-1.5 text-left">
+                  <label className="block text-xs font-bold text-slate-700">Assign Available Worker</label>
+                  {loadingWorkers ? (
+                    <p className="text-xs text-slate-500">Checking real available workers...</p>
+                  ) : availableWorkers.length === 0 ? (
+                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 space-y-1.5">
+                      <p className="font-semibold">No available workers found in your selected area.</p>
+                      <p>Try increasing your search radius on Discover or review your crew builder options.</p>
+                      <Link href="/find-workers" className="inline-block font-bold text-blue-700 hover:underline">
+                        Browse Worker Directory →
+                      </Link>
+                    </div>
+                  ) : (
+                    <select
+                      value={selectedWorkerId}
+                      onChange={(e) => setSelectedWorkerId(e.target.value)}
+                      className="w-full text-sm rounded-xl border border-slate-300 p-2.5 focus:ring-blue-600 focus:outline-none"
+                    >
+                      {availableWorkers.map((w) => (
+                        <option key={w.id} value={w.userId || w.id}>
+                          {(w.fullName || w.headline)} — {w.primaryOccupation} (₹{(w.dailyRateExpectedPaise / 100).toFixed(0)}/day)
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                <div className="space-y-1.5 text-left">
                 <label className="block text-xs font-bold text-slate-700">Trade Skill</label>
                 <select
                   value={serviceTrade}

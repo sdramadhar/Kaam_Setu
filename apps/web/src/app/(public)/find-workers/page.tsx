@@ -38,7 +38,7 @@ export default function FindWorkersPage() {
         throw new Error('Unable to retrieve worker directory.');
       }
       const data = await res.json();
-      setWorkers(data.items || []);
+      setWorkers(data.workers || data.items || []);
     } catch (err: any) {
       setError(err.message || 'Worker discovery service currently unavailable.');
       setWorkers([]);
@@ -127,8 +127,8 @@ export default function FindWorkersPage() {
           /* Legitimate Zero Demo Data Empty State */
           <EmptyState
             icon={Briefcase}
-            title="No Workers Currently Available"
-            description="There are currently no active verified workers available in this trade and radius. Please select another category or check back shortly."
+            title="No Available Workers Found"
+            description="No available workers found in your selected area. Try increasing your search radius or changing your requirements."
             actionText="Browse All Trades"
             onAction={() => setTrade('ALL')}
           />

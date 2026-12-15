@@ -6,7 +6,8 @@
   "types": "./src/index.ts",
   "dependencies": {
     "@shramsetu/shared-types": "workspace:*",
-    "@shramsetu/config": "workspace:*"
+    "@shramsetu/config": "workspace:*",
+    "@shramsetu/database": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.4.5"

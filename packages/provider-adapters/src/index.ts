@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 export * from './sms-gateway.ts';
 import { getSmsGateway, normalizeIndianPhoneNumber } from './sms-gateway.ts';
+import { getRedisClient, isRedisActive, isRedisRequired } from '../../database/src/client.ts';
 import type {
   GeoPoint,
   IOtpProvider,
@@ -109,14 +110,125 @@ interface UserSessionRecord {
   createdAt: number;
 }
 
+const inMemoryLocks = new Map<string, { token: string; expiresAt: number }>();
+const inMemoryRateLimits = new Map<string, number[]>();
+
+/**
+ * Acquires a short-lived distributed lock via Redis SET NX PX (or in-memory only when Redis is optional & unconfigured).
+ */
+export async function acquireRedisLock(lockKey: string, ttlMs: number = 10000): Promise<string | null> {
+  const token = crypto.randomUUID();
+  const fullKey = `kaamsetu:lock:${lockKey}`;
+  if (isRedisActive()) {
+    const redis = getRedisClient();
+    if (!redis) {
+      if (isRedisRequired()) throw new Error('Redis is required for distributed locking.');
+      return token;
+    }
+    const res = await redis.set(fullKey, token, 'PX', ttlMs, 'NX');
+    return res === 'OK' ? token : null;
+  }
+  if (isRedisRequired()) {
+    throw new Error('Redis is required for distributed locking.');
+  }
+  const now = Date.now();
+  const existing = inMemoryLocks.get(fullKey);
+  if (existing && existing.expiresAt > now) {
+    return null;
+  }
+  inMemoryLocks.set(fullKey, { token, expiresAt: now + ttlMs });
+  return token;
+}
+
+/**
+ * Releases a distributed lock only if the caller owns the lock token.
+ */
+export async function releaseRedisLock(lockKey: string, token: string | null): Promise<void> {
+  if (!token) return;
+  const fullKey = `kaamsetu:lock:${lockKey}`;
+  if (isRedisActive()) {
+    const redis = getRedisClient();
+    if (!redis) return;
+    const script = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`;
+    await redis.eval(script, 1, fullKey, token).catch(() => {});
+    return;
+  }
+  const existing = inMemoryLocks.get(fullKey);
+  if (existing && existing.token === token) {
+    inMemoryLocks.delete(fullKey);
+  }
+}
+
+/**
+ * Redis-backed sliding window rate limiter (for admin login, sensitive endpoints, OTP).
+ */
+export async function checkRedisRateLimit(
+  bucketKey: string,
+  maxRequests: number,
+  windowSeconds: number
+): Promise<{ allowed: boolean; remaining: number; retryAfterSec: number }> {
+  const now = Date.now();
+  const windowMs = windowSeconds * 1000;
+  const fullKey = `kaamsetu:rl:${bucketKey}`;
+
+  if (isRedisActive()) {
+    const redis = getRedisClient();
+    if (!redis) {
+      if (isRedisRequired()) throw new Error('Redis is required for rate limiting.');
+    } else {
+      const count = await redis.incr(fullKey);
+      if (count === 1) {
+        await redis.expire(fullKey, windowSeconds);
+      }
+      const ttl = await redis.ttl(fullKey);
+      if (count > maxRequests) {
+        return { allowed: false, remaining: 0, retryAfterSec: ttl > 0 ? ttl : windowSeconds };
+      }
+      return { allowed: true, remaining: Math.max(0, maxRequests - count), retryAfterSec: 0 };
+    }
+  }
+
+  if (isRedisRequired()) {
+    throw new Error('Redis is required for rate limiting.');
+  }
+  const history = (inMemoryRateLimits.get(fullKey) || []).filter((t) => now - t < windowMs);
+  if (history.length >= maxRequests) {
+    const retryAfterSec = Math.max(1, Math.ceil((history[0] + windowMs - now) / 1000));
+    inMemoryRateLimits.set(fullKey, history);
+    return { allowed: false, remaining: 0, retryAfterSec };
+  }
+  history.push(now);
+  inMemoryRateLimits.set(fullKey, history);
+  return { allowed: true, remaining: Math.max(0, maxRequests - history.length), retryAfterSec: 0 };
+}
+
 /**
  * Production-Ready Cryptographic OTP Provider
- * Supports secure hashing, single-use verification, rate limits, attempt counts & lockout
+ * Supports Redis persistence (when REDIS_URL configured), cryptographic hashing, single-use consumption, rate limits & lockouts.
  */
 export class SecureOtpProvider implements IOtpProvider {
   private static challenges = new Map<string, OtpChallengeRecord>();
   private static phoneLockouts = new Map<string, number>(); // phone -> lockoutUntilTimestamp
   private static phoneRequestHistory = new Map<string, number[]>(); // phone -> array of request timestamps
+
+  private static normalizePhoneKey(phoneNumber: string): string {
+    const digits = String(phoneNumber || '').replace(/\D/g, '');
+    return digits.length >= 10 ? digits.slice(-10) : String(phoneNumber || '').trim();
+  }
+
+  private static getRedisOrThrow() {
+    if (!isRedisActive()) {
+      if (isRedisRequired()) {
+        throw new Error('Redis OTP store is required (REQUIRE_REDIS=true) but REDIS_URL is not configured.');
+      }
+      return null;
+    }
+    const redis = getRedisClient();
+    if (!redis && isRedisRequired()) {
+      throw new Error('Redis OTP store is required but connection is unavailable.');
+    }
+    return redis;
+  }
 
   /**
    * Hashes OTP with salt using SHA-256
@@ -126,18 +238,19 @@ export class SecureOtpProvider implements IOtpProvider {
   }
 
   /**
-   * Checks phone rate limit: max 3 requests per 10 minutes
+   * Checks phone rate limit in-memory (kept for synchronous callers when Redis is disabled)
    */
   static isRateLimited(phoneNumber: string): { limited: boolean; retryAfterSec?: number } {
+    const key = this.normalizePhoneKey(phoneNumber);
     const now = Date.now();
-    const lockoutUntil = this.phoneLockouts.get(phoneNumber);
+    const lockoutUntil = this.phoneLockouts.get(key);
     if (lockoutUntil && now < lockoutUntil) {
       return { limited: true, retryAfterSec: Math.ceil((lockoutUntil - now) / 1000) };
     }
 
-    const history = this.phoneRequestHistory.get(phoneNumber) || [];
+    const history = this.phoneRequestHistory.get(key) || [];
     const recent = history.filter((t) => now - t < 10 * 60 * 1000); // 10 minutes window
-    this.phoneRequestHistory.set(phoneNumber, recent);
+    this.phoneRequestHistory.set(key, recent);
 
     if (recent.length >= 3) {
       const oldest = recent[0];
@@ -149,25 +262,63 @@ export class SecureOtpProvider implements IOtpProvider {
   }
 
   /**
+   * Checks phone rate limit against Redis (or memory when Redis is unconfigured)
+   */
+  static async isRateLimitedAsync(phoneNumber: string): Promise<{ limited: boolean; retryAfterSec?: number }> {
+    const redis = this.getRedisOrThrow();
+    if (!redis) {
+      return this.isRateLimited(phoneNumber);
+    }
+
+    const key = this.normalizePhoneKey(phoneNumber);
+    const lockoutTtl = await redis.ttl(`kaamsetu:otp:lockout:${key}`);
+    if (lockoutTtl > 0) {
+      return { limited: true, retryAfterSec: lockoutTtl };
+    }
+
+    const histKey = `kaamsetu:otp:hist:${key}`;
+    const rawHist = await redis.get(histKey);
+    const now = Date.now();
+    const history: number[] = rawHist ? (JSON.parse(rawHist) as number[]) : [];
+    const recent = history.filter((t) => now - t < 10 * 60 * 1000);
+
+    if (recent.length >= 3) {
+      const oldest = recent[0];
+      const waitSec = Math.max(1, Math.ceil((oldest + 10 * 60 * 1000 - now) / 1000));
+      return { limited: true, retryAfterSec: waitSec };
+    }
+    return { limited: false };
+  }
+
+  /**
    * Generates a cryptographically secure 6-digit OTP and dispatches challenge via configured SMS Gateway
    */
   async generateAndSendOtp(
     phoneNumber: string,
     purpose: string = 'LOGIN'
   ): Promise<{ challengeId: string; expiresAt: Date; resendAvailableAt: Date; providerMessageId?: string }> {
-    const rateCheck = SecureOtpProvider.isRateLimited(phoneNumber);
+    const cleanKey = SecureOtpProvider.normalizePhoneKey(phoneNumber);
+    const rateCheck = await SecureOtpProvider.isRateLimitedAsync(phoneNumber);
     if (rateCheck.limited) {
       throw new Error(`Rate limit exceeded. Please try again after ${rateCheck.retryAfterSec} seconds.`);
     }
 
     // Always generate a cryptographically strong 6-digit random code
     const otpCode = crypto.randomInt(100000, 999999).toString();
+    const redis = SecureOtpProvider.getRedisOrThrow();
 
     // Invalidate any previous unconsumed challenges for this phone number
-    for (const [id, rec] of SecureOtpProvider.challenges.entries()) {
-      if (rec.phoneNumber === phoneNumber && !rec.isConsumed) {
-        rec.isConsumed = true;
-        SecureOtpProvider.challenges.delete(id);
+    if (redis) {
+      const prevChallengeId = await redis.get(`kaamsetu:otp:active:${cleanKey}`);
+      if (prevChallengeId) {
+        await redis.del(`kaamsetu:otp:challenge:${prevChallengeId}`);
+      }
+    } else {
+      for (const [id, rec] of SecureOtpProvider.challenges.entries()) {
+        if (SecureOtpProvider.normalizePhoneKey(rec.phoneNumber) === cleanKey && !rec.isConsumed) {
+          rec.isConsumed = true;
+          SecureOtpProvider.challenges.delete(id);
+        }
       }
     }
 
@@ -185,7 +336,7 @@ export class SecureOtpProvider implements IOtpProvider {
     const expiresAt = now + SYSTEM_CONFIG.AUTH.OTP_EXPIRATION_SECONDS * 1000;
     const resendAvailableAt = now + SYSTEM_CONFIG.AUTH.OTP_RESEND_COOLDOWN_SECONDS * 1000;
 
-    SecureOtpProvider.challenges.set(challengeId, {
+    const record: OtpChallengeRecord = {
       challengeId,
       phoneNumber,
       otpHash,
@@ -196,12 +347,24 @@ export class SecureOtpProvider implements IOtpProvider {
       expiresAt,
       resendAvailableAt,
       isConsumed: false,
-    });
+    };
 
-    // Record request timestamp for rate limiting
-    const history = SecureOtpProvider.phoneRequestHistory.get(phoneNumber) || [];
-    history.push(now);
-    SecureOtpProvider.phoneRequestHistory.set(phoneNumber, history);
+    if (redis) {
+      const challengeTtl = SYSTEM_CONFIG.AUTH.OTP_EXPIRATION_SECONDS + 30;
+      await redis.set(`kaamsetu:otp:challenge:${challengeId}`, JSON.stringify(record), 'EX', challengeTtl);
+      await redis.set(`kaamsetu:otp:active:${cleanKey}`, challengeId, 'EX', challengeTtl);
+
+      const histKey = `kaamsetu:otp:hist:${cleanKey}`;
+      const rawHist = await redis.get(histKey);
+      const recent = (rawHist ? (JSON.parse(rawHist) as number[]) : []).filter((t) => now - t < 10 * 60 * 1000);
+      recent.push(now);
+      await redis.set(histKey, JSON.stringify(recent), 'EX', 600);
+    } else {
+      SecureOtpProvider.challenges.set(challengeId, record);
+      const history = SecureOtpProvider.phoneRequestHistory.get(cleanKey) || [];
+      history.push(now);
+      SecureOtpProvider.phoneRequestHistory.set(cleanKey, history);
+    }
 
     return {
       challengeId,
@@ -219,14 +382,25 @@ export class SecureOtpProvider implements IOtpProvider {
     phoneNumber: string,
     code: string
   ): Promise<{ success: boolean; message?: string }> {
-    const record = SecureOtpProvider.challenges.get(challengeId);
+    const redis = SecureOtpProvider.getRedisOrThrow();
+    let record: OtpChallengeRecord | undefined;
+
+    if (redis) {
+      const raw = await redis.get(`kaamsetu:otp:challenge:${challengeId}`);
+      if (raw) {
+        record = JSON.parse(raw) as OtpChallengeRecord;
+      }
+    } else {
+      record = SecureOtpProvider.challenges.get(challengeId);
+    }
+
     if (!record) {
       return { success: false, message: 'Invalid or expired OTP session' };
     }
 
     // Normalize phone number to match the 10-digit format stored by PhoneNumberSchema or E.164
-    const cleanPhone = phoneNumber.replace(/\D/g, '').slice(-10);
-    const recordPhone = (record.phoneNumber || '').replace(/\D/g, '').slice(-10);
+    const cleanPhone = SecureOtpProvider.normalizePhoneKey(phoneNumber);
+    const recordPhone = SecureOtpProvider.normalizePhoneKey(record.phoneNumber);
 
     if (cleanPhone !== recordPhone) {
       return { success: false, message: 'Invalid or expired OTP session' };
@@ -237,19 +411,25 @@ export class SecureOtpProvider implements IOtpProvider {
     }
 
     if (Date.now() > record.expiresAt) {
-      SecureOtpProvider.challenges.delete(challengeId);
+      if (redis) {
+        await redis.del(`kaamsetu:otp:challenge:${challengeId}`);
+      } else {
+        SecureOtpProvider.challenges.delete(challengeId);
+      }
       return { success: false, message: 'OTP has expired. Please request a new code.' };
     }
 
     // Increment attempts
     record.attempts += 1;
     if (record.attempts > record.maxAttempts) {
-      // Lockout phone number for 15 minutes
-      SecureOtpProvider.phoneLockouts.set(
-        phoneNumber,
-        Date.now() + SYSTEM_CONFIG.AUTH.OTP_LOCKOUT_MINUTES * 60 * 1000
-      );
-      SecureOtpProvider.challenges.delete(challengeId);
+      const lockoutSec = SYSTEM_CONFIG.AUTH.OTP_LOCKOUT_MINUTES * 60;
+      if (redis) {
+        await redis.set(`kaamsetu:otp:lockout:${recordPhone}`, '1', 'EX', lockoutSec);
+        await redis.del(`kaamsetu:otp:challenge:${challengeId}`);
+      } else {
+        SecureOtpProvider.phoneLockouts.set(recordPhone, Date.now() + lockoutSec * 1000);
+        SecureOtpProvider.challenges.delete(challengeId);
+      }
       return {
         success: false,
         message: 'Maximum verification attempts exceeded. Account temporarily locked for 15 minutes.',
@@ -261,8 +441,18 @@ export class SecureOtpProvider implements IOtpProvider {
 
     if (isValid) {
       record.isConsumed = true;
-      SecureOtpProvider.challenges.delete(challengeId); // Invalidate immediately upon successful verification
+      if (redis) {
+        await redis.del(`kaamsetu:otp:challenge:${challengeId}`);
+        await redis.del(`kaamsetu:otp:active:${recordPhone}`);
+      } else {
+        SecureOtpProvider.challenges.delete(challengeId);
+      }
       return { success: true };
+    }
+
+    if (redis) {
+      const remTtl = Math.max(10, Math.ceil((record.expiresAt - Date.now()) / 1000) + 10);
+      await redis.set(`kaamsetu:otp:challenge:${challengeId}`, JSON.stringify(record), 'EX', remTtl);
     }
 
     const remainingAttempts = record.maxAttempts - record.attempts;
@@ -299,7 +489,7 @@ export class SandboxSmsAdapter {
 
 /**
  * Production-Grade Token & Session Manager
- * Features: Short-lived access tokens, refresh token rotation, token reuse detection, session revocation
+ * Features: Redis-backed persistence (when REDIS_URL configured), refresh token rotation, token reuse detection & session revocation
  */
 export class SecureSessionManager implements ISessionManager {
   private static sessions = new Map<string, UserSessionRecord>();
@@ -308,6 +498,20 @@ export class SecureSessionManager implements ISessionManager {
 
   private static hashToken(token: string): string {
     return crypto.createHash('sha256').update(token).digest('hex');
+  }
+
+  private static getRedisOrThrow() {
+    if (!isRedisActive()) {
+      if (isRedisRequired()) {
+        throw new Error('Redis session store is required (REQUIRE_REDIS=true) but REDIS_URL is not configured.');
+      }
+      return null;
+    }
+    const redis = getRedisClient();
+    if (!redis && isRedisRequired()) {
+      throw new Error('Redis session store is required but connection is unavailable.');
+    }
+    return redis;
   }
 
   async createSession(
@@ -323,7 +527,8 @@ export class SecureSessionManager implements ISessionManager {
     const accessTokenHash = SecureSessionManager.hashToken(accessToken);
     const refreshTokenHash = SecureSessionManager.hashToken(refreshToken);
     const now = Date.now();
-    const expiresAt = now + SYSTEM_CONFIG.AUTH.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000;
+    const ttlSeconds = SYSTEM_CONFIG.AUTH.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60;
+    const expiresAt = now + ttlSeconds * 1000;
 
     const record: UserSessionRecord = {
       sessionId,
@@ -337,9 +542,20 @@ export class SecureSessionManager implements ISessionManager {
       createdAt: now,
     };
 
-    SecureSessionManager.sessions.set(sessionId, record);
-    SecureSessionManager.tokenToSessionId.set(refreshTokenHash, sessionId);
-    SecureSessionManager.accessTokenToSessionId.set(accessTokenHash, sessionId);
+    const redis = SecureSessionManager.getRedisOrThrow();
+    if (redis) {
+      await Promise.all([
+        redis.set(`kaamsetu:sess:rec:${sessionId}`, JSON.stringify(record), 'EX', ttlSeconds),
+        redis.set(`kaamsetu:sess:rt:${refreshTokenHash}`, sessionId, 'EX', ttlSeconds),
+        redis.set(`kaamsetu:sess:at:${accessTokenHash}`, sessionId, 'EX', ttlSeconds),
+        redis.sadd(`kaamsetu:sess:user:${userId}`, sessionId),
+        redis.expire(`kaamsetu:sess:user:${userId}`, ttlSeconds),
+      ]);
+    } else {
+      SecureSessionManager.sessions.set(sessionId, record);
+      SecureSessionManager.tokenToSessionId.set(refreshTokenHash, sessionId);
+      SecureSessionManager.accessTokenToSessionId.set(accessTokenHash, sessionId);
+    }
 
     return {
       sessionId,
@@ -356,41 +572,70 @@ export class SecureSessionManager implements ISessionManager {
     oldRefreshToken: string
   ): Promise<{ accessToken: string; refreshToken: string; sessionId: string }> {
     const oldHash = SecureSessionManager.hashToken(oldRefreshToken);
-    const sessionId = SecureSessionManager.tokenToSessionId.get(oldHash);
+    const redis = SecureSessionManager.getRedisOrThrow();
+
+    let sessionId: string | null | undefined;
+    let session: UserSessionRecord | undefined;
+
+    if (redis) {
+      sessionId = await redis.get(`kaamsetu:sess:rt:${oldHash}`);
+      if (sessionId) {
+        const raw = await redis.get(`kaamsetu:sess:rec:${sessionId}`);
+        if (raw) session = JSON.parse(raw) as UserSessionRecord;
+      }
+    } else {
+      sessionId = SecureSessionManager.tokenToSessionId.get(oldHash);
+      if (sessionId) session = SecureSessionManager.sessions.get(sessionId);
+    }
 
     if (!sessionId) {
       throw new Error('Invalid or expired refresh token');
     }
 
-    const session = SecureSessionManager.sessions.get(sessionId);
     if (!session || !session.isValid) {
       throw new Error('Session is no longer valid');
     }
 
     // Token Reuse Detection: If old token hash matches the already-rotated previous token
     if (session.previousTokenHash === oldHash) {
-      // Possible token theft! Invalidate entire session immediately
       session.isValid = false;
-      SecureSessionManager.sessions.set(sessionId, session);
+      if (redis) {
+        await redis.set(`kaamsetu:sess:rec:${sessionId}`, JSON.stringify(session), 'EX', 300);
+      } else {
+        SecureSessionManager.sessions.set(sessionId, session);
+      }
       throw new Error('Security alert: Refresh token reuse detected. Session terminated.');
     }
 
     if (Date.now() > session.expiresAt) {
       session.isValid = false;
+      if (redis) {
+        await redis.del(`kaamsetu:sess:rec:${sessionId}`);
+      }
       throw new Error('Session has expired. Please log in again.');
     }
 
     // Rotate refresh token
     const newRefreshToken = `krt_${crypto.randomBytes(48).toString('hex')}`;
     const newHash = SecureSessionManager.hashToken(newRefreshToken);
+    const newAccessToken = `kat_${crypto.randomBytes(32).toString('hex')}`;
+    const newAccessHash = SecureSessionManager.hashToken(newAccessToken);
 
     session.previousTokenHash = oldHash;
     session.refreshTokenHash = newHash;
-    SecureSessionManager.tokenToSessionId.set(newHash, sessionId);
 
-    const newAccessToken = `kat_${crypto.randomBytes(32).toString('hex')}`;
-    const newAccessHash = SecureSessionManager.hashToken(newAccessToken);
-    SecureSessionManager.accessTokenToSessionId.set(newAccessHash, sessionId);
+    if (redis) {
+      const remTtl = Math.max(60, Math.ceil((session.expiresAt - Date.now()) / 1000));
+      await Promise.all([
+        redis.set(`kaamsetu:sess:rec:${sessionId}`, JSON.stringify(session), 'EX', remTtl),
+        redis.set(`kaamsetu:sess:rt:${newHash}`, sessionId, 'EX', remTtl),
+        redis.set(`kaamsetu:sess:at:${newAccessHash}`, sessionId, 'EX', remTtl),
+      ]);
+    } else {
+      SecureSessionManager.sessions.set(sessionId, session);
+      SecureSessionManager.tokenToSessionId.set(newHash, sessionId);
+      SecureSessionManager.accessTokenToSessionId.set(newAccessHash, sessionId);
+    }
 
     return {
       sessionId,
@@ -400,6 +645,17 @@ export class SecureSessionManager implements ISessionManager {
   }
 
   async revokeSession(sessionId: string): Promise<boolean> {
+    const redis = SecureSessionManager.getRedisOrThrow();
+    if (redis) {
+      const raw = await redis.get(`kaamsetu:sess:rec:${sessionId}`);
+      if (!raw) return false;
+      const session = JSON.parse(raw) as UserSessionRecord;
+      session.isValid = false;
+      await redis.set(`kaamsetu:sess:rec:${sessionId}`, JSON.stringify(session), 'EX', 300);
+      await redis.srem(`kaamsetu:sess:user:${session.userId}`, sessionId);
+      return true;
+    }
+
     const session = SecureSessionManager.sessions.get(sessionId);
     if (session) {
       session.isValid = false;
@@ -410,6 +666,17 @@ export class SecureSessionManager implements ISessionManager {
   }
 
   async revokeAllUserSessions(userId: string): Promise<boolean> {
+    const redis = SecureSessionManager.getRedisOrThrow();
+    if (redis) {
+      const sessionIds = await redis.smembers(`kaamsetu:sess:user:${userId}`);
+      if (sessionIds.length === 0) return false;
+      for (const id of sessionIds) {
+        await this.revokeSession(id);
+      }
+      await redis.del(`kaamsetu:sess:user:${userId}`);
+      return true;
+    }
+
     let count = 0;
     for (const [id, session] of Array.from(SecureSessionManager.sessions.entries())) {
       if (session.userId === userId) {
@@ -422,6 +689,21 @@ export class SecureSessionManager implements ISessionManager {
   }
 
   async getUserSessions(userId: string): Promise<UserSessionRecord[]> {
+    const redis = SecureSessionManager.getRedisOrThrow();
+    if (redis) {
+      const sessionIds = await redis.smembers(`kaamsetu:sess:user:${userId}`);
+      const list: UserSessionRecord[] = [];
+      for (const id of sessionIds) {
+        const raw = await redis.get(`kaamsetu:sess:rec:${id}`);
+        if (!raw) continue;
+        const session = JSON.parse(raw) as UserSessionRecord;
+        if (session.isValid && Date.now() <= session.expiresAt) {
+          list.push(session);
+        }
+      }
+      return list;
+    }
+
     const list: UserSessionRecord[] = [];
     for (const session of Array.from(SecureSessionManager.sessions.values())) {
       if (session.userId === userId && session.isValid) {
@@ -436,11 +718,23 @@ export class SecureSessionManager implements ISessionManager {
       return null;
     }
     const tokenHash = SecureSessionManager.hashToken(token);
-    const sessionId = SecureSessionManager.accessTokenToSessionId.get(tokenHash);
-    if (!sessionId) {
-      return null;
+    const redis = SecureSessionManager.getRedisOrThrow();
+
+    let sessionId: string | null | undefined;
+    let session: UserSessionRecord | undefined;
+
+    if (redis) {
+      sessionId = await redis.get(`kaamsetu:sess:at:${tokenHash}`);
+      if (!sessionId) return null;
+      const raw = await redis.get(`kaamsetu:sess:rec:${sessionId}`);
+      if (!raw) return null;
+      session = JSON.parse(raw) as UserSessionRecord;
+    } else {
+      sessionId = SecureSessionManager.accessTokenToSessionId.get(tokenHash);
+      if (!sessionId) return null;
+      session = SecureSessionManager.sessions.get(sessionId);
     }
-    const session = SecureSessionManager.sessions.get(sessionId);
+
     if (!session || !session.isValid || Date.now() > session.expiresAt) {
       return null;
     }

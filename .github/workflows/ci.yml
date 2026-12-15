@@ -30,6 +30,9 @@ jobs:
       - name: Typecheck Web App
         run: pnpm --filter @shramsetu/web exec tsc --noEmit
 
+      - name: Validate Prisma Schema
+        run: npx prisma validate --schema=packages/database/prisma/schema.prisma
+
   test-suite:
     name: Full 13-Phase Monorepo Regression Suite
     runs-on: ubuntu-latest
@@ -52,6 +55,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Execute Comprehensive Test Suite
+        env:
+          KAAMSETU_SKIP_DOTENV: "true"
         run: |
           node --test tests/unit/core_engine.test.mjs \
                       tests/unit/auth_security.test.mjs \

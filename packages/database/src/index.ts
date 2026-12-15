@@ -716,3 +716,8 @@ export const SEED_ROUTES: RouteDto[] = [
   },
 ];
 
+export * from './client.ts';
+export * from './geospatial.ts';
+export * from './persistence.ts';
+export * from './pg-store.ts';
+

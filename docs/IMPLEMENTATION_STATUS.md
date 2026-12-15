@@ -1,7 +1,7 @@
 # Kaam Setu — Implementation Status & Verification Ledger
 
-**Last Updated:** Stage 10 Final Independent Production Audit  
-**Current Milestone:** Stage 10 Complete — Security Hardening, Audit Verification & Launch Readiness (`READY FOR LOCAL FOUNDER TESTING` / `NOT READY FOR PUBLIC PRODUCTION`)  
+**Last Updated:** Stage 11 Production Database Migration & Redis Cutover  
+**Current Milestone:** Stage 11 Complete — PostgreSQL 16 + PostGIS 3.7 + Redis 7.4.8 Persistent Marketplace Integration (`READY FOR LOCAL FOUNDER TESTING` / `EXTERNAL LIVE KEYS PENDING`)  
 **Product Name:** Kaam Setu (काम सेतु / ಕೆಲಸ ಸೇತು)  
 **Tagline:** Connecting Skills. Creating Livelihoods.  
 **Repository:** [https://github.com/sdramadhar/Kaam_Setu.git](https://github.com/sdramadhar/Kaam_Setu.git)  
@@ -15,7 +15,7 @@
 | :--- | :--- | :---: | :--- | :--- |
 | **DOCS-001** | Documentation Suite | 🟢 Verified Locally | 26 architectural documents created with Mermaid diagrams | Complete Phase 0 sign-off |
 | **MONO-001** | Turborepo Monorepo Setup | 🟢 Verified Locally | `pnpm-workspace.yaml`, `turbo.json`, approved build dependencies (`@prisma/engines`, `esbuild`, `prisma`) | pnpm v12 monorepo operational |
-| **INFRA-001**| Container & DB Infrastructure | 🟢 Verified Locally | PostgreSQL 16 + PostGIS + pgvector, Redis 7.2 docker-compose specifications | Spatial and vector support configured |
+| **INFRA-001**| Container & DB Infrastructure | 🟢 Verified Locally | PostgreSQL 16.14 + PostGIS 3.7.0 + pgvector 0.8.2 (`127.0.0.1:5434`, `kaamsetu_db`) and Redis 7.4.8 (`127.0.0.1:56380`) operational with 110 Prisma tables & GIST indexes | Authoritative DB & Redis active |
 | **AUTH-001** | E.164 Phone Normalization | 🟢 Verified Locally | Regex and formatter normalizes Indian mobile (`+91XXXXXXXXXX`, `0XXXXXXXXXX`, `91XXXXXXXXXX`) | Tested across formatting variants |
 | **AUTH-002** | Cryptographic OTP Provider | 🟢 Verified Locally | SHA-256 salted hashes, 180s expiry, 60s cooldown, max 5 attempts, lockout, replay protection, dev sandbox fallback | Tested with 100% assertion pass |
 | **AUTH-003** | Session & Token Rotation | 🟢 Verified Locally | Short-lived access credentials, refresh token rotation, token family tracking, automatic reuse detection & revocation | Tested against reuse attacks |
@@ -314,6 +314,7 @@ node --test tests/unit/core_engine.test.mjs tests/unit/auth_security.test.mjs te
 
 ## 4. Next Phase Readiness
 
-- **Next Milestone:** Production PostgreSQL/PostGIS + Redis cutover, dependency security upgrades (`pnpm audit`), external DLT SMS/payment key provisioning, legal counsel review, and founder 2-phone field validation before public launch.
+- **Next Milestone:** External DLT SMS gateway keys (`MSG91`/`Twilio`), live Razorpay/Cashfree merchant credentials, major framework upgrade planning (`next@15+` / `zod@4+` flagged by `pnpm audit`), legal counsel review, and founder 2-phone field validation before public deployment.
 - **Stage 10 Summary:** Complete Stage 10 independent audit, P0 RBAC/token hardening, TypeScript/build checks (`37/37` routes), 15-suite regression (`111/111`), 7-viewport Playwright check (`65/65`), local load benchmark, and release scorecard recorded in [STAGE_10_COMPLETION_REPORT.md](file:///docs/STAGE_10_COMPLETION_REPORT.md).
 - **Registration Recovery & Auth Contract Hardening:** Fixed `[object Object]` Zod error serialization and `'CUSTOMER_REGISTRATION'`/`'REGISTRATION'` enum mismatch on `/customer/register` and `/worker/register`, added centralized error/phone normalization in `api-client.ts`, added persisted `employerProfile`/`workerProfile` sync across `/api/v1/auth/otp/verify`, `/api/v1/auth/me`, and `/api/v1/employers/me/profile`, verified in Chromium ([REGISTRATION_ROOT_CAUSE_AND_FIX.md](file:///docs/REGISTRATION_ROOT_CAUSE_AND_FIX.md), [AUTHENTICATION_API_VERIFICATION.md](file:///docs/AUTHENTICATION_API_VERIFICATION.md)).
+- **Stage 11 Summary:** Provisioned and verified live PostgreSQL 16.14 + PostGIS 3.7.0 (`110` tables, `3` GIST spatial indexes, `kaamsetu_app` least-privilege role), Redis 7.4.8 (`kaamsetu:*` OTP/session/rate-limit/lock keys), fail-closed API infrastructure gating (`REQUIRE_POSTGRES=true`, `REQUIRE_REDIS=true`), repeatable legacy JSON migration (`scripts/migrate-json-to-postgres.ts`), isolated backup/restore drill (`scripts/pg-backup-restore.mjs`), and E2E server-restart survival tests (`tests/unit/stage11_postgres_redis.test.mjs`), documented in [STAGE_11_COMPLETION_REPORT.md](file:///docs/STAGE_11_COMPLETION_REPORT.md).
