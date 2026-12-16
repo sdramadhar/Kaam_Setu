@@ -128,7 +128,7 @@ export default function WorkerCopilotPage() {
         {
           id: `err-${Date.now()}`,
           sender: 'copilot',
-          text: 'Local AI fallback: Electrician & Carpentry assignments are open in Whitefield with 0% commission. Check your Worksites tab.',
+          text: 'Rozgar AI Assistant is currently unreachable or not configured for generative inference. Please browse live jobs in the Available Jobs tab or try again shortly.',
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ]);

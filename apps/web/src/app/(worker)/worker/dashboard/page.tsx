@@ -32,6 +32,8 @@ export default function WorkerDashboardPage() {
   const [activeTab, setActiveTab] = useState<'available' | 'active' | 'attendance' | 'earnings' | 'passport' | 'safety'>('available');
   const [jobs, setJobs] = useState<any[]>([]);
   const [activeAssignments, setActiveAssignments] = useState<any[]>([]);
+  const [actionNotice, setActionNotice] = useState('');
+  const [appliedJobIds, setAppliedJobIds] = useState<string[]>([]);
   const [cachedAt, setCachedAt] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [availability, setAvailability] = useState('AVAILABLE');
@@ -70,6 +72,11 @@ export default function WorkerDashboardPage() {
               localStorage.setItem('kaamsetu_worker_profile', JSON.stringify(synced));
             }
           }
+        })
+        .catch(() => {});
+      apiFetch<any[]>('/api/v1/bookings/me')
+        .then((list) => {
+          if (Array.isArray(list)) setActiveAssignments(list);
         })
         .catch(() => {});
     }
@@ -113,6 +120,29 @@ export default function WorkerDashboardPage() {
       }
     } catch {}
     setIsUpdatingAvailability(false);
+  };
+
+  const handleBookingDecision = async (bookingId: string, action: 'accept' | 'decline') => {
+    setActionNotice('');
+    try {
+      await apiFetch(`/api/v1/bookings/${bookingId}/${action}`, { method: 'POST', body: {} });
+      const refreshed = await apiFetch<any[]>('/api/v1/bookings/me');
+      if (Array.isArray(refreshed)) setActiveAssignments(refreshed);
+      setActionNotice(action === 'accept' ? 'Booking confirmed! Work agreement generated and live GPS check-in unlocked.' : 'Booking declined.');
+    } catch (err: any) {
+      setActionNotice(err?.message || 'Unable to update booking status.');
+    }
+  };
+
+  const handleApplyJob = async (jobId: string) => {
+    setActionNotice('');
+    try {
+      await apiFetch(`/api/v1/jobs/${jobId}/applications`, { method: 'POST', body: {} });
+      setAppliedJobIds((prev) => [...prev, jobId]);
+      setActionNotice('Job application submitted to employer.');
+    } catch (err: any) {
+      setActionNotice(err?.message || 'Unable to apply for job.');
+    }
   };
 
   const handleLogout = async () => {
@@ -243,6 +273,12 @@ export default function WorkerDashboardPage() {
           ))}
         </div>
 
+        {actionNotice && (
+          <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-semibold text-emerald-900">
+            {actionNotice}
+          </div>
+        )}
+
         {cachedAt && (
           <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900">
             Showing cached job listings from {new Date(cachedAt).toLocaleString()}. Connect to internet to verify live availability.
@@ -289,10 +325,18 @@ export default function WorkerDashboardPage() {
                       <p>Offered Wage: <strong>₹{((j.dailyWagePaise || j.wageOfferedPaise || 0) / 100).toFixed(0)} / day</strong></p>
                       <p>Location: <strong>{j.city || 'Bengaluru'}</strong></p>
                     </div>
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                       <Link href={`/worker/copilot`} className="text-xs font-bold text-emerald-800 hover:underline">
-                        Review Details &rarr;
+                        Ask Copilot &rarr;
                       </Link>
+                      <Button
+                        size="sm"
+                        variant={appliedJobIds.includes(j.id) ? 'outline' : 'primary'}
+                        disabled={appliedJobIds.includes(j.id)}
+                        onClick={() => handleApplyJob(j.id)}
+                      >
+                        {appliedJobIds.includes(j.id) ? 'Applied' : 'Apply Now'}
+                      </Button>
                     </div>
                   </Card>
                 ))}
@@ -303,12 +347,51 @@ export default function WorkerDashboardPage() {
 
         {activeTab === 'active' && (
           <div className="space-y-4">
-            <h2 className="text-base font-bold text-slate-900">Active Work Assignments</h2>
-            <EmptyState
-              icon={Calendar}
-              title="No Active Assignments"
-              description="Confirmed work orders scheduled for you will appear here."
-            />
+            <h2 className="text-base font-bold text-slate-900">Incoming Booking Requests &amp; Active Work</h2>
+            {activeAssignments.length === 0 ? (
+              <EmptyState
+                icon={Calendar}
+                title="No Active Assignments"
+                description="Incoming booking offers and confirmed work orders scheduled for you will appear here."
+              />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {activeAssignments.map((b) => (
+                  <Card key={b.id} className="space-y-3">
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-900">{b.job?.title || `Work Order ${b.jobId}`}</h3>
+                        <p className="text-xs text-slate-500">Booking #{b.id} • {b.job?.city || 'Local Worksite'}</p>
+                      </div>
+                      <Badge variant={b.status === 'CONFIRMED' ? 'success' : b.status === 'CANCELLED' || b.status === 'REJECTED' ? 'neutral' : 'warning'}>
+                        {b.status}
+                      </Badge>
+                    </div>
+                    <div className="text-xs text-slate-600 space-y-1">
+                      <p>Agreed Wage: <strong>₹{((b.agreedWagePaise || 0) / 100).toFixed(0)}</strong> (0% deduction)</p>
+                      {b.slotStartTime && <p>Shift Start: <strong>{new Date(b.slotStartTime).toLocaleString()}</strong></p>}
+                    </div>
+                    <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-2">
+                      {b.status === 'PENDING_WORKER_ACCEPTANCE' && (
+                        <>
+                          <Button size="sm" variant="primary" onClick={() => handleBookingDecision(b.id, 'accept')}>
+                            Accept Booking
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => handleBookingDecision(b.id, 'decline')}>
+                            Decline
+                          </Button>
+                        </>
+                      )}
+                      {b.status === 'CONFIRMED' && (
+                        <Link href="/worker/attendance">
+                          <Button size="sm" variant="primary">Open GPS Attendance &amp; Live Tracking</Button>
+                        </Link>
+                      )}
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

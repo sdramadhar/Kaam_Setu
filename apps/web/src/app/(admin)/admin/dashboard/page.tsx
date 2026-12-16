@@ -29,13 +29,23 @@ import { Card, Button, Badge } from '@/components/ui';
 import { apiFetch } from '@/lib/api-client';
 
 export default function AdminDashboardPage() {
-  const [activeTab, setActiveTab] = useState<'overview' | 'users' | 'verifications' | 'disputes' | 'health' | 'audit'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'users' | 'jobs' | 'bookings' | 'finance' | 'verifications' | 'disputes' | 'health' | 'audit'>('overview');
   const [metrics, setMetrics] = useState<any>(null);
   const [users, setUsers] = useState<any[]>([]);
+  const [jobsList, setJobsList] = useState<any[]>([]);
+  const [bookingsList, setBookingsList] = useState<any[]>([]);
+  const [paymentsData, setPaymentsData] = useState<{ paymentOrders: any[]; wageObligations: any[] }>({ paymentOrders: [], wageObligations: [] });
+  const [governanceData, setGovernanceData] = useState<{ verifications: any[]; disputes: any[]; sosIncidents: any[]; reviews: any[] }>({
+    verifications: [],
+    disputes: [],
+    sosIncidents: [],
+    reviews: [],
+  });
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [systemHealth, setSystemHealth] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [statusActionReason, setStatusActionReason] = useState<string>('');
   const [selectedUser, setSelectedUser] = useState<any>(null);
   const [actionSuccess, setActionSuccess] = useState<string>('');
@@ -49,6 +59,10 @@ export default function AdminDashboardPage() {
           apiFetch<any>('/api/v1/admin/users'),
           apiFetch<any>('/api/v1/admin/system-health'),
           apiFetch<any>('/api/v1/admin/audit-logs'),
+          apiFetch<any>('/api/v1/admin/jobs'),
+          apiFetch<any>('/api/v1/admin/bookings'),
+          apiFetch<any>('/api/v1/admin/payments'),
+          apiFetch<any>('/api/v1/admin/governance'),
         ]);
 
         const anyAuthRejected = results.some(
@@ -58,11 +72,27 @@ export default function AdminDashboardPage() {
           setAuthRequired(true);
         }
 
-        const [mRes, uRes, hRes, aRes] = results;
+        const [mRes, uRes, hRes, aRes, jRes, bRes, pRes, gRes] = results;
         if (mRes.status === 'fulfilled' && mRes.value?.metrics) setMetrics(mRes.value.metrics);
         if (uRes.status === 'fulfilled' && uRes.value?.users) setUsers(uRes.value.users);
         if (hRes.status === 'fulfilled' && hRes.value) setSystemHealth(hRes.value);
         if (aRes.status === 'fulfilled' && aRes.value?.logs) setAuditLogs(aRes.value.logs);
+        if (jRes.status === 'fulfilled' && jRes.value?.jobs) setJobsList(jRes.value.jobs);
+        if (bRes.status === 'fulfilled' && bRes.value?.bookings) setBookingsList(bRes.value.bookings);
+        if (pRes.status === 'fulfilled' && pRes.value) {
+          setPaymentsData({
+            paymentOrders: pRes.value.paymentOrders || [],
+            wageObligations: pRes.value.wageObligations || [],
+          });
+        }
+        if (gRes.status === 'fulfilled' && gRes.value) {
+          setGovernanceData({
+            verifications: gRes.value.verifications || [],
+            disputes: gRes.value.disputes || [],
+            sosIncidents: gRes.value.sosIncidents || [],
+            reviews: gRes.value.reviews || [],
+          });
+        }
       } finally {
         setLoading(false);
       }
@@ -99,11 +129,14 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const filteredUsers = users.filter((u) =>
-    (u.fullName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (u.id || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (u.city || '').toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredUsers = users.filter((u) => {
+    const matchesRole = roleFilter === 'ALL' || u.role === roleFilter;
+    const matchesQuery =
+      (u.fullName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (u.id || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (u.city || '').toLowerCase().includes(searchQuery.toLowerCase());
+    return matchesRole && matchesQuery;
+  });
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans overflow-x-hidden">
@@ -185,7 +218,31 @@ export default function AdminDashboardPage() {
               activeTab === 'users' ? 'bg-amber-500 text-slate-950 font-extrabold shadow-xs' : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
             }`}
           >
-            User Directory & Moderation ({users.length})
+            Users &amp; Roles ({users.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('jobs')}
+            className={`px-3.5 py-2 text-xs font-bold rounded-lg transition-colors shrink-0 ${
+              activeTab === 'jobs' ? 'bg-amber-500 text-slate-950 font-extrabold shadow-xs' : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+            }`}
+          >
+            Jobs ({jobsList.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('bookings')}
+            className={`px-3.5 py-2 text-xs font-bold rounded-lg transition-colors shrink-0 ${
+              activeTab === 'bookings' ? 'bg-amber-500 text-slate-950 font-extrabold shadow-xs' : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+            }`}
+          >
+            Bookings ({bookingsList.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('finance')}
+            className={`px-3.5 py-2 text-xs font-bold rounded-lg transition-colors shrink-0 ${
+              activeTab === 'finance' ? 'bg-amber-500 text-slate-950 font-extrabold shadow-xs' : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+            }`}
+          >
+            Finances &amp; Escrow ({paymentsData.wageObligations.length})
           </button>
           <button
             onClick={() => setActiveTab('verifications')}
@@ -284,15 +341,27 @@ export default function AdminDashboardPage() {
         {activeTab === 'users' && (
           <div className="space-y-4">
             <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="relative w-full sm:w-80">
-                <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-500" />
-                <input
-                  type="text"
-                  placeholder="Filter by name, ID, or city..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500"
-                />
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div className="relative w-full sm:w-72">
+                  <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-500" />
+                  <input
+                    type="text"
+                    placeholder="Filter by name, ID, or city..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+                <select
+                  value={roleFilter}
+                  onChange={(e) => setRoleFilter(e.target.value)}
+                  className="px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white"
+                >
+                  <option value="ALL">All Roles</option>
+                  <option value="WORKER">Workers</option>
+                  <option value="CONTRACTOR">Contractors</option>
+                  <option value="EMPLOYER">Employers</option>
+                </select>
               </div>
               <div className="text-xs text-slate-400">
                 Displaying {filteredUsers.length} of {users.length} registered accounts
@@ -401,25 +470,153 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
-        {/* Tab 3: Verifications */}
+        {/* Tab: Jobs Registry */}
+        {activeTab === 'jobs' && (
+          <div className="bg-slate-900 rounded-2xl border border-slate-800 p-6 space-y-4">
+            <h3 className="text-base font-bold text-white">PostgreSQL Job Postings ({jobsList.length})</h3>
+            {jobsList.length === 0 ? (
+              <p className="text-xs text-slate-400">No job postings recorded yet.</p>
+            ) : (
+              <div className="divide-y divide-slate-800 text-xs">
+                {jobsList.map((j) => (
+                  <div key={j.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-white">{j.title}</div>
+                      <p className="text-slate-400">{j.trade} • {j.city} • Employer: {j.employerName || j.employerId}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-bold text-emerald-400">₹{((j.wageOfferedPaise || 0) / 100).toFixed(0)}</span>
+                      <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-200 font-bold">{j.status}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab: Bookings Registry */}
+        {activeTab === 'bookings' && (
+          <div className="bg-slate-900 rounded-2xl border border-slate-800 p-6 space-y-4">
+            <h3 className="text-base font-bold text-white">Marketplace Bookings ({bookingsList.length})</h3>
+            {bookingsList.length === 0 ? (
+              <p className="text-xs text-slate-400">No bookings recorded yet.</p>
+            ) : (
+              <div className="divide-y divide-slate-800 text-xs">
+                {bookingsList.map((b) => (
+                  <div key={b.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-white">{b.jobTitle || b.id}</div>
+                      <p className="text-slate-400">Worker: {b.workerName || b.workerId} • Employer: {b.employerName || b.employerId}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-bold text-amber-400">₹{((b.agreedWagePaise || 0) / 100).toFixed(0)}</span>
+                      <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-200 font-bold">{b.status}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab: Financial Records & Obligations */}
+        {activeTab === 'finance' && (
+          <div className="bg-slate-900 rounded-2xl border border-slate-800 p-6 space-y-5">
+            <div>
+              <h3 className="text-base font-bold text-white">Payment Orders &amp; Worker Wage Obligations</h3>
+              <p className="text-xs text-slate-400">Integer paise ledger tracking with strict 0.00% worker commission.</p>
+            </div>
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold uppercase text-slate-400">Confirmed Wage Obligations ({paymentsData.wageObligations.length})</h4>
+              {paymentsData.wageObligations.length === 0 ? (
+                <p className="text-xs text-slate-500">No confirmed wage obligations yet.</p>
+              ) : (
+                <div className="divide-y divide-slate-800 text-xs">
+                  {paymentsData.wageObligations.map((w) => (
+                    <div key={w.bookingId} className="py-2.5 flex justify-between items-center">
+                      <div>
+                        <span className="font-bold text-white">{w.jobTitle}</span>
+                        <p className="text-slate-400">{w.workerName} &larr; {w.employerName}</p>
+                      </div>
+                      <div className="text-right">
+                        <span className="font-bold text-emerald-400">₹{((w.agreedWagePaise || 0) / 100).toFixed(2)}</span>
+                        <p className="text-[10px] text-slate-500">Commission: ₹0.00</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Tab 3: Verifications & Review Moderation */}
         {activeTab === 'verifications' && (
-          <div className="bg-slate-900 p-8 rounded-2xl border border-slate-800 text-center py-12 space-y-3">
-            <ShieldCheck className="w-12 h-12 text-slate-600 mx-auto" />
-            <h4 className="text-base font-bold text-white">Trust & Verification Center</h4>
-            <p className="text-xs text-slate-400 max-w-md mx-auto">
-              Zero pending identity verifications. When workers upload digital skill passports or government identity proofs, the review queue will appear here.
-            </p>
+          <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 space-y-5">
+            <h4 className="text-base font-bold text-white">Trust, Verifications &amp; Review Moderation</h4>
+            <div className="space-y-2 text-xs">
+              <p className="font-bold text-slate-400 uppercase">Verification Requests ({governanceData.verifications.length})</p>
+              {governanceData.verifications.length === 0 ? (
+                <p className="text-slate-400">Zero pending identity verifications.</p>
+              ) : (
+                governanceData.verifications.map((v) => (
+                  <div key={v.id} className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex justify-between">
+                    <span>{v.fullName || v.userId} ({v.role}) — {v.verificationType}</span>
+                    <span className="text-amber-400 font-bold">{v.status}</span>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="space-y-2 text-xs pt-2 border-t border-slate-800">
+              <p className="font-bold text-slate-400 uppercase">Worker Reviews ({governanceData.reviews.length})</p>
+              {governanceData.reviews.length === 0 ? (
+                <p className="text-slate-400">Zero employer reviews submitted yet.</p>
+              ) : (
+                governanceData.reviews.map((r) => (
+                  <div key={r.id} className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex justify-between">
+                    <div>
+                      <span className="font-bold text-white">★ {r.rating}/5 by {r.reviewerName}</span>
+                      <p className="text-slate-400">{r.comment}</p>
+                    </div>
+                    <span className="text-emerald-400 font-bold">{r.moderatedStatus}</span>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         )}
 
         {/* Tab 4: Disputes & SOS */}
         {activeTab === 'disputes' && (
-          <div className="bg-slate-900 p-8 rounded-2xl border border-slate-800 text-center py-12 space-y-3">
-            <ShieldAlert className="w-12 h-12 text-slate-600 mx-auto" />
-            <h4 className="text-base font-bold text-white">KaamSetu Shield & Emergency Operations</h4>
-            <p className="text-xs text-slate-400 max-w-md mx-auto">
-              Zero active SOS emergency alerts or booking disputes. All platform transactions currently remain within nominal parameters.
-            </p>
+          <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 space-y-5 text-xs">
+            <h4 className="text-base font-bold text-white">KaamSetu Shield, Disputes &amp; SOS Incidents</h4>
+            <div>
+              <p className="font-bold text-slate-400 uppercase mb-2">Attendance &amp; Payment Disputes ({governanceData.disputes.length})</p>
+              {governanceData.disputes.length === 0 ? (
+                <p className="text-slate-400">Zero active booking or attendance disputes.</p>
+              ) : (
+                governanceData.disputes.map((d) => (
+                  <div key={d.id} className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex justify-between mb-2">
+                    <span>{d.reason || d.id}</span>
+                    <span className="text-amber-400 font-bold">{d.status}</span>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="pt-2 border-t border-slate-800">
+              <p className="font-bold text-slate-400 uppercase mb-2">Emergency SOS Incidents ({governanceData.sosIncidents.length})</p>
+              {governanceData.sosIncidents.length === 0 ? (
+                <p className="text-slate-400">Zero active SOS emergency alerts.</p>
+              ) : (
+                governanceData.sosIncidents.map((s) => (
+                  <div key={s.id} className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex justify-between mb-2">
+                    <span>{s.workerName || s.workerId} — {s.status}</span>
+                    <span className="text-red-400 font-bold">{new Date(s.createdAt).toLocaleString()}</span>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         )}
 
@@ -428,40 +625,44 @@ export default function AdminDashboardPage() {
           <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 space-y-6">
             <div className="border-b border-slate-800 pb-3">
               <h3 className="text-base font-bold text-white">Runtime Microservices & Gateway Health</h3>
-              <p className="text-xs text-slate-400">Real-time status of backend, database, and decoupled project ports</p>
+              <p className="text-xs text-slate-400">Real-time status reported by `/api/v1/admin/system-health`</p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
               <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 flex justify-between items-center">
                 <div>
                   <span className="font-bold text-white">Next.js Web Frontend</span>
-                  <div className="text-[10px] text-slate-400">Port 3001 • @shramsetu/web</div>
+                  <div className="text-[10px] text-slate-400">Port {systemHealth?.services?.frontend?.port || 3001} • @shramsetu/web</div>
                 </div>
-                <Badge variant="success" size="sm">OPERATIONAL</Badge>
+                <Badge variant="success" size="sm">{systemHealth?.services?.frontend?.status || 'OPERATIONAL'}</Badge>
               </div>
 
               <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 flex justify-between items-center">
                 <div>
-                  <span className="font-bold text-white">NestJS/Express API Gateway</span>
-                  <div className="text-[10px] text-slate-400">Port 4000 • @shramsetu/api</div>
+                  <span className="font-bold text-white">Express API Gateway</span>
+                  <div className="text-[10px] text-slate-400">Port {systemHealth?.services?.backendApi?.port || 4000} • @shramsetu/api</div>
                 </div>
-                <Badge variant="success" size="sm">OPERATIONAL</Badge>
+                <Badge variant="success" size="sm">{systemHealth?.services?.backendApi?.status || 'OPERATIONAL'}</Badge>
               </div>
 
               <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 flex justify-between items-center">
                 <div>
                   <span className="font-bold text-white">PostgreSQL 16 + PostGIS</span>
-                  <div className="text-[10px] text-slate-400">Port 5432 • Spatial Extension</div>
+                  <div className="text-[10px] text-slate-400">Port {systemHealth?.services?.postgresqlPostgis?.port || 5434} • {systemHealth?.services?.postgresqlPostgis?.tableCount ?? '?'} tables</div>
                 </div>
-                <Badge variant="success" size="sm">OPERATIONAL</Badge>
+                <Badge variant={systemHealth?.services?.postgresqlPostgis?.status === 'CONNECTED' ? 'success' : 'warning'} size="sm">
+                  {systemHealth?.services?.postgresqlPostgis?.status || 'UNKNOWN'}
+                </Badge>
               </div>
 
               <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 flex justify-between items-center">
                 <div>
-                  <span className="font-bold text-white">Redis Cache & PubSub</span>
-                  <div className="text-[10px] text-slate-400">Port 6379 • Session Store</div>
+                  <span className="font-bold text-white">Redis Cache &amp; Rate Limiter</span>
+                  <div className="text-[10px] text-slate-400">Port {systemHealth?.services?.redis?.port || 56380} • Session &amp; Lock Store</div>
                 </div>
-                <Badge variant="success" size="sm">OPERATIONAL</Badge>
+                <Badge variant={systemHealth?.services?.redis?.status === 'CONNECTED' ? 'success' : 'warning'} size="sm">
+                  {systemHealth?.services?.redis?.status || 'UNKNOWN'}
+                </Badge>
               </div>
 
               <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 flex justify-between items-center">

@@ -51,30 +51,46 @@ describe('Kaam Setu — Real End-to-End API Integration & Marketplace Workflow S
   });
 
   test('API-INT-002: Authentication Reality - OTP request, verification, and token exchange', async () => {
-    // Request OTP
-    const reqRes = await fetch(`${baseUrl}/api/v1/auth/otp/request`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phoneNumber: '9845012345' }),
-    });
-    assert.equal(reqRes.status, 200);
-    const reqData = await reqRes.json();
-    assert.ok(reqData.challengeId);
-    assert.equal(reqData.success, true);
+    const capturedOtps = [];
+    const origLog = console.log;
+    console.log = (...args) => {
+      const m = args.join(' ').match(/\[OTP CODE\]\s+(\d{6})/);
+      if (m) capturedOtps.push(m[1]);
+      origLog(...args);
+    };
 
-    // Verify OTP using SecureOtpProvider sandbox bypass code in development (777888)
-    const verRes = await fetch(`${baseUrl}/api/v1/auth/otp/verify`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        phoneNumber: '9845012345',
-        otpCode: '777888',
-      }),
-    });
-    assert.equal(verRes.status, 200);
-    const verData = await verRes.json();
-    assert.ok(verData.tokens.accessToken);
-    assert.ok(verData.tokens.refreshToken);
+    try {
+      // Request dynamic OTP
+      const reqRes = await fetch(`${baseUrl}/api/v1/auth/otp/request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phoneNumber: '9845012345' }),
+      });
+      assert.equal(reqRes.status, 200);
+      const reqData = await reqRes.json();
+      assert.ok(reqData.challengeId);
+      assert.equal(reqData.success, true);
+
+      const dynamicOtp = capturedOtps.pop();
+      assert.ok(dynamicOtp && dynamicOtp.length === 6);
+
+      // Verify OTP using dynamically generated 6-digit sandbox OTP (Zero Demo Bypass)
+      const verRes = await fetch(`${baseUrl}/api/v1/auth/otp/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          challengeId: reqData.challengeId,
+          phoneNumber: '9845012345',
+          otpCode: dynamicOtp,
+        }),
+      });
+      assert.equal(verRes.status, 200);
+      const verData = await verRes.json();
+      assert.ok(verData.tokens.accessToken);
+      assert.ok(verData.tokens.refreshToken);
+    } finally {
+      console.log = origLog;
+    }
   });
 
   test('API-INT-003: Core Marketplace Workflow - Post Job -> Apply -> Offer -> Concurrency-Safe Booking', async () => {

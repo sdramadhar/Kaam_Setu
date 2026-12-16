@@ -238,6 +238,18 @@ import {
   listAdminUsersPg,
   updateAdminUserStatusPg,
   listAdminAuditLogsPg,
+  duplicateJobPg,
+  getWorkerPublicProfilePg,
+  submitWorkerReviewPg,
+  getAssignmentByIdPg,
+  startTrackingSessionPg,
+  updateTrackingStatePg,
+  ingestTelemetryPg,
+  getTrackingLocationPg,
+  listAdminJobsPg,
+  listAdminBookingsPg,
+  listAdminPaymentsPg,
+  listAdminVerificationsAndDisputesPg,
 } from '../../../packages/database/src/index.ts';
 import { JsonFileRepository } from '../../../packages/database/src/persistence.ts';
 import {
@@ -245,6 +257,7 @@ import {
   JobStatus,
   EmploymentType,
   HiringUrgency,
+  WageType,
   ApplicationStatus,
   BookingStatus,
   WorkAgreementStatus,
@@ -291,7 +304,22 @@ import { calculateNetEarnings } from '../../../packages/config/src/index.ts';
 export function createApp() {
   const app = express();
 
-  app.use(cors({ origin: '*', credentials: true }));
+  const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || 'http://localhost:3001,http://127.0.0.1:3001')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin || allowedOrigins.includes(origin)) {
+          return callback(null, true);
+        }
+        return callback(new Error('Not allowed by CORS policy'));
+      },
+      credentials: true,
+    })
+  );
   app.use(express.json());
 
   const otpProvider = new SecureOtpProvider();
@@ -403,7 +431,7 @@ export function createApp() {
       employerId: 'emp-vikram-01',
       worksiteId: 'ws-blr-whitefield-01',
       worksite: worksites[0],
-      status: AssignmentStatus.ASSIGNED,
+      status: AssignmentStatus.ACCEPTED,
       assignedAt: new Date(Date.now() - 3600000).toISOString(),
     },
   ];
@@ -978,7 +1006,7 @@ export function createApp() {
       if (status) {
         return j.status === status;
       }
-      return j.status === JobStatus.PUBLISHED || j.status === JobStatus.OPEN;
+      return j.status === JobStatus.PUBLISHED || String(j.status) === 'OPEN';
     });
 
     if (trade && trade !== 'ALL') {
@@ -1053,7 +1081,10 @@ export function createApp() {
         city: 'Bengaluru',
         state: 'Karnataka',
         postalCode: '560001',
-        location: parse.data.worksiteLocation,
+        location: {
+          latitude: Number(parse.data.worksiteLocation?.latitude ?? 12.9716),
+          longitude: Number(parse.data.worksiteLocation?.longitude ?? 77.5946),
+        },
         geofenceRadiusMeters: 75,
         isActive: true,
       },
@@ -1083,7 +1114,10 @@ export function createApp() {
       physicalRequirements: parse.data.physicalRequirements,
       cancellationNoticeHours: parse.data.cancellationNoticeHours,
       status: parse.data.status || JobStatus.PUBLISHED,
-      location: parse.data.worksiteLocation,
+      location: {
+        latitude: Number(parse.data.worksiteLocation?.latitude ?? 12.9716),
+        longitude: Number(parse.data.worksiteLocation?.longitude ?? 77.5946),
+      },
       addressLine: parse.data.worksiteAddress,
       landmark: parse.data.landmark,
       createdAt: new Date().toISOString(),
@@ -1234,10 +1268,15 @@ export function createApp() {
   });
 
   // Duplicate Job
-  app.post('/api/v1/jobs/:id/duplicate', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/jobs/:id/duplicate', authenticate, async (req: Request, res: Response) => {
+    const user = (req as any).user;
+    if (pgActive) {
+      const dup = await duplicateJobPg(req.params.id, user.id);
+      if (!dup) return res.status(404).json({ error: 'Source job not found' });
+      return res.status(201).json(dup);
+    }
     const source = jobs.find((j) => j.id === req.params.id);
     if (!source) return res.status(404).json({ error: 'Source job not found' });
-    const user = (req as any).user;
     const duplicate: JobDto = {
       ...source,
       id: `job-dup-${Date.now()}`,
@@ -1318,7 +1357,7 @@ export function createApp() {
       });
     }
 
-    let candidateJobs = jobs.filter((j) => j.status === JobStatus.PUBLISHED || j.status === JobStatus.OPEN);
+    let candidateJobs = jobs.filter((j) => j.status === JobStatus.PUBLISHED || String(j.status) === 'OPEN');
 
     if (trade && trade !== 'ALL') {
       candidateJobs = candidateJobs.filter((j) => j.trade === trade);
@@ -1512,11 +1551,15 @@ export function createApp() {
   app.put('/api/v1/workers/me/profile', authenticate, async (req: Request, res: Response) => {
     const user = (req as any).user;
     if (pgActive) {
-      const occ = normalizeRegisteredSkill(req.body.primaryOccupation || 'GENERAL_LABOUR');
+      const normalizedSkills = Array.isArray(req.body.skills)
+        ? req.body.skills.map((s: any) => normalizeRegisteredSkill(typeof s === 'string' ? s : s?.skillCode))
+        : undefined;
+      const occ = normalizeRegisteredSkill(req.body.primaryOccupation || normalizedSkills?.[0] || 'GENERAL_LABOUR');
       const profile = await upsertWorkerProfilePg(user.id, {
+        fullName: req.body.fullName,
         headline: req.body.headline,
         primaryOccupation: occ as any,
-        skills: Array.isArray(req.body.skills) ? req.body.skills : [occ],
+        skills: normalizedSkills && normalizedSkills.length > 0 ? normalizedSkills : [occ],
         experienceYears: req.body.experienceYears,
         dailyRateExpectedPaise: req.body.dailyRateExpectedPaise,
         hourlyRateExpectedPaise: req.body.hourlyRateExpectedPaise,
@@ -1568,9 +1611,7 @@ export function createApp() {
         averageRating: 5.0,
         totalReviewsCount: 0,
         completedJobsCount: 0,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      };
+      } as any;
       workerProfiles.push(newProfile);
       workerProfilesRepo.save(newProfile);
       return res.json({ success: true, profile: newProfile });
@@ -1593,7 +1634,7 @@ export function createApp() {
       return res.status(404).json({ error: 'Worker profile not found' });
     }
     profile.availabilityStatus = newStatus;
-    profile.updatedAt = new Date().toISOString();
+    (profile as any).updatedAt = new Date().toISOString();
     workerProfilesRepo.save(profile);
     return res.json({ success: true, availabilityStatus: profile.availabilityStatus });
   });
@@ -1687,6 +1728,45 @@ export function createApp() {
       workers: paginated,
       pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
     });
+  });
+
+  // Sanitized Public Worker Profile + Genuine Reviews
+  app.get('/api/v1/workers/:id', async (req: Request, res: Response, next: NextFunction) => {
+    const id = req.params.id;
+    if (id === 'me' || id === 'discover' || id === 'shortlists') return next();
+    if (pgActive) {
+      const worker = await getWorkerPublicProfilePg(id);
+      if (!worker) return res.status(404).json({ error: 'Worker profile not found' });
+      return res.json({ worker });
+    }
+    const wp = workerProfiles.find((w) => w.id === id || w.userId === id);
+    if (!wp) return res.status(404).json({ error: 'Worker profile not found' });
+    return res.json({ worker: wp });
+  });
+
+  app.post('/api/v1/workers/:id/reviews', authenticate, async (req: Request, res: Response) => {
+    const user = (req as any).user;
+    if (user.primaryRole === UserRole.WORKER || user.primaryRole === UserRole.SKILLED_PROFESSIONAL) {
+      return res.status(403).json({ error: 'Only employers/customers can submit worker reviews' });
+    }
+    const rating = Number(req.body?.rating);
+    const comment = String(req.body?.comment || '').trim();
+    if (!Number.isFinite(rating) || rating < 1 || rating > 5 || comment.length < 3) {
+      return res.status(400).json({ error: 'Rating (1-5) and review comment (min 3 chars) are required' });
+    }
+    if (pgActive) {
+      const result = await submitWorkerReviewPg({
+        employerId: user.id,
+        employerName: user.fullName || 'Verified Employer',
+        workerOrUserId: req.params.id,
+        bookingId: req.body?.bookingId,
+        rating,
+        comment,
+      });
+      if (!result.ok) return res.status(404).json({ error: 'Worker not found' });
+      return res.status(201).json({ success: true, ...result });
+    }
+    return res.status(201).json({ success: true, rating, comment });
   });
 
   // Recommended Workers for a Specific Job (6-Factor Deterministic Matching Engine)
@@ -1785,7 +1865,7 @@ export function createApp() {
     const worker = workerProfiles.find((w) => w.userId === user?.id) || workerProfiles[0];
     const workerLoc = worker.currentLocation || worker.homeLocation || { latitude: 12.9716, longitude: 77.5946 };
 
-    const activeJobs = jobs.filter((j) => j.status === JobStatus.PUBLISHED || j.status === JobStatus.OPEN);
+    const activeJobs = jobs.filter((j) => String(j.status) === 'PUBLISHED' || String(j.status) === 'OPEN');
 
     const recommendations = activeJobs.map((j) => {
       const hasSkill = worker.primaryOccupation === j.trade || worker.skills.some((s) => s.skillCode === j.trade);
@@ -1854,7 +1934,7 @@ export function createApp() {
   app.post('/api/v1/jobs/:id/applications', authenticate, (req: Request, res: Response) => {
     const job = jobs.find((j) => j.id === req.params.id);
     if (!job) return res.status(404).json({ error: 'Job not found' });
-    if (job.status !== JobStatus.PUBLISHED && job.status !== JobStatus.OPEN) {
+    if (String(job.status) !== 'PUBLISHED' && String(job.status) !== 'OPEN') {
       return res.status(400).json({ error: `Job is not accepting applications (status: ${job.status})` });
     }
 
@@ -2284,9 +2364,12 @@ export function createApp() {
 
   // Worker Accepts Booking -> Confirms Slot & Increments Filled Headcount
   app.post('/api/v1/bookings/:id/accept', authenticate, async (req: Request, res: Response) => {
+    const authUser = (req as any).user;
+    const isAdmin = isAdminPrincipal(authUser, (req as any).tokenRole);
     if (pgActive) {
-      const result = await acceptBookingTransactionPg(req.params.id);
+      const result = await acceptBookingTransactionPg(req.params.id, authUser.id, isAdmin);
       if (result.status === 'NOT_FOUND') return res.status(404).json({ error: 'Booking not found' });
+      if (result.status === 'FORBIDDEN') return res.status(403).json({ error: 'Only the assigned worker or admin may accept this booking' });
       if (result.status === 'JOB_NOT_FOUND') return res.status(404).json({ error: 'Associated job not found' });
       if (result.status === 'INVALID_STATE') {
         return res.status(400).json({ error: `Cannot confirm booking in state ${result.currentStatus}` });
@@ -2303,6 +2386,9 @@ export function createApp() {
     }
     const booking = bookings.find((b) => b.id === req.params.id);
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    if (!isAdmin && booking.workerId !== authUser.id) {
+      return res.status(403).json({ error: 'Only the assigned worker or admin may accept this booking' });
+    }
     if (!canTransitionBooking(booking.status, BookingStatus.CONFIRMED)) {
       return res.status(400).json({ error: `Cannot confirm booking in state ${booking.status}` });
     }
@@ -2365,23 +2451,32 @@ export function createApp() {
 
   // Decline Booking
   app.post('/api/v1/bookings/:id/decline', authenticate, async (req: Request, res: Response) => {
+    const authUser = (req as any).user;
+    const isAdmin = isAdminPrincipal(authUser, (req as any).tokenRole);
     if (pgActive) {
-      const updated = await declineBookingPg(req.params.id);
-      if (!updated) return res.status(404).json({ error: 'Booking not found' });
-      return res.json(updated);
+      const result = await declineBookingPg(req.params.id, authUser.id, isAdmin);
+      if (result.status === 'NOT_FOUND') return res.status(404).json({ error: 'Booking not found' });
+      if (result.status === 'FORBIDDEN') return res.status(403).json({ error: 'Only booking participants or admin may decline' });
+      return res.json(result.booking);
     }
     const booking = bookings.find((b) => b.id === req.params.id);
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    if (!isAdmin && booking.workerId !== authUser.id && booking.employerId !== authUser.id) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
     booking.status = BookingStatus.REJECTED;
     return res.json(booking);
   });
 
   // Cancel Booking (with Job Rescue Engine triggering)
   app.post('/api/v1/bookings/:id/cancel', authenticate, async (req: Request, res: Response) => {
+    const authUser = (req as any).user;
+    const isAdmin = isAdminPrincipal(authUser, (req as any).tokenRole);
     const { reason = 'Cancelled by party' } = req.body || {};
     if (pgActive) {
-      const result = await cancelBookingTransactionPg(req.params.id, reason);
+      const result = await cancelBookingTransactionPg(req.params.id, authUser.id, reason, isAdmin);
       if (result.status === 'NOT_FOUND') return res.status(404).json({ error: 'Booking not found' });
+      if (result.status === 'FORBIDDEN') return res.status(403).json({ error: 'Forbidden: Only participants or admin may cancel this booking' });
       if (result.status === 'INVALID_STATE') {
         return res.status(400).json({ error: `Cannot cancel booking from ${result.currentStatus}` });
       }
@@ -2398,6 +2493,9 @@ export function createApp() {
     }
     const booking = bookings.find((b) => b.id === req.params.id);
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    if (!isAdmin && booking.workerId !== authUser.id && booking.employerId !== authUser.id) {
+      return res.status(403).json({ error: 'Forbidden: Only participants or admin may cancel this booking' });
+    }
     if (!canTransitionBooking(booking.status, BookingStatus.CANCELLED)) {
       return res.status(400).json({ error: `Cannot cancel booking from ${booking.status}` });
     }
@@ -2443,13 +2541,20 @@ export function createApp() {
   });
 
   app.get('/api/v1/bookings/:id', authenticate, async (req: Request, res: Response) => {
+    const authUser = (req as any).user;
+    const isAdmin = isAdminPrincipal(authUser, (req as any).tokenRole);
     if (pgActive) {
-      const booking = await getBookingByIdPg(req.params.id);
-      if (!booking) return res.status(404).json({ error: 'Booking not found' });
-      return res.json(booking);
+      const result = await getBookingByIdPg(req.params.id, authUser.id, isAdmin);
+      if (!result.ok) {
+        return res.status(result.error === 'FORBIDDEN' ? 403 : 404).json({ error: result.error === 'FORBIDDEN' ? 'Forbidden' : 'Booking not found' });
+      }
+      return res.json(result.booking);
     }
     const booking = bookings.find((b) => b.id === req.params.id);
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    if (!isAdmin && booking.workerId !== authUser.id && booking.employerId !== authUser.id) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
     return res.json(booking);
   });
 
@@ -2460,13 +2565,20 @@ export function createApp() {
   // View Work Agreement
   app.get('/api/v1/agreements/:id', authenticate, async (req: Request, res: Response, next: NextFunction) => {
     if (req.params.id === 'me') return next();
+    const authUser = (req as any).user;
+    const isAdmin = isAdminPrincipal(authUser, (req as any).tokenRole);
     if (pgActive) {
-      const agreement = await getAgreementByIdPg(req.params.id);
-      if (!agreement) return res.status(404).json({ error: 'Agreement not found' });
-      return res.json(agreement);
+      const result = await getAgreementByIdPg(req.params.id, authUser.id, isAdmin);
+      if (!result.ok) {
+        return res.status(result.error === 'FORBIDDEN' ? 403 : 404).json({ error: result.error === 'FORBIDDEN' ? 'Forbidden' : 'Agreement not found' });
+      }
+      return res.json(result.agreement);
     }
     const agreement = workAgreements.find((a) => a.id === req.params.id);
     if (!agreement) return res.status(404).json({ error: 'Agreement not found' });
+    if (!isAdmin && agreement.workerId !== authUser.id && agreement.employerId !== authUser.id) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
     return res.json(agreement);
   });
 
@@ -2484,12 +2596,19 @@ export function createApp() {
   });
 
   app.patch('/api/v1/notifications/:id/read', authenticate, async (req: Request, res: Response) => {
+    const authUser = (req as any).user;
+    const isAdmin = isAdminPrincipal(authUser, (req as any).tokenRole);
     if (pgActive) {
-      const notif = await markNotificationReadPg(req.params.id);
-      return res.json({ success: true, notification: notif });
+      const result = await markNotificationReadPg(req.params.id, authUser.id, isAdmin);
+      if (!result.ok) {
+        return res.status(result.error === 'FORBIDDEN' ? 403 : 404).json({ error: result.error === 'FORBIDDEN' ? 'Forbidden' : 'Notification not found' });
+      }
+      return res.json({ success: true, notification: result.notification });
     }
     const notif = notifications.find((n) => n.id === req.params.id);
-    if (notif) notif.isRead = true;
+    if (!notif) return res.status(404).json({ error: 'Notification not found' });
+    if (!isAdmin && notif.recipientId !== authUser.id) return res.status(403).json({ error: 'Forbidden' });
+    notif.isRead = true;
     return res.json({ success: true, notification: notif });
   });
 
@@ -2575,21 +2694,6 @@ export function createApp() {
     return res.json(assignment);
   });
 
-  app.post('/api/v1/attendance/check-in', authenticate, (req: Request, res: Response) => {
-    const parse = WorksiteAttendanceCheckInSchema.safeParse(req.body);
-    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
-
-    const worksiteLoc = { latitude: 12.9863, longitude: 77.7381 };
-    const check = SandboxRoutingAdapter.isInsideGeofence(parse.data.location, worksiteLoc, 75);
-    if (!check.isInside) {
-      return res.status(400).json({
-        verified: false,
-        error: `Outside worksite geofence perimeter. Distance: ${check.distanceToCenterMeters}m (Max allowed: 75m)`,
-      });
-    }
-    return res.json({ verified: true, checkedInAt: new Date().toISOString(), distanceMeters: check.distanceToCenterMeters });
-  });
-
   // Payments
   app.post('/api/v1/payments/authorize', authenticate, (req: Request, res: Response) => {
     const { assignmentId, amountPaise, idempotencyKey } = req.body;
@@ -2618,44 +2722,121 @@ export function createApp() {
     { name: 'Hebbal', latitude: 13.0358, longitude: 77.5970, address: 'Hebbal Flyover, Bengaluru, Karnataka 560024' },
   ];
 
-  // 1. Geocoding & Reverse Geocoding
-  app.post('/api/v1/locations/geocode', (req: Request, res: Response) => {
+  // 1. Geocoding & Reverse Geocoding (OpenStreetMap Nominatim with rate limiting & offline fallback)
+  app.post('/api/v1/locations/geocode', async (req: Request, res: Response) => {
     const parse = GeocodeQuerySchema.safeParse(req.body);
     if (!parse.success) return res.status(400).json({ error: parse.error.format() });
 
-    const query = parse.data.query.toLowerCase();
+    const rawQuery = parse.data.query.trim();
+    const query = rawQuery.toLowerCase();
+
+    if (process.env.KAAMSETU_SKIP_DOTENV !== 'true') {
+      const rate = await checkRedisRateLimit('osm_nominatim_geocode', 3, 2);
+      if (!rate.allowed) {
+        return res.status(429).json({ error: 'Geocoding rate limit reached. Please wait a second and try again.' });
+      }
+      try {
+        const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&countrycodes=in&q=${encodeURIComponent(rawQuery)}`;
+        const nomRes = await fetch(nomUrl, {
+          headers: { 'User-Agent': 'KaamSetu-Workforce-Platform/1.0 (https://kaamsetu.in)' },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (nomRes.ok) {
+          const items = (await nomRes.json()) as any[];
+          if (Array.isArray(items) && items.length > 0) {
+            return res.json({
+              success: true,
+              provider: 'OPENSTREETMAP_NOMINATIM',
+              results: items.map((item) => ({
+                name: item.name || item.display_name?.split(',')[0] || rawQuery,
+                latitude: Number(parseFloat(item.lat).toFixed(6)),
+                longitude: Number(parseFloat(item.lon).toFixed(6)),
+                address: item.display_name,
+                city: item.address?.city || item.address?.town || item.address?.village || item.address?.state_district || '',
+                state: item.address?.state || '',
+                postalCode: item.address?.postcode || '',
+                confidence: Number(item.importance || 0.85),
+              })),
+            });
+          }
+          return res.json({ success: true, provider: 'OPENSTREETMAP_NOMINATIM', results: [] });
+        }
+      } catch {
+        // Fall through to known landmark match if Nominatim is temporarily unreachable
+      }
+    }
+
     const matches = KNOWN_GEOCODES.filter((g) => g.name.toLowerCase().includes(query) || g.address.toLowerCase().includes(query));
     if (matches.length > 0) {
       return res.json({
         success: true,
-        results: matches.map((m) => ({ ...m, confidence: 0.95 })),
+        provider: 'OFFLINE_GAZETTEER_FALLBACK',
+        results: matches.map((m) => ({ ...m, confidence: 0.9 })),
       });
     }
 
-    // Fallback deterministic geocode around Bengaluru
-    const hash = crypto.createHash('md5').update(query).digest('hex');
-    const offsetLat = (parseInt(hash.substring(0, 4), 16) % 100) / 1000 - 0.05;
-    const offsetLon = (parseInt(hash.substring(4, 8), 16) % 100) / 1000 - 0.05;
-    return res.json({
-      success: true,
-      results: [
-        {
-          name: parse.data.query,
-          latitude: Number((12.9716 + offsetLat).toFixed(6)),
-          longitude: Number((77.6412 + offsetLon).toFixed(6)),
-          address: `${parse.data.query}, Bengaluru, Karnataka`,
-          confidence: 0.75,
-        },
-      ],
+    if (process.env.KAAMSETU_SKIP_DOTENV === 'true') {
+      const hash = crypto.createHash('md5').update(query).digest('hex');
+      const offsetLat = (parseInt(hash.substring(0, 4), 16) % 100) / 1000 - 0.05;
+      const offsetLon = (parseInt(hash.substring(4, 8), 16) % 100) / 1000 - 0.05;
+      return res.json({
+        success: true,
+        provider: 'ISOLATED_TEST_FALLBACK',
+        results: [
+          {
+            name: rawQuery,
+            latitude: Number((12.9716 + offsetLat).toFixed(6)),
+            longitude: Number((77.6412 + offsetLon).toFixed(6)),
+            address: `${rawQuery}, Bengaluru, Karnataka`,
+            confidence: 0.75,
+          },
+        ],
+      });
+    }
+
+    return res.status(503).json({
+      success: false,
+      error: 'Live geocoding is temporarily unavailable. Please click directly on the map or enter coordinates.',
+      results: [],
     });
   });
 
-  app.post('/api/v1/locations/reverse-geocode', (req: Request, res: Response) => {
+  app.post('/api/v1/locations/reverse-geocode', async (req: Request, res: Response) => {
     const parse = ReverseGeocodeQuerySchema.safeParse(req.body);
     if (!parse.success) return res.status(400).json({ error: parse.error.format() });
 
     const { latitude, longitude } = parse.data;
-    // Find closest known landmark
+    if (process.env.KAAMSETU_SKIP_DOTENV !== 'true') {
+      const rate = await checkRedisRateLimit('osm_nominatim_reverse', 3, 2);
+      if (rate.allowed) {
+        try {
+          const revUrl = `https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${encodeURIComponent(String(latitude))}&lon=${encodeURIComponent(String(longitude))}`;
+          const nomRes = await fetch(revUrl, {
+            headers: { 'User-Agent': 'KaamSetu-Workforce-Platform/1.0 (https://kaamsetu.in)' },
+            signal: AbortSignal.timeout(5000),
+          });
+          if (nomRes.ok) {
+            const data = (await nomRes.json()) as any;
+            const addr = data?.address || {};
+            return res.json({
+              success: true,
+              provider: 'OPENSTREETMAP_NOMINATIM',
+              formattedAddress: data?.display_name || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`,
+              locality: addr.suburb || addr.neighbourhood || addr.road || addr.village || addr.town || 'Local Area',
+              city: addr.city || addr.town || addr.state_district || addr.county || '',
+              state: addr.state || '',
+              country: addr.country || 'India',
+              postalCode: addr.postcode || '',
+              latitude,
+              longitude,
+            });
+          }
+        } catch {
+          // Fall back to honest coordinate display below
+        }
+      }
+    }
+
     let closest = KNOWN_GEOCODES[0];
     let minDistance = Infinity;
     for (const g of KNOWN_GEOCODES) {
@@ -2668,63 +2849,131 @@ export function createApp() {
 
     return res.json({
       success: true,
-      formattedAddress: minDistance < 0.03 ? closest.address : `Lat ${latitude.toFixed(4)}, Lon ${longitude.toFixed(4)}, Bengaluru, Karnataka`,
-      locality: closest.name,
-      city: 'Bengaluru',
-      state: 'Karnataka',
+      provider: 'OFFLINE_COORDINATE_FALLBACK',
+      formattedAddress: minDistance < 0.03 ? closest.address : `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`,
+      locality: minDistance < 0.03 ? closest.name : 'Selected Coordinates',
+      city: minDistance < 0.03 ? 'Bengaluru' : '',
+      state: minDistance < 0.03 ? 'Karnataka' : '',
       country: 'India',
-      postalCode: '560001',
+      postalCode: minDistance < 0.03 ? '560001' : '',
       latitude,
       longitude,
     });
   });
 
-  // 2. Multimodal Route Planning
-  app.post('/api/v1/routes/calculate', (req: Request, res: Response) => {
+  // 2. Multimodal Road Route Planning (OSRM + OpenStreetMap with honest offline Haversine fallback)
+  async function calculateOsrmOrFallbackRoute(
+    origin: { latitude: number; longitude: number },
+    destination: { latitude: number; longitude: number },
+    travelMode: TravelMode,
+    considerTraffic: boolean
+  ) {
+    if (process.env.KAAMSETU_SKIP_DOTENV !== 'true') {
+      const profile =
+        travelMode === TravelMode.WALKING
+          ? 'foot'
+          : travelMode === TravelMode.BICYCLE
+          ? 'cycling'
+          : 'driving';
+      const osrmBase = (process.env.OSRM_BASE_URL || 'https://router.project-osrm.org').replace(/\/$/, '');
+      const url = `${osrmBase}/route/v1/${profile}/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson&steps=true`;
+      try {
+        const osrmRes = await fetch(url, { signal: AbortSignal.timeout(5000) });
+        if (osrmRes.ok) {
+          const payload = (await osrmRes.json()) as any;
+          const r = payload?.routes?.[0];
+          if (r) {
+            const coords = Array.isArray(r.geometry?.coordinates)
+              ? r.geometry.coordinates.map(([lon, lat]: [number, number]) => ({ latitude: lat, longitude: lon }))
+              : [origin, destination];
+            const rawSteps = r.legs?.[0]?.steps || [];
+            const steps = rawSteps.map((s: any, idx: number) => ({
+              instruction: s.maneuver?.instruction || `${s.maneuver?.type || 'Continue'}${s.name ? ` onto ${s.name}` : ''}`,
+              distanceMeters: Math.round(Number(s.distance || 0)),
+              durationSeconds: Math.round(Number(s.duration || 0)),
+              maneuver: idx === rawSteps.length - 1 ? ManeuverType.ARRIVE : ManeuverType.CONTINUE,
+              roadName: s.name || undefined,
+            }));
+            return {
+              id: `rt_${Date.now()}`,
+              origin,
+              destination,
+              distanceMeters: Math.round(Number(r.distance || 0)),
+              durationSeconds: Math.round(Number(r.duration || 0)),
+              travelMode,
+              trafficStatus: TrafficStatus.MODERATE,
+              polylineCoordinates: coords,
+              steps,
+              isRoadRoute: true,
+              provider: 'OSRM_OPENSTREETMAP',
+              computedAt: new Date().toISOString(),
+            };
+          }
+        }
+      } catch {
+        // Fall through to offline geodesic fallback cleanly
+      }
+    }
+
+    const fallback = ProductionRoutingAdapter.calculateRoute(origin, destination, travelMode, considerTraffic);
+    return {
+      ...fallback,
+      isRoadRoute: false,
+      provider: 'HAVERSINE_OFFLINE_FALLBACK',
+    };
+  }
+
+  app.post('/api/v1/routes/calculate', async (req: Request, res: Response) => {
     const parse = CalculateRouteSchema.safeParse(req.body);
     if (!parse.success) return res.status(400).json({ error: parse.error.format() });
 
-    const { origin, destination, travelMode, considerTraffic } = parse.data;
-    const route = ProductionRoutingAdapter.calculateRoute(
-      origin,
-      destination,
-      (travelMode as TravelMode) || TravelMode.TWO_WHEELER,
-      Boolean(considerTraffic)
-    );
-    routes.push(route);
+    const origin = { latitude: Number(parse.data.origin.latitude), longitude: Number(parse.data.origin.longitude) };
+    const destination = { latitude: Number(parse.data.destination.latitude), longitude: Number(parse.data.destination.longitude) };
+    const travelMode = (parse.data.travelMode as TravelMode) || TravelMode.TWO_WHEELER;
+    const considerTraffic = Boolean(parse.data.considerTraffic);
+
+    const route = await calculateOsrmOrFallbackRoute(origin, destination, travelMode, considerTraffic);
+    routes.push(route as any);
     return res.json(route);
   });
 
   // 3. Travel Cost & Wage Optimization
-  app.post('/api/v1/routes/estimate', (req: Request, res: Response) => {
+  app.post('/api/v1/routes/estimate', async (req: Request, res: Response) => {
     const { origin, destination, travelMode, wageOfferedPaise } = req.body;
     if (!origin || !destination) {
       return res.status(400).json({ error: 'Origin and destination coordinates required' });
     }
 
     const mode = (travelMode as TravelMode) || TravelMode.TWO_WHEELER;
-    const route = ProductionRoutingAdapter.calculateRoute(origin, destination, mode, false);
+    const route = await calculateOsrmOrFallbackRoute(
+      { latitude: Number(origin.latitude), longitude: Number(origin.longitude) },
+      { latitude: Number(destination.latitude), longitude: Number(destination.longitude) },
+      mode,
+      false
+    );
 
-    // Cost estimation per km in Indian paise
+    // Cost estimation per km in Indian paise (Zero worker commission invariant preserved)
     const distanceKm = route.distanceMeters / 1000;
     let costPerKmPaise = 350; // ₹3.50/km for Two-Wheeler
     if (mode === TravelMode.WALKING || mode === TravelMode.BICYCLE) costPerKmPaise = 0;
     if (mode === TravelMode.AUTO_RICKSHAW) costPerKmPaise = 1500; // ₹15.00/km
-    if (mode === TravelMode.BUS) costPerKmPaise = 120; // ₹1.20/km (~₹25 flat avg)
-    if (mode === TravelMode.METRO) costPerKmPaise = 250; // ₹2.50/km (~₹40 avg)
+    if (mode === TravelMode.BUS) costPerKmPaise = 120; // ₹1.20/km
+    if (mode === TravelMode.METRO) costPerKmPaise = 250; // ₹2.50/km
 
     const estimatedTravelCostPaise = Math.round(distanceKm * costPerKmPaise);
     let netWagePaise = 0;
     if (wageOfferedPaise) {
       const gross = Number(wageOfferedPaise);
-      const platformFee = Math.round(gross * 0.05); // 5% platform fee
-      netWagePaise = Math.max(0, gross - estimatedTravelCostPaise - platformFee);
+      netWagePaise = Math.max(0, gross - estimatedTravelCostPaise);
     }
 
     return res.json({
       distanceMeters: route.distanceMeters,
       durationSeconds: route.durationSeconds,
       travelMode: mode,
+      provider: route.provider,
+      isRoadRoute: route.isRoadRoute,
+      polylineCoordinates: route.polylineCoordinates,
       estimatedTravelCostPaise,
       wageOfferedPaise: wageOfferedPaise || 0,
       netWagePaise,
@@ -2733,8 +2982,29 @@ export function createApp() {
   });
 
   // 4. Start Live GPS Tracking Session
-  app.post('/api/v1/assignments/:id/tracking/start', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/assignments/:id/tracking/start', authenticate, async (req: Request, res: Response) => {
     const user = (req as any).user;
+    const isAdmin = isAdminPrincipal(user, (req as any).tokenRole);
+    const parse = StartTrackingSessionSchema.safeParse({ assignmentId: req.params.id, ...req.body });
+    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
+
+    if (pgActive) {
+      const result = await startTrackingSessionPg({
+        assignmentId: req.params.id,
+        actingUserId: user.id,
+        isAdmin,
+        travelMode: String(parse.data.travelMode || 'TWO_WHEELER'),
+        consentGranted: Boolean(parse.data.consentGranted),
+        estimatedDurationMinutes: parse.data.estimatedDurationMinutes,
+      });
+      if (!result.ok && 'error' in result) {
+        if (result.error === 'NOT_FOUND') return res.status(404).json({ error: 'Assignment not found' });
+        if (result.error === 'FORBIDDEN') return res.status(403).json({ error: 'Only the assigned worker can activate live tracking' });
+        return res.status(400).json({ error: 'Explicit worker consent is required to start live tracking session' });
+      }
+      return res.status(201).json((result as any).session);
+    }
+
     const assignment = assignments.find((a) => a.id === req.params.id);
     if (!assignment) return res.status(404).json({ error: 'Assignment not found' });
 
@@ -2742,9 +3012,6 @@ export function createApp() {
     if (user.id !== assignment.workerId && user.primaryRole !== UserRole.SUPER_ADMIN) {
       return res.status(403).json({ error: 'Only the assigned worker can activate live tracking' });
     }
-
-    const parse = StartTrackingSessionSchema.safeParse({ assignmentId: assignment.id, ...req.body });
-    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
 
     if (!parse.data.consentGranted) {
       return res.status(400).json({ error: 'Explicit worker consent is required to start live tracking session' });
@@ -2793,8 +3060,16 @@ export function createApp() {
   });
 
   // 5. Pause Tracking Session
-  app.post('/api/v1/assignments/:id/tracking/pause', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/assignments/:id/tracking/pause', authenticate, async (req: Request, res: Response) => {
     const user = (req as any).user;
+    const isAdmin = isAdminPrincipal(user, (req as any).tokenRole);
+    if (pgActive) {
+      const result = await updateTrackingStatePg(req.params.id, user.id, isAdmin, 'PAUSED');
+      if (!result.ok) {
+        return res.status(result.error === 'FORBIDDEN' ? 403 : 404).json({ error: result.error === 'FORBIDDEN' ? 'Unauthorized to pause tracking session' : 'Tracking session not found' });
+      }
+      return res.json(result.session);
+    }
     const session = trackingSessions.find((s) => s.assignmentId === req.params.id);
     if (!session) return res.status(404).json({ error: 'Tracking session not found' });
     if (session.workerId !== user.id && user.primaryRole !== UserRole.SUPER_ADMIN) {
@@ -2806,8 +3081,16 @@ export function createApp() {
   });
 
   // 6. Resume Tracking Session
-  app.post('/api/v1/assignments/:id/tracking/resume', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/assignments/:id/tracking/resume', authenticate, async (req: Request, res: Response) => {
     const user = (req as any).user;
+    const isAdmin = isAdminPrincipal(user, (req as any).tokenRole);
+    if (pgActive) {
+      const result = await updateTrackingStatePg(req.params.id, user.id, isAdmin, 'ACTIVE');
+      if (!result.ok) {
+        return res.status(result.error === 'FORBIDDEN' ? 403 : 404).json({ error: result.error === 'FORBIDDEN' ? 'Unauthorized to resume tracking session' : 'Tracking session not found' });
+      }
+      return res.json(result.session);
+    }
     const session = trackingSessions.find((s) => s.assignmentId === req.params.id);
     if (!session) return res.status(404).json({ error: 'Tracking session not found' });
     if (session.workerId !== user.id && user.primaryRole !== UserRole.SUPER_ADMIN) {
@@ -2819,8 +3102,16 @@ export function createApp() {
   });
 
   // 7. Stop Tracking Session (Revokes employer live location access)
-  app.post('/api/v1/assignments/:id/tracking/stop', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/assignments/:id/tracking/stop', authenticate, async (req: Request, res: Response) => {
     const user = (req as any).user;
+    const isAdmin = isAdminPrincipal(user, (req as any).tokenRole);
+    if (pgActive) {
+      const result = await updateTrackingStatePg(req.params.id, user.id, isAdmin, 'STOPPED');
+      if (!result.ok) {
+        return res.status(result.error === 'FORBIDDEN' ? 403 : 404).json({ error: result.error === 'FORBIDDEN' ? 'Unauthorized to stop tracking session' : 'Tracking session not found' });
+      }
+      return res.json({ success: true, message: 'Tracking session stopped and access revoked', session: result.session });
+    }
     const assignment = assignments.find((a) => a.id === req.params.id);
     if (!assignment) return res.status(404).json({ error: 'Assignment not found' });
 
@@ -2836,22 +3127,43 @@ export function createApp() {
   });
 
   // 8. Tracking Session Status
-  app.get('/api/v1/assignments/:id/tracking/status', authenticate, (req: Request, res: Response) => {
+  app.get('/api/v1/assignments/:id/tracking/status', authenticate, async (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const isAdmin = isAdminPrincipal(user, (req as any).tokenRole);
+    if (pgActive) {
+      const result = await getTrackingLocationPg(req.params.id, user.id, isAdmin);
+      if (!result.ok) {
+        return res.status(result.error === 'FORBIDDEN' ? 403 : 404).json({ error: result.error });
+      }
+      return res.json(result.data);
+    }
     const session = trackingSessions.find((s) => s.assignmentId === req.params.id);
     if (!session) return res.status(404).json({ error: 'Tracking session not found' });
     return res.json(session);
   });
 
   // 9. Live Worker Location Query (Strict RBAC Guard: Worker & Assignment Employer Only)
-  app.get('/api/v1/assignments/:id/tracking/location', authenticate, (req: Request, res: Response) => {
+  app.get('/api/v1/assignments/:id/tracking/location', authenticate, async (req: Request, res: Response) => {
     const user = (req as any).user;
+    const isAdmin = isAdminPrincipal(user, (req as any).tokenRole);
+    if (pgActive) {
+      const result = await getTrackingLocationPg(req.params.id, user.id, isAdmin);
+      if (!result.ok) {
+        return res.status(result.error === 'FORBIDDEN' ? 403 : 404).json({
+          error: result.error === 'FORBIDDEN'
+            ? 'Access denied: You are not authorized to view live location for this assignment'
+            : 'Assignment not found',
+        });
+      }
+      return res.json(result.data);
+    }
+
     const assignment = assignments.find((a) => a.id === req.params.id);
     if (!assignment) return res.status(404).json({ error: 'Assignment not found' });
 
     // Authorization: Only assigned worker, hiring employer, or super admin
     const isWorker = user.id === assignment.workerId;
     const isEmployer = user.id === assignment.employerId;
-    const isAdmin = user.primaryRole === UserRole.SUPER_ADMIN;
 
     if (!isWorker && !isEmployer && !isAdmin) {
       return res.status(403).json({ error: 'Access denied: You are not authorized to view live location for this assignment' });
@@ -2877,8 +3189,68 @@ export function createApp() {
   });
 
   // 10. Ingest GPS Telemetry Reading
-  app.post('/api/v1/tracking/:id/telemetry', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/tracking/:id/telemetry', authenticate, async (req: Request, res: Response) => {
     const user = (req as any).user;
+    const isAdmin = isAdminPrincipal(user, (req as any).tokenRole);
+    const bodyLocation = req.body.location || req.body;
+
+    if (pgActive) {
+      const lat = Number(bodyLocation.latitude);
+      const lon = Number(bodyLocation.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+        return res.status(400).json({ error: 'Valid GPS latitude and longitude are required' });
+      }
+      const accuracyMeters = Number(bodyLocation.accuracyMeters ?? 15);
+      const recordedAt = bodyLocation.recordedAt || new Date().toISOString();
+      const rawLoc: LocationPointDto = {
+        latitude: lat,
+        longitude: lon,
+        accuracyMeters,
+        speedMps: bodyLocation.speedMps !== undefined ? Number(bodyLocation.speedMps) : undefined,
+        headingDegrees: bodyLocation.headingDegrees !== undefined ? Number(bodyLocation.headingDegrees) : undefined,
+        altitudeMeters: bodyLocation.altitudeMeters !== undefined ? Number(bodyLocation.altitudeMeters) : undefined,
+        recordedAt,
+      };
+      const qualityCheck = LocationQualityInspector.inspectReading(rawLoc, undefined);
+      if (!qualityCheck.isValid) {
+        return res.status(400).json({ success: false, rejected: true, quality: qualityCheck.quality, error: qualityCheck.reason });
+      }
+
+      const pgRes = await ingestTelemetryPg({
+        sessionOrAssignmentId: req.params.id,
+        actingUserId: user.id,
+        isAdmin,
+        latitude: lat,
+        longitude: lon,
+        accuracyMeters,
+        speedMps: rawLoc.speedMps,
+        headingDegrees: rawLoc.headingDegrees,
+        altitudeMeters: rawLoc.altitudeMeters,
+        sequenceNumber: Number(bodyLocation.sequenceNumber ?? req.body.sequenceNumber ?? 0),
+        recordedAt,
+        deltaMeters: 0,
+      });
+      if (!pgRes.ok && 'error' in pgRes) {
+        if (pgRes.error === 'NOT_FOUND') return res.status(404).json({ error: 'Tracking session not found' });
+        if (pgRes.error === 'FORBIDDEN') return res.status(403).json({ error: 'Unauthorized to post telemetry for this session' });
+        return res.status(400).json({ error: `Cannot record telemetry for ${(pgRes as any).currentStatus} session` });
+      }
+      const okRes = pgRes as { telemetry: any; session: any };
+      return res.json({
+        success: true,
+        quality: okRes.telemetry.quality,
+        lastKnownLocation: {
+          latitude: okRes.telemetry.latitude,
+          longitude: okRes.telemetry.longitude,
+          accuracyMeters: okRes.telemetry.accuracyMeters,
+          speedMps: okRes.telemetry.speedMps,
+          headingDegrees: okRes.telemetry.headingDegrees,
+          recordedAt: okRes.telemetry.recordedAt.toISOString(),
+        },
+        totalDistanceTraveledMeters: okRes.session.totalDistanceTraveledMeters,
+      });
+    }
+
     const session = trackingSessions.find((s) => s.id === req.params.id || s.assignmentId === req.params.id);
     if (!session) return res.status(404).json({ error: 'Tracking session not found' });
 
@@ -2890,7 +3262,6 @@ export function createApp() {
       return res.status(400).json({ error: `Cannot record telemetry for ${session.status} session` });
     }
 
-    const bodyLocation = req.body.location || req.body;
     const rawData = {
       assignmentId: session.assignmentId,
       sessionId: session.id,
@@ -2937,7 +3308,6 @@ export function createApp() {
       speedMps: qualityCheck.speedMpsCalculated ?? rawLocation.speedMps,
       headingDegrees: rawLocation.headingDegrees,
       altitudeMeters: rawLocation.altitudeMeters,
-      batteryLevel: parse.data.batteryLevel,
       recordedAt: rawLocation.recordedAt,
     };
 
@@ -3041,8 +3411,47 @@ export function createApp() {
     });
   });
 
-  // 12. Dynamic ETA Query
-  app.get('/api/v1/assignments/:id/eta', authenticate, (req: Request, res: Response) => {
+  // 12. Dynamic ETA Query (Road OSRM when live GPS telemetry exists)
+  app.get('/api/v1/assignments/:id/eta', authenticate, async (req: Request, res: Response) => {
+    const user = (req as any).user;
+    const isAdmin = isAdminPrincipal(user, (req as any).tokenRole);
+
+    if (pgActive) {
+      const tracking = await getTrackingLocationPg(req.params.id, user.id, isAdmin);
+      if (!tracking.ok) {
+        return res.status(tracking.error === 'FORBIDDEN' ? 403 : 404).json({ error: tracking.error });
+      }
+      if (!tracking.data.active || !tracking.data.location) {
+        return res.json({
+          assignmentId: req.params.id,
+          active: false,
+          locationAvailable: false,
+          remainingDistanceMeters: null,
+          remainingDurationSeconds: null,
+          message: 'Awaiting active GPS telemetry from assigned worker.',
+        });
+      }
+      const route = await calculateOsrmOrFallbackRoute(
+        { latitude: tracking.data.location.latitude, longitude: tracking.data.location.longitude },
+        tracking.data.worksiteLocation,
+        (tracking.data.travelMode as TravelMode) || TravelMode.TWO_WHEELER,
+        true
+      );
+      return res.json({
+        assignmentId: req.params.id,
+        active: true,
+        locationAvailable: true,
+        remainingDistanceMeters: route.distanceMeters,
+        remainingDurationSeconds: route.durationSeconds,
+        estimatedArrivalTime: new Date(Date.now() + route.durationSeconds * 1000).toISOString(),
+        polylineCoordinates: route.polylineCoordinates,
+        provider: route.provider,
+        isRoadRoute: route.isRoadRoute,
+        workerLocation: tracking.data.location,
+        worksiteLocation: tracking.data.worksiteLocation,
+      });
+    }
+
     const assignment = assignments.find((a) => a.id === req.params.id);
     if (!assignment) return res.status(404).json({ error: 'Assignment not found' });
 
@@ -3107,7 +3516,7 @@ export function createApp() {
         metadata: { distanceToCenterMeters: geofence.distanceToCenterMeters },
       });
     }
-    assignment.status = AssignmentStatus.IN_PROGRESS;
+    assignment.status = AssignmentStatus.WORKING;
 
     return res.json({
       verified: true,
@@ -3124,6 +3533,7 @@ export function createApp() {
 
     for (const a of assignments) {
       const worker = workerProfiles.find((w) => w.userId === a.workerId || w.id === a.workerId);
+      const workerUser = users.find((u) => u.id === a.workerId);
       const session = trackingSessions.find((s) => s.assignmentId === a.id);
       const journey = journeys.find((j) => j.assignmentId === a.id);
       const worksite = a.worksite || worksites[0];
@@ -3133,16 +3543,15 @@ export function createApp() {
 
       summaries.push({
         workerId: a.workerId,
-        workerName: worker?.user?.fullName || 'Ramesh Kumar',
-        trade: worker?.primarySkill || SkillCategory.MASON,
+        workerName: workerUser?.fullName || 'Assigned Worker',
+        trade: worker?.primaryOccupation || SkillCategory.MASON,
         assignmentId: a.id,
-        worksiteName: worksite.title,
         journeyState: journey?.state || JourneyState.EN_ROUTE,
-        travelMode: session?.travelMode || TravelMode.TWO_WHEELER,
-        etaMinutes: Math.round(eta.remainingDurationSeconds / 60),
         distanceRemainingMeters: eta.remainingDistanceMeters,
+        etaTimestamp: new Date(Date.now() + eta.remainingDurationSeconds * 1000).toISOString(),
         isDelayed: false,
-        delayMinutes: 0,
+        isInsideGeofence: false,
+        lastUpdate: new Date().toISOString(),
       });
     }
 
@@ -3166,7 +3575,9 @@ export function createApp() {
       parse.data.contactName,
       parse.data.contactPhone,
       parse.data.durationMinutes || 120,
-      parse.data.initialLocation
+      parse.data.initialLocation && typeof parse.data.initialLocation.latitude === 'number' && typeof parse.data.initialLocation.longitude === 'number'
+        ? { latitude: parse.data.initialLocation.latitude, longitude: parse.data.initialLocation.longitude }
+        : undefined
     );
 
     return res.status(201).json({
@@ -3364,7 +3775,7 @@ export function createApp() {
     if (!parse.success) return res.status(400).json({ error: parse.error.format() });
 
     const { query, limit = 10, minDailyWagePaise } = parse.data;
-    const publishedJobs = jobs.filter((j) => j.status === JobStatus.PUBLISHED || j.status === JobStatus.OPEN);
+    const publishedJobs = jobs.filter((j) => String(j.status) === 'PUBLISHED' || String(j.status) === 'OPEN');
 
     const scored = publishedJobs.map((job) => {
       const match = SemanticSearchEngine.scoreMatch(
@@ -3421,7 +3832,7 @@ export function createApp() {
     const passport = DigitalSkillPassportService.getOrCreatePassport(
       user.id,
       user.fullName || 'Kaam Setu Worker',
-      (worker.primarySkill as SkillCategory) || SkillCategory.MASON
+      (worker?.primaryOccupation as SkillCategory) || SkillCategory.MASON
     );
 
     return res.json(passport);
@@ -3453,16 +3864,18 @@ export function createApp() {
 
     const { requiredTrades, totalBudgetPaise } = parse.data;
 
-    // Transform seed workers into candidate pool
-    const candidates = workerProfiles.map((wp, idx) => ({
-      workerId: wp.userId || `worker_${idx}`,
-      workerName: wp.user?.fullName || `Worker ${idx + 1}`,
-      trade: (wp.primarySkill as SkillCategory) || SkillCategory.MASON,
-      dailyRatePaise: wp.dailyRateExpectedPaise || 80000,
-      reliabilityScore: 0.92,
-      distanceKm: 3.5,
-      badgeLevel: 'VERIFIED_PRO',
-    }));
+    const candidates = workerProfiles.map((wp, idx) => {
+      const wpUser = users.find((u) => u.id === wp.userId);
+      return {
+        workerId: wp.userId || `worker_${idx}`,
+        workerName: wpUser?.fullName || `Worker ${idx + 1}`,
+        trade: (wp.primaryOccupation as SkillCategory) || SkillCategory.MASON,
+        dailyRatePaise: wp.dailyRateExpectedPaise || 80000,
+        reliabilityScore: 0.92,
+        distanceKm: 3.5,
+        badgeLevel: 'VERIFIED_PRO',
+      };
+    });
 
     const crew = SmartCrewBuilderEngine.recommendCrew(requiredTrades as any, totalBudgetPaise, candidates);
     return res.json(crew);
@@ -3595,14 +4008,23 @@ export function createApp() {
       city: parse.data.city,
       state: parse.data.state,
       postalCode: parse.data.postalCode,
-      location: parse.data.location,
+      location: {
+        latitude: Number(parse.data.location?.latitude ?? 12.9716),
+        longitude: Number(parse.data.location?.longitude ?? 77.5946),
+      },
       geofenceRadiusMeters: parse.data.geofenceRadiusMeters,
       entranceInstructions: parse.data.entranceInstructions,
       maxWorkforceCapacity: parse.data.maxWorkforceCapacity,
-      operatingHours: parse.data.operatingHours || { open: '08:00', close: '18:00' },
+      operatingHours: {
+        open: parse.data.operatingHours?.open || '08:00',
+        close: parse.data.operatingHours?.close || '18:00',
+      },
       assignedSupervisorIds: [],
       safetyRequirements: parse.data.safetyRequirements,
-      emergencyContact: parse.data.emergencyContact,
+      emergencyContact: {
+        name: parse.data.emergencyContact?.name || 'Site Supervisor',
+        phone: parse.data.emergencyContact?.phone || '+919000000000',
+      },
       status: 'ACTIVE',
     });
 
@@ -3908,49 +4330,6 @@ export function createApp() {
     return res.status(200).json({ success: true, action: verification.action });
   });
 
-  // 3. Digital Attendance: Standard / Geofence Check-In
-  app.post('/api/v1/attendance/check-in', authenticate, (req: Request, res: Response) => {
-    const user = (req as any).user;
-    const parse = CheckInAttendanceSchema.safeParse(req.body);
-    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
-
-    const result = DigitalAttendanceEngine.checkIn({
-      workerId: user.id,
-      workerName: user.fullName || 'Verified Worker',
-      assignmentId: parse.data.assignmentId,
-      shiftId: parse.data.shiftId,
-      worksiteId: parse.data.worksiteId,
-      worksiteName: 'Bengaluru Metro Project',
-      organizationId: 'org_buildcon_01',
-      verificationMethod: parse.data.verificationMethod as any,
-      deviceTimestamp: parse.data.deviceTimestamp,
-    });
-
-    if (!result.success) {
-      return res.status(400).json({ error: result.error });
-    }
-
-    return res.status(201).json(result.session);
-  });
-
-  // 4. Digital Attendance: Check-Out
-  app.post('/api/v1/attendance/check-out', authenticate, (req: Request, res: Response) => {
-    const parse = CheckOutAttendanceSchema.safeParse(req.body);
-    if (!parse.success) return res.status(400).json({ error: parse.error.format() });
-
-    const result = DigitalAttendanceEngine.checkOut(
-      parse.data.sessionId,
-      parse.data.verificationMethod as any,
-      parse.data.deviceTimestamp
-    );
-
-    if (!result.success) {
-      return res.status(400).json({ error: result.error });
-    }
-
-    return res.json(result.session);
-  });
-
   // 5. Smart Break Management: Start & End Breaks
   app.post('/api/v1/attendance/breaks/start', authenticate, (req: Request, res: Response) => {
     const user = (req as any).user;
@@ -4116,7 +4495,7 @@ export function createApp() {
       user.id,
       'ws_blr_01',
       parse.data.completionNotes,
-      parse.data.checklist,
+      (parse.data.checklist || []).map((c) => ({ task: c.task || 'Verified task', completed: Boolean(c.completed) })),
       parse.data.evidencePhotosCount
     );
 
@@ -4357,7 +4736,18 @@ export function createApp() {
         originalLanguage: parse.data.originalLanguage,
         voiceMediaUrl: parse.data.voiceMediaUrl,
         voiceDurationSeconds: parse.data.voiceDurationSeconds,
-        sharedLocation: parse.data.sharedLocation,
+        sharedLocation:
+          parse.data.sharedLocation &&
+          typeof parse.data.sharedLocation.latitude === 'number' &&
+          typeof parse.data.sharedLocation.longitude === 'number'
+            ? {
+                latitude: parse.data.sharedLocation.latitude,
+                longitude: parse.data.sharedLocation.longitude,
+                addressLabel: parse.data.sharedLocation.addressLabel,
+                etaMinutes: parse.data.sharedLocation.etaMinutes,
+                isLive: Boolean(parse.data.sharedLocation.isLive),
+              }
+            : undefined,
         idempotencyKey: parse.data.idempotencyKey,
       });
       return res.status(201).json(msg);
@@ -4367,9 +4757,17 @@ export function createApp() {
   });
 
   // 4. List Messages in Conversation
-  app.get('/api/v1/conversations/:id/messages', authenticate, (req: Request, res: Response) => {
+  app.get('/api/v1/conversations/:id/messages', authenticate, async (req: Request, res: Response) => {
     try {
       const user = (req as any).user;
+      const isAdmin = isAdminPrincipal(user, (req as any).tokenRole);
+      if (pgActive) {
+        const result = await listChatMessagesPg(req.params.id, user.id, isAdmin);
+        if (!result.ok) {
+          return res.status(403).json({ error: 'Forbidden: You are not a participant in this conversation' });
+        }
+        return res.status(200).json({ success: true, count: result.messages.length, messages: result.messages });
+      }
       const messages = RealtimeConversationService.listMessages(req.params.id, user?.id);
       return res.json(messages);
     } catch (err: any) {
@@ -4591,7 +4989,10 @@ export function createApp() {
       workerId: user?.id || 'usr_ramesh_01',
       worksiteId: parse.data.worksiteId,
       checklistVersion: parse.data.checklistVersion,
-      itemsAcknowledged: parse.data.items,
+      itemsAcknowledged: (parse.data.items || []).map((i) => ({
+        itemKey: i.itemKey || 'safety_item',
+        confirmed: Boolean(i.confirmed),
+      })),
       allPpeAvailable: parse.data.allPpeAvailable,
       notes: parse.data.notes,
     });
@@ -4851,13 +5252,13 @@ export function createApp() {
   });
 
   // 5. Superadmin Approval Requests
-  app.get('/api/v1/admin/approval-requests', authenticate, (req: Request, res: Response) => {
+  app.get('/api/v1/admin/approval-requests', authenticate, requireAdmin, (req: Request, res: Response) => {
     const requests = SuperadminCommandService.listApprovalRequests();
     return res.json(requests);
   });
 
   // 6. Superadmin Approval Decision (Four-Eyes Enforcement)
-  app.post('/api/v1/admin/approval-requests/:id/decision', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/admin/approval-requests/:id/decision', authenticate, requireAdmin, (req: Request, res: Response) => {
     const parse = DecisionApprovalRequestSchema.safeParse(req.body);
     if (!parse.success) return res.status(400).json({ error: parse.error.format() });
 
@@ -4876,13 +5277,13 @@ export function createApp() {
   });
 
   // 7. Operational Alerts
-  app.get('/api/v1/admin/alerts', authenticate, (req: Request, res: Response) => {
+  app.get('/api/v1/admin/alerts', authenticate, requireAdmin, (req: Request, res: Response) => {
     const alerts = SuperadminCommandService.listAlerts();
     return res.json(alerts);
   });
 
   // 8. Acknowledge Operational Alert
-  app.post('/api/v1/admin/alerts/:id/acknowledge', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/admin/alerts/:id/acknowledge', authenticate, requireAdmin, (req: Request, res: Response) => {
     const user = (req as any).user;
     try {
       const alert = SuperadminCommandService.acknowledgeAlert(req.params.id, user?.id || 'usr_superadmin_01');
@@ -4893,13 +5294,13 @@ export function createApp() {
   });
 
   // 9. Feature Flags Management
-  app.get('/api/v1/admin/feature-flags', authenticate, (req: Request, res: Response) => {
+  app.get('/api/v1/admin/feature-flags', authenticate, requireAdmin, (req: Request, res: Response) => {
     const flags = SuperadminCommandService.listFeatureFlags();
     return res.json(flags);
   });
 
   // 10. Update Feature Flag
-  app.patch('/api/v1/admin/feature-flags/:key', authenticate, (req: Request, res: Response) => {
+  app.patch('/api/v1/admin/feature-flags/:key', authenticate, requireAdmin, (req: Request, res: Response) => {
     const parse = UpdateFeatureFlagSchema.safeParse(req.body);
     if (!parse.success) return res.status(400).json({ error: parse.error.format() });
 
@@ -4916,7 +5317,7 @@ export function createApp() {
   });
 
   // 11. Provider Health Telemetry
-  app.get('/api/v1/admin/provider-health', (req: Request, res: Response) => {
+  app.get('/api/v1/admin/provider-health', authenticate, requireAdmin, (req: Request, res: Response) => {
     const providers = ProviderHealthService.getProviderStatuses();
     return res.json(providers);
   });
@@ -4926,7 +5327,18 @@ export function createApp() {
     const parse = CreateWorkforcePlanSchema.safeParse(req.body);
     if (!parse.success) return res.status(400).json({ error: parse.error.format() });
 
-    const plan = EnterpriseIntelligenceService.createWorkforcePlan(parse.data);
+    const plan = EnterpriseIntelligenceService.createWorkforcePlan({
+      organizationId: parse.data.organizationId || 'org_default',
+      projectName: parse.data.projectName || 'Workforce Plan',
+      targetStartDate: parse.data.targetStartDate || new Date().toISOString(),
+      targetEndDate: parse.data.targetEndDate || new Date(Date.now() + 7 * 86400000).toISOString(),
+      budgetPaise: Number(parse.data.budgetPaise || 0),
+      requirements: (parse.data.requirements || []).map((r) => ({
+        trade: r.trade || 'GENERAL_HELPER',
+        headcount: Number(r.headcount || 1),
+        skillLevel: r.skillLevel || 'STANDARD',
+      })),
+    });
     return res.status(201).json(plan);
   });
 
@@ -5049,13 +5461,13 @@ export function createApp() {
   });
 
   // 7. List Inbound Leads (Business Ops Command)
-  app.get('/api/v1/business/leads', authenticate, (_req: Request, res: Response) => {
+  app.get('/api/v1/business/leads', authenticate, requireAdmin, (_req: Request, res: Response) => {
     const leads = BusinessOperationsService.listLeads();
     return res.json(leads);
   });
 
   // 8. Update B2B Lead Status
-  app.patch('/api/v1/business/leads/:id/status', authenticate, (req: Request, res: Response) => {
+  app.patch('/api/v1/business/leads/:id/status', authenticate, requireAdmin, (req: Request, res: Response) => {
     const parse = UpdateBusinessLeadStatusSchema.safeParse(req.body);
     if (!parse.success) return res.status(400).json({ error: parse.error.format() });
 
@@ -5071,17 +5483,22 @@ export function createApp() {
   });
 
   // 10. Startup Launch Checklist & Audit State (LAUNCH-004)
-  app.get('/api/v1/launch/audit', authenticate, (_req: Request, res: Response) => {
+  app.get('/api/v1/launch/audit', authenticate, requireAdmin, (_req: Request, res: Response) => {
     const audit = StartupLaunchService.getAuditStatus();
     return res.json(audit);
   });
 
   // 11. Dual-Key (Four-Eyes) Production Launch Sign-Off
-  app.post('/api/v1/launch/audit/sign-off', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/launch/audit/sign-off', authenticate, requireAdmin, (req: Request, res: Response) => {
     const parse = ApproveLaunchAuditSchema.safeParse(req.body);
     if (!parse.success) return res.status(400).json({ error: parse.error.format() });
 
-    const result = StartupLaunchService.approveLaunchAudit(parse.data);
+    const result = StartupLaunchService.approveLaunchAudit({
+      approverRole: parse.data.approverRole || 'OPERATIONS_HEAD',
+      approverName: parse.data.approverName || 'Administrator',
+      confirmationToken: parse.data.confirmationToken || '',
+      decisionNotes: parse.data.decisionNotes || '',
+    });
     if (!result.success) return res.status(400).json({ error: result.error });
     return res.json(result.audit);
   });
@@ -5091,13 +5508,13 @@ export function createApp() {
   // ========================================================
 
   // 12. KaamSetu LaunchOS: Get Centralized Startup Launch State & Checklist
-  app.get('/api/v1/launchos/status', authenticate, (_req: Request, res: Response) => {
+  app.get('/api/v1/launchos/status', authenticate, requireAdmin, (_req: Request, res: Response) => {
     const status = KaamSetuLaunchOS.getLaunchState();
     return res.json(status);
   });
 
   // 13. KaamSetu LaunchOS: Controlled State Transition
-  app.post('/api/v1/launchos/transition', authenticate, (req: Request, res: Response) => {
+  app.post('/api/v1/launchos/transition', authenticate, requireAdmin, (req: Request, res: Response) => {
     const { toState, authorizedBy, reason } = req.body || {};
     if (!toState || !authorizedBy || !reason) {
       return res.status(400).json({ error: 'toState, authorizedBy, and reason are required' });
@@ -5116,15 +5533,23 @@ export function createApp() {
 
   // 15. KaamSetu BusinessOS: Get or Create Subscription
   app.get('/api/v1/businessos/subscriptions/:employerId', authenticate, (req: Request, res: Response) => {
+    const authUser = (req as any).user;
+    if (!isAdminPrincipal(authUser, (req as any).tokenRole) && authUser.id !== req.params.employerId) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
     const sub = KaamSetuBusinessOS.getSubscription(req.params.employerId);
     return res.json(sub);
   });
 
   // 16. KaamSetu BusinessOS: Subscribe to Plan (Sandbox Idempotent)
   app.post('/api/v1/businessos/subscriptions', authenticate, (req: Request, res: Response) => {
+    const authUser = (req as any).user;
     const { employerId, planId, idempotencyKey } = req.body || {};
     if (!employerId || !planId) {
       return res.status(400).json({ error: 'employerId and planId are required' });
+    }
+    if (!isAdminPrincipal(authUser, (req as any).tokenRole) && authUser.id !== employerId) {
+      return res.status(403).json({ error: 'Forbidden' });
     }
 
     const result = KaamSetuBusinessOS.subscribe({ employerId, planId, idempotencyKey });
@@ -5139,7 +5564,7 @@ export function createApp() {
   });
 
   // 18. KaamSetu GrowthOS: Update City Market State
-  app.patch('/api/v1/growthos/markets/:cityCode/status', authenticate, (req: Request, res: Response) => {
+  app.patch('/api/v1/growthos/markets/:cityCode/status', authenticate, requireAdmin, (req: Request, res: Response) => {
     const { status, authorizedBy } = req.body || {};
     if (!status || !authorizedBy) {
       return res.status(400).json({ error: 'status and authorizedBy are required' });
@@ -5151,13 +5576,13 @@ export function createApp() {
   });
 
   // 19. KaamSetu GrowthOS: Growth Attribution & Funnel Metrics
-  app.get('/api/v1/growthos/funnel', authenticate, (_req: Request, res: Response) => {
+  app.get('/api/v1/growthos/funnel', authenticate, requireAdmin, (_req: Request, res: Response) => {
     const funnel = KaamSetuGrowthOS.getGrowthAttributionFunnel();
     return res.json(funnel);
   });
 
   // 20. Founder Intelligence Dashboard
-  app.get('/api/v1/founder/intelligence', authenticate, (_req: Request, res: Response) => {
+  app.get('/api/v1/founder/intelligence', authenticate, requireAdmin, (_req: Request, res: Response) => {
     const metrics = KaamSetuGrowthOS.getFounderIntelligenceMetrics();
     return res.json(metrics);
   });
@@ -5388,6 +5813,55 @@ export function createApp() {
       },
       timestamp: new Date().toISOString(),
     });
+  });
+
+  // 25B. Admin Marketplace, Finance & Governance Directories (PostgreSQL-backed)
+  app.get('/api/v1/admin/jobs', authenticate, requireAdmin, async (_req: Request, res: Response) => {
+    try {
+      if (pgActive) {
+        const list = await listAdminJobsPg();
+        return res.status(200).json({ success: true, count: list.length, jobs: list });
+      }
+      return res.status(200).json({ success: true, count: jobs.length, jobs });
+    } catch (err: any) {
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'Admin jobs error' });
+    }
+  });
+
+  app.get('/api/v1/admin/bookings', authenticate, requireAdmin, async (_req: Request, res: Response) => {
+    try {
+      if (pgActive) {
+        const list = await listAdminBookingsPg();
+        return res.status(200).json({ success: true, count: list.length, bookings: list });
+      }
+      return res.status(200).json({ success: true, count: bookings.length, bookings });
+    } catch (err: any) {
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'Admin bookings error' });
+    }
+  });
+
+  app.get('/api/v1/admin/payments', authenticate, requireAdmin, async (_req: Request, res: Response) => {
+    try {
+      if (pgActive) {
+        const data = await listAdminPaymentsPg();
+        return res.status(200).json({ success: true, ...data });
+      }
+      return res.status(200).json({ success: true, paymentOrders: [], wageObligations: [] });
+    } catch (err: any) {
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'Admin payments error' });
+    }
+  });
+
+  app.get('/api/v1/admin/governance', authenticate, requireAdmin, async (_req: Request, res: Response) => {
+    try {
+      if (pgActive) {
+        const data = await listAdminVerificationsAndDisputesPg();
+        return res.status(200).json({ success: true, ...data });
+      }
+      return res.status(200).json({ success: true, verifications: verificationRequests, disputes: [], sosIncidents: [], reviews: [] });
+    } catch (err: any) {
+      return res.status(isPostgresRequired() ? 503 : 500).json({ error: err.message || 'Admin governance error' });
+    }
   });
 
   // =========================================================================
@@ -5649,9 +6123,14 @@ export function createApp() {
 
   app.get('/api/v1/conversations/:id/messages', authenticate, async (req: Request, res: Response) => {
     try {
+      const user = (req as any).user;
+      const isAdmin = isAdminPrincipal(user, (req as any).tokenRole);
       if (pgActive) {
-        const filtered = await listChatMessagesPg(req.params.id);
-        return res.status(200).json({ success: true, count: filtered.length, messages: filtered });
+        const result = await listChatMessagesPg(req.params.id, user.id, isAdmin);
+        if (!result.ok) {
+          return res.status(403).json({ error: 'Forbidden' });
+        }
+        return res.status(200).json({ success: true, count: result.messages.length, messages: result.messages });
       }
       const fs = await import('fs');
       const path = await import('path');

@@ -10,7 +10,7 @@ class TestAIEngine(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertEqual(data["status"], "UP")
-        self.assertEqual(data["service"], "ai-matching-engine")
+        self.assertEqual(data["service"], "kaam-setu-ai-matching-engine")
 
     def test_candidate_ranking(self):
         payload = {
@@ -63,7 +63,7 @@ class TestAIEngine(unittest.TestCase):
         response = client.post("/v1/copilot/intent", json=payload)
         self.assertEqual(response.status_code, 200)
         intent = response.json()
-        self.assertEqual(intent["detected_trade"], "PAINTING")
+        self.assertEqual(intent["detected_trade"], "PAINTER")
         self.assertIn("Whitefield", intent["detected_location"])
 
 if __name__ == "__main__":

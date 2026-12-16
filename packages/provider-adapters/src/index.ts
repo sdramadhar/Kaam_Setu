@@ -2499,7 +2499,11 @@ export class DynamicQRChallengeService {
     const expiresAt = new Date(Date.now() + validitySeconds * 1000).toISOString();
     
     // HMAC-SHA256 signature for server-side verification
-    const secret = process.env.QR_SIGNING_SECRET || 'KAAM_SETU_INTERNAL_QR_SECRET_2026';
+    const secret = process.env.QR_SIGNING_SECRET || (
+      process.env.NODE_ENV === 'production'
+        ? (() => { throw new Error('SECURITY: QR_SIGNING_SECRET must be configured in production'); })()
+        : 'KAAM_SETU_DEV_QR_SECRET_ONLY'
+    );
     const signature = crypto.createHmac('sha256', secret)
       .update(`${challengeId}:${worksiteId}:${action}:${nonce}:${expiresAt}`)
       .digest('hex');

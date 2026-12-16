@@ -31,7 +31,7 @@ export default function AboutPage() {
             Connecting Skills. Creating Livelihoods.
           </h1>
           <p className="text-lg text-slate-600 mt-3 max-w-2xl mx-auto">
-            काम सेतु / ಕೆಲಸ ಸೇತು is India's dedicated zero-commission workforce platform, engineered to empower daily-wage tradespeople and connect them directly with verified employers.
+            काम सेतु / ಕೆಲಸ ಸೇತು is India&apos;s dedicated zero-commission workforce platform, engineered to empower daily-wage tradespeople and connect them directly with verified employers.
           </p>
         </div>
 

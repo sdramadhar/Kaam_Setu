@@ -16,10 +16,14 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { Button, Badge, Card, EmptyState } from '@/components/ui';
+import { LiveOsmMap } from '@/components/maps/LiveOsmMap';
 
 export default function FindWorkersPage() {
   const [trade, setTrade] = useState('ALL');
-  const [city, setCity] = useState('Bengaluru');
+  const [cityQuery, setCityQuery] = useState('Bengaluru');
+  const [radiusKm, setRadiusKm] = useState('10');
+  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [geoNotice, setGeoNotice] = useState('');
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [workers, setWorkers] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -32,6 +36,11 @@ export default function FindWorkersPage() {
       const queryParams = new URLSearchParams();
       if (trade !== 'ALL') queryParams.append('trade', trade);
       if (verifiedOnly) queryParams.append('verifiedOnly', 'true');
+      if (coords) {
+        queryParams.append('lat', String(coords.latitude));
+        queryParams.append('lon', String(coords.longitude));
+        queryParams.append('radiusKm', radiusKm);
+      }
 
       const res = await fetch(`/api/v1/workers/discover?${queryParams.toString()}`);
       if (!res.ok) {
@@ -49,17 +58,56 @@ export default function FindWorkersPage() {
 
   useEffect(() => {
     fetchWorkers();
-  }, [trade, verifiedOnly]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trade, verifiedOnly, radiusKm, coords]);
+
+  const handleUseMyLocation = () => {
+    if (typeof window === 'undefined' || !('geolocation' in navigator)) {
+      setGeoNotice('Browser GPS is unavailable on this device.');
+      return;
+    }
+    setGeoNotice('Acquiring GPS location...');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+        setGeoNotice(`Filtering near your GPS (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`);
+      },
+      () => setGeoNotice('Location permission denied. Enter an Indian city/locality below or click the map.'),
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
+
+  const handleSearchArea = async () => {
+    if (!cityQuery.trim()) return;
+    setGeoNotice('Resolving area with OpenStreetMap...');
+    try {
+      const res = await fetch('/api/v1/locations/geocode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: cityQuery }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.results?.[0]) {
+        setCoords({ latitude: data.results[0].latitude, longitude: data.results[0].longitude });
+        setGeoNotice(`Centered on ${data.results[0].address || cityQuery}`);
+      } else {
+        setGeoNotice(data?.error || 'Could not resolve area.');
+      }
+    } catch {
+      setGeoNotice('Geocoding service unreachable.');
+    }
+  };
 
   const skillOptions = [
     { code: 'ALL', label: 'All Trades' },
-    { code: 'CARPENTRY', label: 'Carpentry' },
-    { code: 'ELECTRICAL', label: 'Electrical' },
-    { code: 'PLUMBING', label: 'Plumbing' },
-    { code: 'MASONRY', label: 'Masonry' },
-    { code: 'PAINTING', label: 'Painting' },
-    { code: 'CLEANING', label: 'Cleaning & Sanitation' },
-    { code: 'WELDING', label: 'Welding' },
+    { code: 'CARPENTER', label: 'Carpenter' },
+    { code: 'ELECTRICIAN', label: 'Electrician' },
+    { code: 'PLUMBER', label: 'Plumber' },
+    { code: 'MASON', label: 'Mason / Civil' },
+    { code: 'PAINTER', label: 'Painter' },
+    { code: 'CLEANER', label: 'Cleaning & Sanitation' },
+    { code: 'WELDER', label: 'Welder' },
+    { code: 'GENERAL_HELPER', label: 'General Helper' },
   ];
 
   return (
@@ -92,11 +140,31 @@ export default function FindWorkersPage() {
             </select>
           </div>
 
-          <div className="w-full md:w-auto flex items-center gap-2">
-            <div className="flex items-center gap-1.5 px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 bg-slate-50">
-              <MapPin className="w-3.5 h-3.5 text-slate-500" />
-              <span>{city} (30km Radius)</span>
-            </div>
+          <div className="w-full md:w-auto flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={cityQuery}
+              onChange={(e) => setCityQuery(e.target.value)}
+              placeholder="City or locality..."
+              className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 w-40"
+            />
+            <Button variant="outline" size="sm" onClick={handleSearchArea}>
+              Locate
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleUseMyLocation} leftIcon={MapPin}>
+              GPS
+            </Button>
+            <select
+              value={radiusKm}
+              onChange={(e) => setRadiusKm(e.target.value)}
+              className="px-2.5 py-2 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 bg-white"
+            >
+              <option value="1">1 km</option>
+              <option value="3">3 km</option>
+              <option value="5">5 km</option>
+              <option value="10">10 km</option>
+              <option value="25">25 km</option>
+            </select>
             <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -110,6 +178,38 @@ export default function FindWorkersPage() {
               Refresh
             </Button>
           </div>
+        </div>
+
+        {/* OpenStreetMap Interactive Discovery View */}
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-bold text-slate-800">
+              Hyperlocal OpenStreetMap Discovery ({workers.length} matching workers)
+            </span>
+            <span className="text-slate-500">Click map to search an area • Worker pins include 350m privacy jitter</span>
+          </div>
+          {geoNotice && <p className="text-[11px] font-medium text-emerald-800">{geoNotice}</p>}
+          <LiveOsmMap
+            center={coords || { latitude: 12.9716, longitude: 77.5946 }}
+            zoom={12}
+            heightClass="h-64"
+            selectedLocation={coords ? { ...coords, label: `Search Center (${radiusKm}km radius)` } : null}
+            onLocationSelect={(lat, lon) => {
+              setCoords({ latitude: lat, longitude: lon });
+              setGeoNotice(`Map center set to (${lat.toFixed(4)}, ${lon.toFixed(4)})`);
+            }}
+            markers={workers
+              .filter((w) => w.approximateLocation?.latitude && w.approximateLocation?.longitude)
+              .map((w) => ({
+                id: w.id,
+                latitude: w.approximateLocation.latitude,
+                longitude: w.approximateLocation.longitude,
+                label: w.fullName || w.headline || 'Skilled Worker',
+                subtitle: `${w.primaryOccupation} • ₹${((w.dailyRateExpectedPaise || 0) / 100).toFixed(0)}/day`,
+                kind: 'worker' as const,
+                radiusMeters: w.approximateLocation?.privacyJitterMeters || 350,
+              }))}
+          />
         </div>
 
         {/* Directory Results */}

@@ -105,7 +105,7 @@ export class Msg91SmsGateway implements ISmsGateway {
         },
       });
 
-      const data = await response.json().catch(() => ({}));
+      const data = (await response.json().catch(() => ({}))) as Record<string, any>;
 
       if (!response.ok || data.type === 'error') {
         const errorMsg = data.message || `MSG91 gateway error (HTTP ${response.status})`;
@@ -178,7 +178,7 @@ export class TwilioSmsGateway implements ISmsGateway {
         body: bodyParams.toString(),
       });
 
-      const data = await response.json().catch(() => ({}));
+      const data = (await response.json().catch(() => ({}))) as Record<string, any>;
 
       if (!response.ok) {
         const errorMsg = data.message || `Twilio dispatch failed with HTTP ${response.status}`;

@@ -337,6 +337,7 @@ export async function upsertEmployerProfilePg(
 export async function upsertWorkerProfilePg(
   userId: string,
   body: {
+    fullName?: string;
     headline?: string;
     primaryOccupation?: SkillCategory;
     skills?: string[];
@@ -361,6 +362,13 @@ export async function upsertWorkerProfilePg(
       ? body.skills.map((s: any) => (typeof s === 'string' ? s : s.skillCode || String(occ)))
       : [String(occ)];
 
+  if (body.fullName && body.fullName.trim().length >= 2) {
+    await prisma.user.update({
+      where: { id: userId },
+      data: { fullName: body.fullName.trim() },
+    });
+  }
+
   const profile = await prisma.workerProfile.upsert({
     where: { userId },
     update: {
@@ -382,6 +390,9 @@ export async function upsertWorkerProfilePg(
         : {}),
       ...(body.serviceRadiusMeters !== undefined
         ? { serviceRadiusMeters: Number(body.serviceRadiusMeters) }
+        : {}),
+      ...(body.locationConsentGranted !== undefined
+        ? { locationConsentGranted: Boolean(body.locationConsentGranted) }
         : {}),
       ...(lat !== undefined && lng !== undefined
         ? { latitude: lat, longitude: lng, locationConsentGranted: Boolean(body.locationConsentGranted ?? true) }
@@ -506,7 +517,7 @@ export async function discoverWorkersPg(params: {
 
     return {
       workers: matches.map((m) => ({
-        id: m.workerProfileId,
+        id: m.id,
         userId: m.userId,
         fullName: m.fullName,
         headline: m.headline,
@@ -784,9 +795,52 @@ export async function listSavedJobsPg(userId: string) {
   const rows = await prisma.savedJob.findMany({
     where: { userId },
     include: { job: true },
-    orderBy: { savedAt: 'desc' },
+    orderBy: { createdAt: 'desc' },
   });
   return rows.map((r) => mapJobToDto(r.job));
+}
+
+export async function duplicateJobPg(jobId: string, actorId: string) {
+  const prisma = requirePrisma();
+  const source = await prisma.job.findUnique({ where: { id: jobId } });
+  if (!source) return null;
+  const dup = await prisma.job.create({
+    data: {
+      id: `job-dup-${Date.now()}-${crypto.randomInt(100, 999)}`,
+      employerId: actorId,
+      worksiteId: source.worksiteId,
+      title: `${source.title} (Copy)`,
+      trade: source.trade,
+      requiredSkills: source.requiredSkills,
+      description: source.description,
+      employmentType: source.employmentType,
+      urgency: source.urgency,
+      wageType: source.wageType,
+      wageOfferedPaise: source.wageOfferedPaise,
+      overtimePolicy: source.overtimePolicy,
+      paymentTerms: source.paymentTerms,
+      headcountRequired: source.headcountRequired,
+      headcountFilled: 0,
+      startDate: source.startDate,
+      endDate: source.endDate,
+      startTime: source.startTime,
+      estimatedDurationHours: source.estimatedDurationHours,
+      transportProvided: source.transportProvided,
+      foodProvided: source.foodProvided,
+      accommodationProvided: source.accommodationProvided,
+      safetyGearRequired: source.safetyGearRequired,
+      toolsProvided: source.toolsProvided,
+      physicalRequirements: source.physicalRequirements,
+      cancellationNoticeHours: source.cancellationNoticeHours,
+      status: 'DRAFT',
+      addressLine: source.addressLine,
+      city: source.city,
+      landmark: source.landmark,
+      latitude: source.latitude,
+      longitude: source.longitude,
+    },
+  });
+  return mapJobToDto(dup);
 }
 
 export async function createBookingTransactionPg(params: {
@@ -898,11 +952,18 @@ export async function createBookingTransactionPg(params: {
   });
 }
 
-export async function acceptBookingTransactionPg(bookingId: string) {
+export async function acceptBookingTransactionPg(
+  bookingId: string,
+  actingUserId: string,
+  isAdmin: boolean = false
+) {
   const prisma = requirePrisma();
   return prisma.$transaction(async (tx) => {
     const booking = await tx.booking.findUnique({ where: { id: bookingId } });
     if (!booking) return { status: 'NOT_FOUND' as const };
+    if (!isAdmin && booking.workerId !== actingUserId) {
+      return { status: 'FORBIDDEN' as const };
+    }
     if (booking.status !== 'PENDING_WORKER_ACCEPTANCE' && booking.status !== 'REQUESTED') {
       return { status: 'INVALID_STATE' as const, currentStatus: booking.status };
     }
@@ -941,14 +1002,37 @@ export async function acceptBookingTransactionPg(bookingId: string) {
     const newFilled = job.headcountFilled + 1;
     const newJobStatus = newFilled >= job.headcountRequired ? 'FILLED' : 'PARTIALLY_FILLED';
 
+    const assignment = await tx.assignment.create({
+      data: {
+        id: `assign-${Date.now()}-${crypto.randomInt(100, 999)}`,
+        jobId: job.id,
+        workerId: booking.workerId,
+        employerId: booking.employerId,
+        status: 'ACCEPTED',
+        agreedWagePaise: booking.agreedWagePaise,
+        trackingConsentGranted: false,
+      },
+    });
+
     const confirmedBooking = await tx.booking.update({
       where: { id: bookingId },
-      data: { status: 'CONFIRMED', confirmedAt: new Date() },
+      data: { status: 'CONFIRMED', confirmedAt: new Date(), assignmentId: assignment.id },
     });
 
     await tx.job.update({
       where: { id: job.id },
       data: { headcountFilled: newFilled, status: newJobStatus as any },
+    });
+
+    await tx.notification.create({
+      data: {
+        recipientId: booking.employerId,
+        type: 'BOOKING_CONFIRMED',
+        title: 'Booking Accepted by Worker',
+        message: `Worker accepted "${job.title}". Work Agreement and assignment #${assignment.id.slice(0, 8)} are now active.`,
+        metadata: { bookingId: booking.id, assignmentId: assignment.id },
+        isRead: false,
+      },
     });
 
     const [workerUser, employerUser] = await Promise.all([
@@ -1005,28 +1089,42 @@ export async function acceptBookingTransactionPg(bookingId: string) {
   });
 }
 
-export async function declineBookingPg(bookingId: string) {
+export async function declineBookingPg(bookingId: string, actingUserId: string, isAdmin: boolean = false) {
   const prisma = requirePrisma();
   const existing = await prisma.booking.findUnique({ where: { id: bookingId } });
-  if (!existing) return null;
+  if (!existing) return { status: 'NOT_FOUND' as const };
+  if (!isAdmin && existing.workerId !== actingUserId && existing.employerId !== actingUserId) {
+    return { status: 'FORBIDDEN' as const };
+  }
   const updated = await prisma.booking.update({
     where: { id: bookingId },
     data: { status: 'REJECTED' },
   });
   return {
-    ...updated,
-    slotStartTime: updated.slotStartTime.toISOString(),
-    slotEndTime: updated.slotEndTime.toISOString(),
-    expiresAt: updated.expiresAt.toISOString(),
-    createdAt: updated.createdAt.toISOString(),
+    status: 'OK' as const,
+    booking: {
+      ...updated,
+      slotStartTime: updated.slotStartTime.toISOString(),
+      slotEndTime: updated.slotEndTime.toISOString(),
+      expiresAt: updated.expiresAt.toISOString(),
+      createdAt: updated.createdAt.toISOString(),
+    },
   };
 }
 
-export async function cancelBookingTransactionPg(bookingId: string, reason: string) {
+export async function cancelBookingTransactionPg(
+  bookingId: string,
+  actingUserId: string,
+  reason: string,
+  isAdmin: boolean = false
+) {
   const prisma = requirePrisma();
   return prisma.$transaction(async (tx) => {
     const existing = await tx.booking.findUnique({ where: { id: bookingId } });
     if (!existing) return { status: 'NOT_FOUND' as const };
+    if (!isAdmin && existing.workerId !== actingUserId && existing.employerId !== actingUserId) {
+      return { status: 'FORBIDDEN' as const };
+    }
     if (existing.status === 'CANCELLED' || existing.status === 'REJECTED') {
       return { status: 'INVALID_STATE' as const, currentStatus: existing.status };
     }
@@ -1081,10 +1179,22 @@ export async function listBookingsForUserPg(userId: string) {
   const prisma = requirePrisma();
   const rows = await prisma.booking.findMany({
     where: { OR: [{ workerId: userId }, { employerId: userId }] },
+    include: {
+      job: { select: { id: true, title: true, trade: true, addressLine: true, city: true, latitude: true, longitude: true } },
+      worker: { select: { id: true, fullName: true } },
+      employer: { select: { id: true, fullName: true } },
+    },
     orderBy: { createdAt: 'desc' },
   });
   return rows.map((b) => ({
     ...b,
+    title: b.job?.title,
+    trade: b.job?.trade,
+    worksiteAddress: b.job?.addressLine,
+    city: b.job?.city,
+    worksiteLocation: b.job ? { latitude: b.job.latitude, longitude: b.job.longitude } : undefined,
+    workerName: b.worker?.fullName,
+    employerName: b.employer?.fullName,
     slotStartTime: b.slotStartTime.toISOString(),
     slotEndTime: b.slotEndTime.toISOString(),
     expiresAt: b.expiresAt.toISOString(),
@@ -1094,24 +1204,47 @@ export async function listBookingsForUserPg(userId: string) {
   }));
 }
 
-export async function getBookingByIdPg(bookingId: string) {
+export async function getBookingByIdPg(bookingId: string, actingUserId?: string, isAdmin: boolean = false) {
   const prisma = requirePrisma();
-  const b = await prisma.booking.findUnique({ where: { id: bookingId } });
-  if (!b) return null;
+  const b = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    include: {
+      job: { select: { id: true, title: true, trade: true, addressLine: true, city: true, latitude: true, longitude: true } },
+      worker: { select: { id: true, fullName: true } },
+      employer: { select: { id: true, fullName: true } },
+    },
+  });
+  if (!b) return { ok: false as const, error: 'NOT_FOUND' as const };
+  if (actingUserId && !isAdmin && b.workerId !== actingUserId && b.employerId !== actingUserId) {
+    return { ok: false as const, error: 'FORBIDDEN' as const };
+  }
   return {
-    ...b,
-    slotStartTime: b.slotStartTime.toISOString(),
-    slotEndTime: b.slotEndTime.toISOString(),
-    expiresAt: b.expiresAt.toISOString(),
-    confirmedAt: b.confirmedAt?.toISOString(),
-    cancelledAt: b.cancelledAt?.toISOString(),
-    createdAt: b.createdAt.toISOString(),
+    ok: true as const,
+    booking: {
+      ...b,
+      title: b.job?.title,
+      trade: b.job?.trade,
+      worksiteLocation: b.job ? { latitude: b.job.latitude, longitude: b.job.longitude } : undefined,
+      workerName: b.worker?.fullName,
+      employerName: b.employer?.fullName,
+      slotStartTime: b.slotStartTime.toISOString(),
+      slotEndTime: b.slotEndTime.toISOString(),
+      expiresAt: b.expiresAt.toISOString(),
+      confirmedAt: b.confirmedAt?.toISOString(),
+      cancelledAt: b.cancelledAt?.toISOString(),
+      createdAt: b.createdAt.toISOString(),
+    },
   };
 }
 
-export async function getAgreementByIdPg(id: string) {
+export async function getAgreementByIdPg(id: string, actingUserId?: string, isAdmin: boolean = false) {
   const prisma = requirePrisma();
-  return prisma.workAgreement.findUnique({ where: { id } });
+  const agreement = await prisma.workAgreement.findUnique({ where: { id } });
+  if (!agreement) return { ok: false as const, error: 'NOT_FOUND' as const };
+  if (actingUserId && !isAdmin && agreement.workerId !== actingUserId && agreement.employerId !== actingUserId) {
+    return { ok: false as const, error: 'FORBIDDEN' as const };
+  }
+  return { ok: true as const, agreement };
 }
 
 export async function listAgreementsForUserPg(userId: string, isAdmin: boolean) {
@@ -1165,9 +1298,15 @@ export async function listNotificationsPg(userId: string) {
   return rows.map((n) => ({ ...n, createdAt: n.createdAt.toISOString() }));
 }
 
-export async function markNotificationReadPg(id: string) {
+export async function markNotificationReadPg(id: string, actingUserId: string, isAdmin: boolean = false) {
   const prisma = requirePrisma();
-  return prisma.notification.update({ where: { id }, data: { isRead: true } }).catch(() => null);
+  const notif = await prisma.notification.findUnique({ where: { id } });
+  if (!notif) return { ok: false as const, error: 'NOT_FOUND' as const };
+  if (!isAdmin && notif.recipientId !== actingUserId) {
+    return { ok: false as const, error: 'FORBIDDEN' as const };
+  }
+  const updated = await prisma.notification.update({ where: { id }, data: { isRead: true } });
+  return { ok: true as const, notification: updated };
 }
 
 export async function markAllNotificationsReadPg(userId: string) {
@@ -1349,21 +1488,48 @@ export async function createChatMessagePg(params: {
   });
 }
 
-export async function listChatMessagesPg(conversationId: string) {
+export async function listChatMessagesPg(conversationId: string, actingUserId: string, isAdmin: boolean = false) {
   const prisma = requirePrisma();
+  if (conversationId === 'conv-general') {
+    const rows = await prisma.chatMessage.findMany({
+      where: isAdmin ? undefined : { senderUserId: actingUserId },
+      orderBy: { createdAt: 'asc' },
+      take: 200,
+    });
+    return {
+      ok: true as const,
+      messages: rows.map((m) => ({
+        id: m.id,
+        conversationId: m.conversationId,
+        senderId: m.senderUserId,
+        senderName: m.senderName,
+        text: m.textContent || '',
+        timestamp: m.createdAt.toISOString(),
+        delivered: true,
+      })),
+    };
+  }
+
+  const conv = await prisma.conversation.findUnique({ where: { id: conversationId } });
+  if (conv && !isAdmin && conv.participantUserIds.length > 0 && !conv.participantUserIds.includes(actingUserId)) {
+    return { ok: false as const, error: 'FORBIDDEN' as const };
+  }
   const rows = await prisma.chatMessage.findMany({
-    where: conversationId === 'conv-general' ? undefined : { conversationId },
+    where: { conversationId },
     orderBy: { createdAt: 'asc' },
   });
-  return rows.map((m) => ({
-    id: m.id,
-    conversationId: m.conversationId,
-    senderId: m.senderUserId,
-    senderName: m.senderName,
-    text: m.textContent || '',
-    timestamp: m.createdAt.toISOString(),
-    delivered: true,
-  }));
+  return {
+    ok: true as const,
+    messages: rows.map((m) => ({
+      id: m.id,
+      conversationId: m.conversationId,
+      senderId: m.senderUserId,
+      senderName: m.senderName,
+      text: m.textContent || '',
+      timestamp: m.createdAt.toISOString(),
+      delivered: true,
+    })),
+  };
 }
 
 export async function triggerSosIncidentPg(params: {
@@ -1542,4 +1708,485 @@ export async function listAdminAuditLogsPg() {
     reason: (l.metadata as any)?.reason || '',
     timestamp: l.createdAt.toISOString(),
   }));
+}
+
+export async function getWorkerPublicProfilePg(workerOrUserId: string) {
+  const prisma = requirePrisma();
+  const profile = await prisma.workerProfile.findFirst({
+    where: { OR: [{ id: workerOrUserId }, { userId: workerOrUserId }] },
+    include: { user: { select: { id: true, fullName: true, preferredLanguage: true, isActive: true, isSuspended: true } } },
+  });
+  if (!profile || !profile.user.isActive || profile.user.isSuspended) return null;
+
+  const reviews = await prisma.auditLog.findMany({
+    where: { entityType: 'WorkerReview', entityId: profile.userId },
+    orderBy: { createdAt: 'desc' },
+    take: 20,
+  });
+
+  const hasCoords = typeof profile.latitude === 'number' && typeof profile.longitude === 'number';
+  return {
+    id: profile.id,
+    userId: profile.userId,
+    fullName: profile.user.fullName,
+    headline: profile.headline,
+    primaryOccupation: profile.primaryOccupation,
+    skills: profile.skillCodes.length > 0 ? profile.skillCodes : [profile.primaryOccupation],
+    experienceYears: Number(profile.experienceYears || 0),
+    dailyRateExpectedPaise: profile.dailyRateExpectedPaise,
+    hourlyRateExpectedPaise: profile.hourlyRateExpectedPaise,
+    serviceRadiusMeters: profile.serviceRadiusMeters,
+    availabilityStatus: profile.availabilityStatus,
+    verificationStatus: profile.verificationStatus,
+    verifiedBadge: profile.verifiedBadge,
+    averageRating: Number(profile.averageRating || 0),
+    totalReviewsCount: profile.totalReviewsCount,
+    completedJobsCount: profile.completedJobsCount,
+    approximateLocation: hasCoords
+      ? applyPrivacyLocationJitter(profile.userId, profile.latitude!, profile.longitude!)
+      : undefined,
+    reviews: reviews.map((r) => ({
+      id: r.id,
+      rating: Number((r.metadata as any)?.rating || 5),
+      comment: String((r.metadata as any)?.comment || ''),
+      reviewerName: String((r.metadata as any)?.reviewerName || 'Verified Employer'),
+      bookingId: (r.metadata as any)?.bookingId || null,
+      createdAt: r.createdAt.toISOString(),
+    })),
+  };
+}
+
+export async function submitWorkerReviewPg(params: {
+  employerId: string;
+  employerName: string;
+  workerOrUserId: string;
+  bookingId?: string;
+  rating: number;
+  comment: string;
+}) {
+  const prisma = requirePrisma();
+  const profile = await prisma.workerProfile.findFirst({
+    where: { OR: [{ id: params.workerOrUserId }, { userId: params.workerOrUserId }] },
+  });
+  if (!profile) return { ok: false as const, error: 'NOT_FOUND' as const };
+
+  return prisma.$transaction(async (tx) => {
+    const newCount = profile.totalReviewsCount + 1;
+    const prevSum = Number(profile.averageRating || 0) * profile.totalReviewsCount;
+    const nextAvg = Number(((prevSum + params.rating) / newCount).toFixed(2));
+
+    await tx.workerProfile.update({
+      where: { id: profile.id },
+      data: {
+        totalReviewsCount: newCount,
+        averageRating: nextAvg,
+      },
+    });
+
+    const reviewLog = await tx.auditLog.create({
+      data: {
+        userId: params.employerId,
+        action: 'WORKER_REVIEW_SUBMITTED',
+        entityType: 'WorkerReview',
+        entityId: profile.userId,
+        metadata: {
+          rating: params.rating,
+          comment: params.comment,
+          reviewerName: params.employerName,
+          bookingId: params.bookingId || null,
+          moderatedStatus: 'APPROVED',
+        },
+      },
+    });
+
+    return {
+      ok: true as const,
+      averageRating: nextAvg,
+      totalReviewsCount: newCount,
+      review: {
+        id: reviewLog.id,
+        rating: params.rating,
+        comment: params.comment,
+        reviewerName: params.employerName,
+        createdAt: reviewLog.createdAt.toISOString(),
+      },
+    };
+  });
+}
+
+// =========================================================================
+// STAGE 11 REMEDIATION: POSTGRESQL LIVE TRACKING & JOURNEY PERSISTENCE
+// =========================================================================
+
+export async function getAssignmentByIdPg(assignmentId: string) {
+  const prisma = requirePrisma();
+  return prisma.assignment.findUnique({
+    where: { id: assignmentId },
+    include: {
+      job: {
+        include: { worksite: true },
+      },
+      worker: { select: { id: true, fullName: true } },
+      employer: { select: { id: true, fullName: true } },
+    },
+  });
+}
+
+export async function startTrackingSessionPg(params: {
+  assignmentId: string;
+  actingUserId: string;
+  isAdmin: boolean;
+  travelMode: string;
+  consentGranted: boolean;
+  estimatedDurationMinutes?: number;
+}) {
+  const prisma = requirePrisma();
+  const assignment = await prisma.assignment.findUnique({
+    where: { id: params.assignmentId },
+    include: { job: true },
+  });
+  if (!assignment) return { ok: false as const, error: 'NOT_FOUND' as const };
+  if (!params.isAdmin && assignment.workerId !== params.actingUserId) {
+    return { ok: false as const, error: 'FORBIDDEN' as const };
+  }
+  if (!params.consentGranted) {
+    return { ok: false as const, error: 'CONSENT_REQUIRED' as const };
+  }
+
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + (params.estimatedDurationMinutes || 120) * 60 * 1000);
+
+  return prisma.$transaction(async (tx) => {
+    await tx.assignment.update({
+      where: { id: assignment.id },
+      data: { trackingConsentGranted: true, status: 'EN_ROUTE', startedAt: assignment.startedAt || now },
+    });
+
+    const existing = await tx.trackingSession.findFirst({
+      where: { assignmentId: assignment.id },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const session = existing
+      ? await tx.trackingSession.update({
+          where: { id: existing.id },
+          data: {
+            status: 'ACTIVE',
+            travelMode: (params.travelMode || 'TWO_WHEELER') as any,
+            consentGranted: true,
+            startedAt: now,
+            expiresAt,
+            stoppedAt: null,
+          },
+        })
+      : await tx.trackingSession.create({
+          data: {
+            assignmentId: assignment.id,
+            workerId: assignment.workerId,
+            employerId: assignment.employerId,
+            status: 'ACTIVE',
+            travelMode: (params.travelMode || 'TWO_WHEELER') as any,
+            consentGranted: true,
+            startedAt: now,
+            expiresAt,
+            totalDistanceTraveledMeters: 0,
+          },
+        });
+
+    await tx.journey.upsert({
+      where: { assignmentId: assignment.id },
+      update: { state: 'EN_ROUTE', startedAt: now },
+      create: {
+        assignmentId: assignment.id,
+        workerId: assignment.workerId,
+        worksiteId: assignment.job.worksiteId || 'ws-default',
+        state: 'EN_ROUTE',
+        travelMode: (params.travelMode || 'TWO_WHEELER') as any,
+        originLatitude: assignment.job.latitude,
+        originLongitude: assignment.job.longitude,
+        destinationLatitude: assignment.job.latitude,
+        destinationLongitude: assignment.job.longitude,
+        distanceMeters: 0,
+        durationSeconds: 0,
+        startedAt: now,
+      },
+    });
+
+    return { ok: true as const, session };
+  });
+}
+
+export async function updateTrackingStatePg(
+  assignmentId: string,
+  actingUserId: string,
+  isAdmin: boolean,
+  targetStatus: 'PAUSED' | 'ACTIVE' | 'STOPPED'
+) {
+  const prisma = requirePrisma();
+  const session = await prisma.trackingSession.findFirst({
+    where: { assignmentId },
+    orderBy: { createdAt: 'desc' },
+  });
+  if (!session) return { ok: false as const, error: 'NOT_FOUND' as const };
+  const canModify =
+    isAdmin ||
+    session.workerId === actingUserId ||
+    (targetStatus === 'STOPPED' && session.employerId === actingUserId);
+  if (!canModify) return { ok: false as const, error: 'FORBIDDEN' as const };
+
+  const now = new Date();
+  const updated = await prisma.$transaction(async (tx) => {
+    const s = await tx.trackingSession.update({
+      where: { id: session.id },
+      data: {
+        status: targetStatus,
+        ...(targetStatus === 'PAUSED' ? { pausedAt: now } : {}),
+        ...(targetStatus === 'ACTIVE' ? { resumedAt: now } : {}),
+        ...(targetStatus === 'STOPPED' ? { stoppedAt: now, consentGranted: false } : {}),
+      },
+    });
+    if (targetStatus === 'STOPPED') {
+      await tx.assignment.update({
+        where: { id: assignmentId },
+        data: { trackingConsentGranted: false },
+      });
+    }
+    return s;
+  });
+
+  return { ok: true as const, session: updated };
+}
+
+export async function ingestTelemetryPg(params: {
+  sessionOrAssignmentId: string;
+  actingUserId: string;
+  isAdmin: boolean;
+  latitude: number;
+  longitude: number;
+  accuracyMeters: number;
+  speedMps?: number;
+  headingDegrees?: number;
+  altitudeMeters?: number;
+  sequenceNumber?: number;
+  recordedAt: string;
+  deltaMeters: number;
+}) {
+  const prisma = requirePrisma();
+  const session = await prisma.trackingSession.findFirst({
+    where: { OR: [{ id: params.sessionOrAssignmentId }, { assignmentId: params.sessionOrAssignmentId }] },
+    orderBy: { createdAt: 'desc' },
+  });
+  if (!session) return { ok: false as const, error: 'NOT_FOUND' as const };
+  if (!params.isAdmin && session.workerId !== params.actingUserId) {
+    return { ok: false as const, error: 'FORBIDDEN' as const };
+  }
+  if (session.status !== 'ACTIVE' || !session.consentGranted) {
+    return { ok: false as const, error: 'SESSION_INACTIVE' as const, currentStatus: session.status };
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const prevLatest = await tx.locationTelemetry.findFirst({
+      where: { sessionId: session.id },
+      orderBy: { recordedAt: 'desc' },
+    });
+
+    const telemetry = await tx.locationTelemetry.create({
+      data: {
+        sessionId: session.id,
+        latitude: params.latitude,
+        longitude: params.longitude,
+        accuracyMeters: params.accuracyMeters,
+        speedMps: params.speedMps ?? null,
+        headingDegrees: params.headingDegrees ?? null,
+        altitudeMeters: params.altitudeMeters ?? null,
+        sequenceNumber: params.sequenceNumber ?? 0,
+        quality: params.accuracyMeters > 120 ? 'LOW' : 'HIGH',
+        recordedAt: new Date(params.recordedAt),
+      },
+    });
+
+    const updatedSession = await tx.trackingSession.update({
+      where: { id: session.id },
+      data: {
+        totalDistanceTraveledMeters: session.totalDistanceTraveledMeters + Math.max(0, Math.round(params.deltaMeters)),
+      },
+    });
+
+    return {
+      ok: true as const,
+      session: updatedSession,
+      prevLatest,
+      telemetry,
+    };
+  });
+}
+
+export async function getTrackingLocationPg(assignmentId: string, actingUserId: string, isAdmin: boolean) {
+  const prisma = requirePrisma();
+  const assignment = await prisma.assignment.findUnique({
+    where: { id: assignmentId },
+    include: { job: true, worker: { select: { id: true, fullName: true } } },
+  });
+  if (!assignment) return { ok: false as const, error: 'NOT_FOUND' as const };
+  if (!isAdmin && assignment.workerId !== actingUserId && assignment.employerId !== actingUserId) {
+    return { ok: false as const, error: 'FORBIDDEN' as const };
+  }
+
+  const session = await prisma.trackingSession.findFirst({
+    where: { assignmentId },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  if (!session || session.status !== 'ACTIVE' || !session.consentGranted) {
+    return {
+      ok: true as const,
+      data: {
+        active: false,
+        consentGranted: false,
+        location: null,
+        worksiteLocation: { latitude: assignment.job.latitude, longitude: assignment.job.longitude },
+        message: 'Tracking session is not currently active or consent has been revoked',
+      },
+    };
+  }
+
+  const latest = await prisma.locationTelemetry.findFirst({
+    where: { sessionId: session.id },
+    orderBy: { recordedAt: 'desc' },
+  });
+
+  const ageSeconds = latest ? Math.max(0, Math.round((Date.now() - latest.recordedAt.getTime()) / 1000)) : null;
+  const isStale = ageSeconds !== null ? ageSeconds > 120 : false;
+
+  return {
+    ok: true as const,
+    data: {
+      active: true,
+      consentGranted: session.consentGranted,
+      workerName: assignment.worker?.fullName || 'Assigned Worker',
+      travelMode: session.travelMode,
+      worksiteLocation: { latitude: assignment.job.latitude, longitude: assignment.job.longitude },
+      location: latest
+        ? {
+            latitude: latest.latitude,
+            longitude: latest.longitude,
+            accuracyMeters: latest.accuracyMeters,
+            speedMps: latest.speedMps,
+            headingDegrees: latest.headingDegrees,
+            recordedAt: latest.recordedAt.toISOString(),
+            ageSeconds,
+            isStale,
+          }
+        : null,
+      totalDistanceTraveledMeters: session.totalDistanceTraveledMeters,
+      startedAt: session.startedAt.toISOString(),
+      expiresAt: session.expiresAt.toISOString(),
+    },
+  };
+}
+
+// =========================================================================
+// STAGE 11 REMEDIATION: ADMIN JOBS, BOOKINGS, FINANCE, VERIFICATIONS & DISPUTES
+// =========================================================================
+
+export async function listAdminJobsPg() {
+  const prisma = requirePrisma();
+  const rows = await prisma.job.findMany({
+    include: { employer: { select: { id: true, fullName: true } } },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+  });
+  return rows.map((j) => ({ ...mapJobToDto(j), employerName: j.employer?.fullName }));
+}
+
+export async function listAdminBookingsPg() {
+  const prisma = requirePrisma();
+  const rows = await prisma.booking.findMany({
+    include: {
+      job: { select: { title: true, trade: true, city: true } },
+      worker: { select: { fullName: true } },
+      employer: { select: { fullName: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+  });
+  return rows.map((b) => ({
+    id: b.id,
+    jobId: b.jobId,
+    jobTitle: b.job?.title,
+    trade: b.job?.trade,
+    city: b.job?.city,
+    workerId: b.workerId,
+    workerName: b.worker?.fullName,
+    employerId: b.employerId,
+    employerName: b.employer?.fullName,
+    status: b.status,
+    agreedWagePaise: b.agreedWagePaise,
+    assignmentId: b.assignmentId,
+    slotStartTime: b.slotStartTime.toISOString(),
+    createdAt: b.createdAt.toISOString(),
+  }));
+}
+
+export async function listAdminPaymentsPg() {
+  const prisma = requirePrisma();
+  const [orders, confirmedBookings] = await Promise.all([
+    prisma.paymentOrder.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }),
+    prisma.booking.findMany({
+      where: { status: 'CONFIRMED' },
+      include: { worker: { select: { fullName: true } }, employer: { select: { fullName: true } }, job: { select: { title: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    }),
+  ]);
+  return {
+    paymentOrders: orders.map((o) => ({
+      ...o,
+      createdAt: o.createdAt.toISOString(),
+      expiresAt: o.expiresAt.toISOString(),
+    })),
+    wageObligations: confirmedBookings.map((b) => ({
+      bookingId: b.id,
+      jobTitle: b.job?.title,
+      workerName: b.worker?.fullName,
+      employerName: b.employer?.fullName,
+      agreedWagePaise: b.agreedWagePaise,
+      commissionDeductionPaise: 0,
+      status: b.status,
+      createdAt: b.createdAt.toISOString(),
+    })),
+  };
+}
+
+export async function listAdminVerificationsAndDisputesPg() {
+  const prisma = requirePrisma();
+  const [verifications, disputes, sosIncidents, reviews] = await Promise.all([
+    prisma.verificationRequest.findMany({
+      include: { user: { select: { fullName: true, primaryRole: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    }),
+    prisma.attendanceDispute.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }),
+    prisma.emergencyIncident.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }),
+    prisma.auditLog.findMany({ where: { entityType: 'WorkerReview' }, orderBy: { createdAt: 'desc' }, take: 100 }),
+  ]);
+  return {
+    verifications: verifications.map((v) => ({
+      ...v,
+      fullName: v.user?.fullName,
+      role: v.user?.primaryRole,
+      createdAt: v.createdAt.toISOString(),
+    })),
+    disputes: disputes.map((d) => ({ ...d, createdAt: d.createdAt.toISOString() })),
+    sosIncidents: sosIncidents.map((s) => ({ ...s, createdAt: s.createdAt.toISOString() })),
+    reviews: reviews.map((r) => ({
+      id: r.id,
+      workerUserId: r.entityId,
+      rating: (r.metadata as any)?.rating,
+      comment: (r.metadata as any)?.comment,
+      reviewerName: (r.metadata as any)?.reviewerName,
+      moderatedStatus: (r.metadata as any)?.moderatedStatus || 'APPROVED',
+      createdAt: r.createdAt.toISOString(),
+    })),
+  };
 }

@@ -32,7 +32,7 @@ export default function PrivacyPage() {
           <section className="space-y-3">
             <h2 className="text-xl font-bold text-slate-900">2. Identity & Verification Data</h2>
             <p className="text-slate-600 leading-relaxed text-sm">
-              Worker identity documents (Aadhaar, Skill Certificates) and phone numbers are encrypted at rest using industry-standard AES-256-GCM. Verification metadata is accessible solely to authorized administrators and verified contracting employers for compliance.
+              Worker identity verification metadata and personal phone numbers are protected using salted PBKDF2 password hashing for administrative credentials, SHA-256 hashed OTP and session tokens, strict role-based API access controls, and database access isolation.
             </p>
           </section>
 

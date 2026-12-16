@@ -9,6 +9,10 @@ build/
 backups/
 *.dump
 *.sql
+!packages/database/prisma/migrations/**/*.sql
+packages/database/data/administrators.json
+packages/database/data/test_*.json
+packages/database/data/undefined.json
 .DS_Store
 Thumbs.db
 coverage/

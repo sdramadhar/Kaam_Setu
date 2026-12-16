@@ -10,6 +10,7 @@ import { clearAccountOfflineData, loadOfflineDraft, saveOfflineDraft } from '@/l
 import { enqueueSyncOperation } from '@/lib/sync-engine';
 import { usePwa } from '@/components/pwa/PwaProvider';
 import { CustomerMobileBottomNav } from '@/components/navigation/MobilePortalNav';
+import { LiveOsmMap } from '@/components/maps/LiveOsmMap';
 
 export default function CustomerDashboardPage() {
   const router = useRouter();
@@ -22,7 +23,9 @@ export default function CustomerDashboardPage() {
   const [jobTitle, setJobTitle] = useState('');
   const [trade, setTrade] = useState('CARPENTER');
   const [rate, setRate] = useState('850');
+  const [worksiteCoords, setWorksiteCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [postMessage, setPostMessage] = useState('');
+  const [escrowNotice, setEscrowNotice] = useState('');
   const { isOnline, isBackendReachable } = usePwa();
 
   useEffect(() => {
@@ -92,8 +95,20 @@ export default function CustomerDashboardPage() {
     setPostMessage('Work order draft saved locally to IndexedDB.');
   };
 
+  const handleCaptureWorksiteGps = () => {
+    if (typeof window === 'undefined' || !('geolocation' in navigator)) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => setWorksiteCoords({ latitude: Number(pos.coords.latitude.toFixed(6)), longitude: Number(pos.coords.longitude.toFixed(6)) }),
+      () => {}
+    );
+  };
+
   const handleCreateJob = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!worksiteCoords) {
+      setPostMessage('Please select your worksite location on the OpenStreetMap map or click Use GPS before dispatching.');
+      return;
+    }
     setIsPosting(true);
     setPostMessage('');
     const wagePaise = Math.max(40000, Math.round((Number(rate) || 850) * 100));
@@ -103,8 +118,8 @@ export default function CustomerDashboardPage() {
       description: `${jobTitle} (${trade}) — Daily Wage Work Order`,
       trade,
       wageOfferedPaise: wagePaise,
-      worksiteAddress: profile?.worksiteAddress || 'Bengaluru Worksite',
-      worksiteLocation: { latitude: 12.9716, longitude: 77.5946 },
+      worksiteAddress: profile?.worksiteAddress || `${profile?.city || 'Bengaluru'} Worksite`,
+      worksiteLocation: worksiteCoords,
       startDate: new Date().toISOString().slice(0, 10),
       startTime: '08:30',
     };
@@ -147,6 +162,24 @@ export default function CustomerDashboardPage() {
       localStorage.removeItem('kaamsetu_customer_profile');
     }
     router.push('/customer/login');
+  };
+
+  const handleCreateSandboxEscrowOrder = async () => {
+    setEscrowNotice('');
+    try {
+      const targetBooking = activeBookings.find((b) => b.status === 'CONFIRMED') || activeBookings[0];
+      const order = await apiFetch<any>('/api/v1/payments/orders', {
+        method: 'POST',
+        body: {
+          bookingId: targetBooking?.id || undefined,
+          amountPaise: targetBooking?.agreedWagePaise || 85000,
+          idempotencyKey: `escrow_${Date.now()}`,
+        },
+      });
+      setEscrowNotice(`Sandbox Payment Order created (${order.id || 'ORDER_CREATED'} • Mode: SANDBOX). Real UPI/Razorpay settlement requires live gateway keys.`);
+    } catch (err: any) {
+      setEscrowNotice(extractApiErrorMessage(err?.details || err?.message || err, err?.status));
+    }
   };
 
   return (
@@ -233,10 +266,12 @@ export default function CustomerDashboardPage() {
           </Card>
           <Card className="p-4 bg-white border-slate-200">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs text-slate-500 font-medium">Escrow Held</span>
+              <span className="text-xs text-slate-500 font-medium">Confirmed Wage Obligations</span>
               <CreditCard className="w-4 h-4 text-emerald-600" />
             </div>
-            <div className="text-2xl font-black text-slate-900">₹0.00</div>
+            <div className="text-2xl font-black text-slate-900">
+              ₹{(activeBookings.filter((b) => b.status === 'CONFIRMED').reduce((sum, b) => sum + Number(b.agreedWagePaise || 0), 0) / 100).toFixed(2)}
+            </div>
             <p className="text-xs text-slate-400 mt-1">Secured in integer paise</p>
           </Card>
           <Card className="p-4 bg-white border-slate-200">
@@ -252,7 +287,7 @@ export default function CustomerDashboardPage() {
               <span className="text-xs text-slate-500 font-medium">Assigned Crew</span>
               <Users className="w-4 h-4 text-amber-600" />
             </div>
-            <div className="text-2xl font-black text-slate-900">0</div>
+            <div className="text-2xl font-black text-slate-900">{activeBookings.filter((b) => b.status === 'CONFIRMED').length}</div>
             <p className="text-xs text-slate-400 mt-1">Zero demo worker records</p>
           </Card>
         </div>
@@ -402,6 +437,26 @@ export default function CustomerDashboardPage() {
                 </div>
               </div>
 
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-bold text-slate-700">Worksite Pin (OpenStreetMap)</label>
+                  <button
+                    type="button"
+                    onClick={handleCaptureWorksiteGps}
+                    className="text-xs font-bold text-blue-700 hover:underline"
+                  >
+                    Use Current GPS
+                  </button>
+                </div>
+                <LiveOsmMap
+                  center={worksiteCoords || { latitude: 12.9716, longitude: 77.5946 }}
+                  zoom={12}
+                  heightClass="h-44"
+                  selectedLocation={worksiteCoords ? { ...worksiteCoords, label: 'Worksite Pin' } : null}
+                  onLocationSelect={(lat, lon) => setWorksiteCoords({ latitude: lat, longitude: lon })}
+                />
+              </div>
+
               <div className="p-3 bg-blue-50 rounded-lg border border-blue-100 text-xs text-blue-900">
                 <strong>Zero-Commission Wage Guarantee:</strong> Wages are calculated in integer Indian paise with zero worker commission deduction.
               </div>
@@ -460,10 +515,19 @@ export default function CustomerDashboardPage() {
                 <span className="text-xs text-slate-500">Secured Escrow Balance</span>
                 <div className="text-2xl font-black text-slate-900">₹0.00</div>
               </div>
-              <button className="px-4 py-2 bg-emerald-800 text-white text-xs font-bold rounded-lg hover:bg-emerald-900 transition-colors">
-                + Load Escrow via Sandbox/UPI
+              <button
+                type="button"
+                onClick={handleCreateSandboxEscrowOrder}
+                className="px-4 py-2 bg-emerald-800 text-white text-xs font-bold rounded-lg hover:bg-emerald-900 transition-colors"
+              >
+                + Create Sandbox Escrow Order
               </button>
             </div>
+            {escrowNotice && (
+              <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-900">
+                {escrowNotice}
+              </div>
+            )}
             <p className="text-xs text-slate-500">
               All transactions are recorded in atomic integer paise (₹1 = 100 paise) preventing floating point drift.
             </p>

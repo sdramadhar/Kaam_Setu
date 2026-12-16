@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Button, Input, SkillChip, Card } from '@/components/ui';
 import { apiFetch, extractApiErrorMessage } from '@/lib/api-client';
+import { LiveOsmMap } from '@/components/maps/LiveOsmMap';
 
 export default function WorkerOnboardingPage() {
   const router = useRouter();
@@ -27,26 +28,62 @@ export default function WorkerOnboardingPage() {
   // Form State
   const [fullName, setFullName] = useState('');
   const [language, setLanguage] = useState('en');
-  const [selectedSkills, setSelectedSkills] = useState<string[]>(['CARPENTRY']);
+  const [selectedSkills, setSelectedSkills] = useState<string[]>(['CARPENTER']);
   const [experienceYears, setExperienceYears] = useState('3');
   const [workType, setWorkType] = useState('FULL_DAY');
   const [dailyWage, setDailyWage] = useState('950');
   const [city, setCity] = useState('Bengaluru');
-  const [locality, setLocality] = useState('Whitefield / Kadugodi');
+  const [locality, setLocality] = useState('Whitefield');
   const [serviceRadiusKm, setServiceRadiusKm] = useState('15');
   const [availabilityStatus, setAvailabilityStatus] = useState('AVAILABLE');
   const [discoverabilityConsent, setDiscoverabilityConsent] = useState(true);
+  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [geoStatus, setGeoStatus] = useState('Use GPS or click the OpenStreetMap pin to set your service area.');
 
   const availableSkills = [
-    { code: 'CARPENTRY', label: 'Carpentry (बढ़ई / ಬಡಗಿ)' },
-    { code: 'ELECTRICAL', label: 'Electrical (इलेक्ट्रिशियन)' },
-    { code: 'PLUMBING', label: 'Plumbing (नलसाज / ಪ್ಲಂಬರ್)' },
-    { code: 'MASONRY', label: 'Masonry / Civil (राजमिस्त्री)' },
-    { code: 'PAINTING', label: 'Painting (रंगाई / ಪೇಂಟಿಂಗ್)' },
-    { code: 'CLEANING', label: 'Cleaning (सफाई कर्मी)' },
-    { code: 'WELDING', label: 'Welding (वेल्डिंग)' },
-    { code: 'GENERAL', label: 'General Labour (मजदूरी)' },
+    { code: 'CARPENTER', label: 'Carpenter (बढ़ई / ಬಡಗಿ)' },
+    { code: 'ELECTRICIAN', label: 'Electrician (इलेक्ट्रिशियन)' },
+    { code: 'PLUMBER', label: 'Plumber (नलसाज / ಪ್ಲಂಬರ್)' },
+    { code: 'MASON', label: 'Masonry / Civil (राजमिस्त्री)' },
+    { code: 'PAINTER', label: 'Painting (रंगाई / ಪೇಂಟಿಂಗ್)' },
+    { code: 'CLEANER', label: 'Cleaning (सफाई कर्मी)' },
+    { code: 'WELDER', label: 'Welding (वेल्डिंग)' },
+    { code: 'GENERAL_HELPER', label: 'General Helper (मजदूरी)' },
   ];
+
+  const handleCaptureGps = () => {
+    if (typeof window === 'undefined' || !('geolocation' in navigator)) {
+      setGeoStatus('Browser GPS unsupported; enter locality or click on map.');
+      return;
+    }
+    setGeoStatus('Requesting GPS location...');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setCoords({ latitude: Number(pos.coords.latitude.toFixed(6)), longitude: Number(pos.coords.longitude.toFixed(6)) });
+        setGeoStatus(`GPS captured (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`);
+      },
+      () => setGeoStatus('Location permission denied. Click "Lookup Coordinates" or click on the map below.'),
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
+
+  const handleLookupArea = async () => {
+    setGeoStatus('Resolving locality coordinates via OpenStreetMap...');
+    try {
+      const res = await apiFetch<any>('/api/v1/locations/geocode', {
+        method: 'POST',
+        body: { query: `${locality}, ${city}, India` },
+      });
+      if (res?.results?.[0]) {
+        setCoords({ latitude: res.results[0].latitude, longitude: res.results[0].longitude });
+        setGeoStatus(`Resolved: ${res.results[0].address || `${locality}, ${city}`}`);
+      } else {
+        setGeoStatus('Area not found. Click directly on the map to set your service area.');
+      }
+    } catch {
+      setGeoStatus('Geocoding unavailable right now. Click directly on the map below.');
+    }
+  };
 
   const toggleSkill = (code: string) => {
     if (selectedSkills.includes(code)) {
@@ -63,7 +100,8 @@ export default function WorkerOnboardingPage() {
     setErrorMessage('');
 
     try {
-      const payload = {
+      const payload: Record<string, any> = {
+        ...(fullName.trim() ? { fullName: fullName.trim() } : {}),
         headline: `${selectedSkills[0]} Specialist (${experienceYears}+ Years)`,
         primaryOccupation: selectedSkills[0],
         skills: selectedSkills.map((s) => ({ skillCode: s, proficiency: 'EXPERT' })),
@@ -72,7 +110,8 @@ export default function WorkerOnboardingPage() {
         hourlyRateExpectedPaise: Math.round((Number(dailyWage) * 100) / 8),
         availabilityStatus,
         serviceRadiusMeters: Number(serviceRadiusKm) * 1000,
-        currentLocation: { latitude: 12.9716, longitude: 77.5946 },
+        locationConsentGranted: discoverabilityConsent,
+        ...(coords ? { currentLocation: coords } : {}),
       };
 
       await apiFetch('/api/v1/workers/me/profile', {
@@ -248,6 +287,28 @@ export default function WorkerOnboardingPage() {
                 value={locality}
                 onChange={(e) => setLocality(e.target.value)}
               />
+
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={handleCaptureGps}>
+                    Use Browser GPS
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={handleLookupArea}>
+                    Lookup Area Coordinates
+                  </Button>
+                </div>
+                <p className="text-[11px] text-slate-500">{geoStatus}</p>
+                <LiveOsmMap
+                  center={coords || { latitude: 12.9716, longitude: 77.5946 }}
+                  zoom={12}
+                  heightClass="h-48"
+                  selectedLocation={coords ? { ...coords, label: `${locality}, ${city}` } : null}
+                  onLocationSelect={(lat, lon) => {
+                    setCoords({ latitude: lat, longitude: lon });
+                    setGeoStatus(`Selected coordinates: ${lat.toFixed(4)}, ${lon.toFixed(4)}`);
+                  }}
+                />
+              </div>
 
               <div className="space-y-1.5 text-left">
                 <label className="block text-xs font-bold text-slate-700">Travel Radius</label>

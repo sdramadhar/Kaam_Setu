@@ -60,19 +60,34 @@ const createdUserIds = [];
 const createdJobIds = [];
 const createdBookingIds = [];
 const createdAgreementIds = [];
+const createdAssignmentIds = [];
 const createdWorksiteIds = [];
-const testPhones = ['9000088101', '9000088102'];
+const testPhones = ['9000088101', '9000088102', '9000088103'];
 
 describe('Kaam Setu — Stage 11 PostgreSQL + PostGIS + Redis Integration', () => {
   after(async () => {
     try {
       const prisma = getPrismaClient();
       if (prisma) {
+        if (createdAssignmentIds.length > 0) {
+          await prisma.locationTelemetry.deleteMany({
+            where: { session: { assignmentId: { in: createdAssignmentIds } } },
+          }).catch(() => {});
+          await prisma.trackingSession.deleteMany({
+            where: { assignmentId: { in: createdAssignmentIds } },
+          }).catch(() => {});
+          await prisma.journey.deleteMany({
+            where: { assignmentId: { in: createdAssignmentIds } },
+          }).catch(() => {});
+        }
         if (createdAgreementIds.length > 0) {
           await prisma.workAgreement.deleteMany({ where: { id: { in: createdAgreementIds } } }).catch(() => {});
         }
         if (createdBookingIds.length > 0) {
           await prisma.booking.deleteMany({ where: { id: { in: createdBookingIds } } }).catch(() => {});
+        }
+        if (createdAssignmentIds.length > 0) {
+          await prisma.assignment.deleteMany({ where: { id: { in: createdAssignmentIds } } }).catch(() => {});
         }
         if (createdJobIds.length > 0) {
           await prisma.jobActivityLog.deleteMany({ where: { jobId: { in: createdJobIds } } }).catch(() => {});
@@ -82,6 +97,10 @@ describe('Kaam Setu — Stage 11 PostgreSQL + PostGIS + Redis Integration', () =
           await prisma.worksite.deleteMany({ where: { id: { in: createdWorksiteIds } } }).catch(() => {});
         }
         if (createdUserIds.length > 0) {
+          await prisma.auditLog.deleteMany({
+            where: { OR: [{ userId: { in: createdUserIds } }, { entityId: { in: createdUserIds } }] },
+          }).catch(() => {});
+          await prisma.attendanceSession.deleteMany({ where: { workerId: { in: createdUserIds } } }).catch(() => {});
           await prisma.notification.deleteMany({ where: { recipientId: { in: createdUserIds } } }).catch(() => {});
           await prisma.userConsent.deleteMany({ where: { userId: { in: createdUserIds } } }).catch(() => {});
           await prisma.employerProfile.deleteMany({ where: { userId: { in: createdUserIds } } }).catch(() => {});
@@ -291,7 +310,7 @@ describe('Kaam Setu — Stage 11 PostgreSQL + PostGIS + Redis Integration', () =
       assert.equal(replayRes.status, 200);
       assert.equal(replayRes.data.idempotentReplay, true);
 
-      // Worker accepts booking -> creates WorkAgreement & increments headcountFilled to 1
+      // Worker accepts booking -> creates WorkAgreement, Assignment & increments headcountFilled to 1
       const acceptRes = await requestJson(
         srv1.port,
         'POST',
@@ -301,13 +320,129 @@ describe('Kaam Setu — Stage 11 PostgreSQL + PostGIS + Redis Integration', () =
       );
       assert.equal(acceptRes.status, 200);
       assert.equal(acceptRes.data.booking.status, 'CONFIRMED');
+      const assignmentId = acceptRes.data.booking.assignmentId;
+      assert.ok(assignmentId, 'Booking confirmation should create an Assignment ID');
+      createdAssignmentIds.push(assignmentId);
       if (acceptRes.data.agreement?.id) createdAgreementIds.push(acceptRes.data.agreement.id);
 
-      // RBAC test: Ordinary worker cannot access admin metrics
-      const rbacFail = await requestJson(srv1.port, 'GET', '/api/v1/admin/metrics/overview', null, {
-        Authorization: `Bearer ${wrkToken}`,
+      // Attendance Check-In without spoofed workerId works cleanly (no 403)
+      const checkInRes = await requestJson(
+        srv1.port,
+        'POST',
+        '/api/v1/attendance/check-in',
+        { assignmentId, latitude: 12.972, longitude: 77.641 },
+        { Authorization: `Bearer ${wrkToken}` }
+      );
+      assert.equal(checkInRes.status, 201);
+
+      // Register unrelated 3rd user to test IDOR protection across bookings, agreements, and live tracking
+      const intruderOtpReq = await requestJson(srv1.port, 'POST', '/api/v1/auth/otp/request', {
+        phoneNumber: testPhones[2],
+        purpose: 'REGISTER',
       });
-      assert.equal(rbacFail.status, 403);
+      assert.equal(intruderOtpReq.status, 200);
+      const intruderOtp = capturedOtps.pop();
+      const intruderVerify = await requestJson(srv1.port, 'POST', '/api/v1/auth/otp/verify', {
+        challengeId: intruderOtpReq.data.challengeId,
+        phoneNumber: testPhones[2],
+        otpCode: intruderOtp,
+        purpose: 'REGISTER',
+        role: 'EMPLOYER',
+        employerType: 'INDIVIDUAL',
+        fullName: 'Stage11 Intruder User',
+      });
+      assert.equal(intruderVerify.status, 200);
+      const intruderToken = intruderVerify.data.tokens.accessToken;
+      createdUserIds.push(intruderVerify.data.user.id);
+
+      // IDOR checks -> must return 403
+      const idorBooking = await requestJson(srv1.port, 'GET', `/api/v1/bookings/${bookingRes.data.id}`, null, {
+        Authorization: `Bearer ${intruderToken}`,
+      });
+      assert.equal(idorBooking.status, 403);
+      if (acceptRes.data.agreement?.id) {
+        const idorAgr = await requestJson(srv1.port, 'GET', `/api/v1/agreements/${acceptRes.data.agreement.id}`, null, {
+          Authorization: `Bearer ${intruderToken}`,
+        });
+        assert.equal(idorAgr.status, 403);
+      }
+      const idorTracking = await requestJson(srv1.port, 'GET', `/api/v1/assignments/${assignmentId}/tracking/location`, null, {
+        Authorization: `Bearer ${intruderToken}`,
+      });
+      assert.equal(idorTracking.status, 403);
+
+      // Live GPS Consent Tracking lifecycle -> Start -> Telemetry -> Employer Read -> Stop/Revoke
+      const trkStart = await requestJson(
+        srv1.port,
+        'POST',
+        `/api/v1/assignments/${assignmentId}/tracking/start`,
+        { consentGranted: true, travelMode: 'TWO_WHEELER' },
+        { Authorization: `Bearer ${wrkToken}` }
+      );
+      assert.equal(trkStart.status, 201);
+      const telemetryRes = await requestJson(
+        srv1.port,
+        'POST',
+        `/api/v1/tracking/${assignmentId}/telemetry`,
+        { latitude: 12.975, longitude: 77.64, accuracyMeters: 12, recordedAt: new Date().toISOString() },
+        { Authorization: `Bearer ${wrkToken}` }
+      );
+      assert.equal(telemetryRes.status, 200);
+      const empReadTracking = await requestJson(
+        srv1.port,
+        'GET',
+        `/api/v1/assignments/${assignmentId}/tracking/location`,
+        null,
+        { Authorization: `Bearer ${empToken}` }
+      );
+      assert.equal(empReadTracking.status, 200);
+      assert.equal(empReadTracking.data.active, true);
+      assert.equal(empReadTracking.data.location.latitude, 12.975);
+
+      const trkStop = await requestJson(
+        srv1.port,
+        'POST',
+        `/api/v1/assignments/${assignmentId}/tracking/stop`,
+        {},
+        { Authorization: `Bearer ${wrkToken}` }
+      );
+      assert.equal(trkStop.status, 200);
+      const afterStop = await requestJson(
+        srv1.port,
+        'GET',
+        `/api/v1/assignments/${assignmentId}/tracking/location`,
+        null,
+        { Authorization: `Bearer ${empToken}` }
+      );
+      assert.equal(afterStop.status, 200);
+      assert.equal(afterStop.data.active, false);
+      assert.equal(afterStop.data.location, null);
+
+      // Employer submits review -> public worker profile reflects review
+      const revSubmit = await requestJson(
+        srv1.port,
+        'POST',
+        `/api/v1/workers/${wrkUserId}/reviews`,
+        { bookingId: bookingRes.data.id, rating: 5, comment: 'Punctual and clean woodwork.' },
+        { Authorization: `Bearer ${empToken}` }
+      );
+      assert.equal(revSubmit.status, 201);
+      const pubWorkerRes = await requestJson(srv1.port, 'GET', `/api/v1/workers/${wrkUserId}`);
+      assert.equal(pubWorkerRes.status, 200);
+      assert.equal(pubWorkerRes.data.worker.totalReviewsCount, 1);
+      assert.equal(pubWorkerRes.data.worker.averageRating, 5);
+
+      // RBAC checks: Ordinary worker cannot access admin or founder routes
+      const rbacChecks = await Promise.all([
+        requestJson(srv1.port, 'GET', '/api/v1/admin/metrics/overview', null, { Authorization: `Bearer ${wrkToken}` }),
+        requestJson(srv1.port, 'GET', '/api/v1/admin/alerts', null, { Authorization: `Bearer ${wrkToken}` }),
+        requestJson(srv1.port, 'GET', '/api/v1/admin/feature-flags', null, { Authorization: `Bearer ${wrkToken}` }),
+        requestJson(srv1.port, 'GET', '/api/v1/founder/intelligence', null, { Authorization: `Bearer ${wrkToken}` }),
+        requestJson(srv1.port, 'GET', '/api/v1/admin/jobs', null, { Authorization: `Bearer ${wrkToken}` }),
+      ]);
+      for (const r of rbacChecks) {
+        assert.equal(r.status, 403);
+      }
 
       // 7. SIMULATE SERVER RESTART: Destroy srv1, instantiate brand-new app2, verify Postgres + Redis session survival!
       await stopTempServer(srv1.server);

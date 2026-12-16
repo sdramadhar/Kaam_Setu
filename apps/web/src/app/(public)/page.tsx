@@ -130,16 +130,40 @@ export default function PublicHomePage() {
         <section className="bg-gradient-to-b from-emerald-50/70 via-slate-50 to-white px-4 lg:px-8 pt-16 pb-20 max-w-6xl mx-auto text-center">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-100/90 text-emerald-950 text-xs font-bold mb-6 border border-emerald-200">
             <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
-            <span>Connecting Skills. Creating Livelihoods.</span>
+            <span>
+              {selectedLanguage === 'HI'
+                ? 'कौशल को जोड़ना। आजीविका का निर्माण।'
+                : selectedLanguage === 'KN'
+                  ? 'ಕೌಶಲ್ಯಗಳನ್ನು ಬೆಸೆಯುವುದು. ಜೀವನೋಪಾಯವನ್ನು ಸೃಷ್ಟಿಸುವುದು.'
+                  : 'Connecting Skills. Creating Livelihoods.'}
+            </span>
           </div>
 
           <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-slate-900 tracking-tight max-w-4xl mx-auto leading-tight">
-            Fair Livelihoods for Workers. <br />
-            <span className="text-emerald-800">Verified Skilled Workforce for You.</span>
+            {selectedLanguage === 'HI' ? (
+              <>
+                श्रमिकों के लिए उचित आजीविका। <br />
+                <span className="text-emerald-800">आपके लिए सत्यापित कुशल कार्यबल।</span>
+              </>
+            ) : selectedLanguage === 'KN' ? (
+              <>
+                ಕಾರ್ಮಿಕರಿಗೆ ನ್ಯಾಯಯುತ ಜೀವನೋಪಾಯ. <br />
+                <span className="text-emerald-800">ನಿಮಗಾಗಿ ಪರಿಶೀಲಿಸಿದ ಕುಶಲ ಕಾರ್ಯಪಡೆ.</span>
+              </>
+            ) : (
+              <>
+                Fair Livelihoods for Workers. <br />
+                <span className="text-emerald-800">Verified Skilled Workforce for You.</span>
+              </>
+            )}
           </h1>
 
           <p className="mt-5 text-base sm:text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
-            India's dedicated hyperlocal employment ecosystem. Zero commissions deducted from tradespeople, guaranteed tamper-proof attendance, and deterministic escrow payouts.
+            {selectedLanguage === 'HI'
+              ? 'भारत का समर्पित स्थानीय रोजगार पारिस्थितिकी तंत्र। श्रमिकों से 0% कमीशन, जीपीएस आधारित उपस्थिति और सुरक्षित डिजिटल भुगतान।'
+              : selectedLanguage === 'KN'
+                ? 'ಭಾರತದ ಸ್ಥಳೀಯ ಉದ್ಯೋಗ ವೇದಿಕೆ. ಕಾರ್ಮಿಕರಿಂದ ಶೂನ್ಯ ಕಮಿಷನ್, ಜಿಪಿಎಸ್ ಹಾಜರಾತಿ ಮತ್ತು ಸುರಕ್ಷಿತ ವೇತನ.'
+                : "India's dedicated hyperlocal employment ecosystem. Zero commissions deducted from tradespeople, guaranteed tamper-proof attendance, and deterministic escrow payouts."}
           </p>
 
           {/* Search / Action Bar */}
@@ -165,10 +189,10 @@ export default function PublicHomePage() {
                 <option value="Mumbai">Mumbai (मुंबई)</option>
               </select>
               <Link
-                href="/customer/register"
-                className="w-full sm:w-auto px-5 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold rounded-lg shadow-sm transition whitespace-nowrap"
+                href={`/find-workers${searchQuery ? `?q=${encodeURIComponent(searchQuery)}` : ''}`}
+                className="w-full sm:w-auto px-5 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold rounded-lg shadow-sm transition whitespace-nowrap text-center"
               >
-                Find Worker
+                {selectedLanguage === 'HI' ? 'श्रमिक खोजें' : selectedLanguage === 'KN' ? 'ಕಾರ್ಮಿಕರನ್ನು ಹುಡುಕಿ' : 'Find Worker'}
               </Link>
             </div>
           </div>
@@ -321,7 +345,7 @@ export default function PublicHomePage() {
         </div>
 
         <div className="max-w-6xl mx-auto mt-8 pt-6 border-t border-slate-800/80 text-center text-slate-500 text-[11px]">
-          &copy; {new Date().getFullYear()} Kaam Setu. All rights reserved. Built with pride for India's skilled trade workforce.
+          &copy; {new Date().getFullYear()} Kaam Setu. All rights reserved. Built with pride for India&apos;s skilled trade workforce.
         </div>
       </footer>
     </div>

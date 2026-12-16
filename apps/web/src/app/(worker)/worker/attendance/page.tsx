@@ -12,11 +12,12 @@ import {
   Database,
 } from 'lucide-react';
 import { Badge } from '@/components/ui';
-import { apiFetch, getActiveAccountKey } from '@/lib/api-client';
+import { apiFetch, getActiveAccountKey, getStoredAccessToken } from '@/lib/api-client';
 import { enqueueSyncOperation } from '@/lib/sync-engine';
 import { listSyncOperations } from '@/lib/offline-db';
 import { usePwa } from '@/components/pwa/PwaProvider';
 import { WorkerMobileBottomNav } from '@/components/navigation/MobilePortalNav';
+import { LiveOsmMap } from '@/components/maps/LiveOsmMap';
 
 export default function WorkerAttendancePage() {
   const [isCheckedIn, setIsCheckedIn] = useState(false);
@@ -24,6 +25,11 @@ export default function WorkerAttendancePage() {
   const [checkOutTime, setCheckOutTime] = useState<string | null>(null);
   const [gpsStatus, setGpsStatus] = useState<string>('Location permission not requested yet.');
   const [coords, setCoords] = useState<{ latitude: number; longitude: number; accuracy: number } | null>(null);
+  const [assignments, setAssignments] = useState<any[]>([]);
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>('assign-active');
+  const [isLiveSharing, setIsLiveSharing] = useState(false);
+  const [liveShareStatus, setLiveShareStatus] = useState<string>('Live GPS sharing is OFF (consent required).');
+  const watchIdRef = React.useRef<number | null>(null);
   const [pendingOfflineCount, setPendingOfflineCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -36,6 +42,24 @@ export default function WorkerAttendancePage() {
         ops.filter((o) => o.type === 'ATTENDANCE_PENDING' && o.state !== 'CONFIRMED').length
       );
     });
+    if (getStoredAccessToken()) {
+      apiFetch<any[]>('/api/v1/bookings/me')
+        .then((list) => {
+          if (Array.isArray(list)) {
+            const confirmed = list.filter((b) => b.assignmentId);
+            setAssignments(confirmed);
+            if (confirmed.length > 0 && confirmed[0].assignmentId) {
+              setSelectedAssignmentId(confirmed[0].assignmentId);
+            }
+          }
+        })
+        .catch(() => {});
+    }
+    return () => {
+      if (watchIdRef.current !== null && typeof navigator !== 'undefined' && 'geolocation' in navigator) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+      }
+    };
   }, []);
 
   const captureRealGps = (): Promise<{ latitude: number; longitude: number; accuracy: number } | null> => {
@@ -88,8 +112,7 @@ export default function WorkerAttendancePage() {
         endpoint: '/api/v1/attendance/check-in',
         method: 'POST',
         payload: {
-          workerId: 'worker-me',
-          assignmentId: 'assign-active',
+          assignmentId: selectedAssignmentId || 'assign-active',
           latitude: captured.latitude,
           longitude: captured.longitude,
           accuracyMeters: captured.accuracy,
@@ -107,8 +130,7 @@ export default function WorkerAttendancePage() {
       await apiFetch('/api/v1/attendance/check-in', {
         method: 'POST',
         body: {
-          workerId: 'worker-me',
-          assignmentId: 'assign-active',
+          assignmentId: selectedAssignmentId || 'assign-active',
           latitude: captured.latitude,
           longitude: captured.longitude,
         },
@@ -137,7 +159,7 @@ export default function WorkerAttendancePage() {
         endpoint: '/api/v1/attendance/check-out',
         method: 'POST',
         payload: {
-          workerId: 'worker-me',
+          assignmentId: selectedAssignmentId || 'assign-active',
           latitude: captured?.latitude,
           longitude: captured?.longitude,
         },
@@ -152,7 +174,7 @@ export default function WorkerAttendancePage() {
       await apiFetch('/api/v1/attendance/check-out', {
         method: 'POST',
         body: {
-          workerId: 'worker-me',
+          assignmentId: selectedAssignmentId || 'assign-active',
           latitude: captured?.latitude,
           longitude: captured?.longitude,
         },
@@ -166,6 +188,82 @@ export default function WorkerAttendancePage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleStartLiveSharing = async () => {
+    if (!selectedAssignmentId || selectedAssignmentId === 'assign-active') {
+      setIsError(true);
+      setMessage('Accept a confirmed booking first to activate live GPS sharing with the customer.');
+      return;
+    }
+    setLoading(true);
+    setIsError(false);
+    try {
+      const captured = coords || (await captureRealGps());
+      if (!captured) {
+        setIsError(true);
+        setMessage('Location permission is required to start live GPS sharing.');
+        return;
+      }
+      await apiFetch(`/api/v1/assignments/${selectedAssignmentId}/tracking/start`, {
+        method: 'POST',
+        body: { consentGranted: true, travelMode: 'TWO_WHEELER', estimatedDurationMinutes: 120 },
+      });
+      await apiFetch(`/api/v1/tracking/${selectedAssignmentId}/telemetry`, {
+        method: 'POST',
+        body: {
+          latitude: captured.latitude,
+          longitude: captured.longitude,
+          accuracyMeters: captured.accuracy,
+          recordedAt: new Date().toISOString(),
+        },
+      });
+      setIsLiveSharing(true);
+      setLiveShareStatus('Live GPS sharing ACTIVE with employer for this confirmed assignment.');
+      if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
+        watchIdRef.current = navigator.geolocation.watchPosition(
+          (pos) => {
+            const nextCoords = {
+              latitude: pos.coords.latitude,
+              longitude: pos.coords.longitude,
+              accuracy: pos.coords.accuracy,
+            };
+            setCoords(nextCoords);
+            apiFetch(`/api/v1/tracking/${selectedAssignmentId}/telemetry`, {
+              method: 'POST',
+              body: {
+                latitude: nextCoords.latitude,
+                longitude: nextCoords.longitude,
+                accuracyMeters: nextCoords.accuracy,
+                speedMps: pos.coords.speed ?? undefined,
+                recordedAt: new Date().toISOString(),
+              },
+            }).catch(() => {});
+          },
+          () => {},
+          { enableHighAccuracy: true, maximumAge: 5000 }
+        );
+      }
+    } catch (err: any) {
+      setIsError(true);
+      setMessage(err?.message || 'Unable to start live tracking session.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleStopLiveSharing = async () => {
+    if (watchIdRef.current !== null && typeof navigator !== 'undefined' && 'geolocation' in navigator) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    try {
+      if (selectedAssignmentId && selectedAssignmentId !== 'assign-active') {
+        await apiFetch(`/api/v1/assignments/${selectedAssignmentId}/tracking/stop`, { method: 'POST' });
+      }
+    } catch {}
+    setIsLiveSharing(false);
+    setLiveShareStatus('Live GPS sharing STOPPED. Customer location access revoked.');
   };
 
   return (
@@ -269,6 +367,74 @@ export default function WorkerAttendancePage() {
               <Database className="w-3.5 h-3.5" /> View {pendingOfflineCount} pending offline attendance record(s)
             </Link>
           )}
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Consented Live GPS Tracking</h3>
+              <p className="text-xs text-slate-500">{liveShareStatus}</p>
+            </div>
+            <Badge variant={isLiveSharing ? 'emerald' : 'neutral'} size="sm">
+              {isLiveSharing ? 'LIVE SHARING ON' : 'OFFLINE / PRIVATE'}
+            </Badge>
+          </div>
+
+          {assignments.length > 0 && (
+            <div className="space-y-1">
+              <label className="block text-xs font-bold text-slate-700">Confirmed Assignment</label>
+              <select
+                value={selectedAssignmentId}
+                onChange={(e) => setSelectedAssignmentId(e.target.value)}
+                className="w-full text-xs rounded-xl border border-slate-300 p-2.5 bg-white"
+              >
+                {assignments.map((b) => (
+                  <option key={b.id} value={b.assignmentId}>
+                    {b.job?.title || `Booking ${b.id}`} — {b.status}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {coords && (
+            <LiveOsmMap
+              center={coords}
+              zoom={15}
+              heightClass="h-56"
+              markers={[
+                {
+                  id: 'worker-self',
+                  latitude: coords.latitude,
+                  longitude: coords.longitude,
+                  label: 'Your Live GPS Position',
+                  subtitle: `Accuracy ±${Math.round(coords.accuracy)}m`,
+                  kind: 'live_worker',
+                },
+              ]}
+            />
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            {!isLiveSharing ? (
+              <button
+                type="button"
+                onClick={handleStartLiveSharing}
+                disabled={loading || assignments.length === 0}
+                className="px-4 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs rounded-xl disabled:opacity-50"
+              >
+                Share Live Location With Customer
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleStopLiveSharing}
+                className="px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl"
+              >
+                Stop Live Location &amp; Revoke Access
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-2 text-xs">

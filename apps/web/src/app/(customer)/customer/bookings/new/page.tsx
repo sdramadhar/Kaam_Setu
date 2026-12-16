@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Button, Input, Card } from '@/components/ui';
 import { apiFetch, extractApiErrorMessage } from '@/lib/api-client';
+import { LiveOsmMap } from '@/components/maps/LiveOsmMap';
 
 export default function NewBookingWizardPage() {
   const router = useRouter();
@@ -35,6 +36,8 @@ export default function NewBookingWizardPage() {
   const [proposedDailyWage, setProposedDailyWage] = useState('950');
   const [locationCity, setLocationCity] = useState('Bengaluru');
   const [locality, setLocality] = useState('Indiranagar');
+  const [worksiteCoords, setWorksiteCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [geoNotice, setGeoNotice] = useState('Select worksite pin on OpenStreetMap or use GPS / area lookup.');
   const [availableWorkers, setAvailableWorkers] = useState<any[]>([]);
   const [selectedWorkerId, setSelectedWorkerId] = useState<string>('');
   const [loadingWorkers, setLoadingWorkers] = useState(true);
@@ -54,11 +57,16 @@ export default function NewBookingWizardPage() {
     const loadEligibleWorkers = async () => {
       setLoadingWorkers(true);
       try {
+        const requestedWorker =
+          typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('workerId') : null;
         const res = await apiFetch<any>('/api/v1/workers/discover?availabilityOnly=true&limit=20');
         const list = Array.isArray(res?.workers) ? res.workers : [];
         if (!active) return;
         setAvailableWorkers(list);
-        if (list.length > 0) {
+        if (requestedWorker && list.some((w: any) => w.userId === requestedWorker || w.id === requestedWorker)) {
+          const match = list.find((w: any) => w.userId === requestedWorker || w.id === requestedWorker);
+          setSelectedWorkerId(match.userId || match.id);
+        } else if (list.length > 0) {
           setSelectedWorkerId(list[0].userId || list[0].id);
         }
       } catch {
@@ -73,9 +81,46 @@ export default function NewBookingWizardPage() {
     };
   }, []);
 
+  const handleLookupWorksite = async () => {
+    setGeoNotice('Resolving worksite coordinates via OpenStreetMap...');
+    try {
+      const res = await apiFetch<any>('/api/v1/locations/geocode', {
+        method: 'POST',
+        body: { query: `${locality}, ${locationCity}, India` },
+      });
+      if (res?.results?.[0]) {
+        setWorksiteCoords({ latitude: res.results[0].latitude, longitude: res.results[0].longitude });
+        setGeoNotice(`Resolved: ${res.results[0].address || `${locality}, ${locationCity}`}`);
+      } else {
+        setGeoNotice('Address not found. Click directly on the OpenStreetMap map below to drop worksite pin.');
+      }
+    } catch {
+      setGeoNotice('Geocoding unavailable. Click directly on the OpenStreetMap map below.');
+    }
+  };
+
+  const handleCaptureGps = () => {
+    if (typeof window === 'undefined' || !('geolocation' in navigator)) {
+      setGeoNotice('GPS unsupported in this browser. Click on the map below.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setWorksiteCoords({ latitude: Number(pos.coords.latitude.toFixed(6)), longitude: Number(pos.coords.longitude.toFixed(6)) });
+        setGeoNotice(`GPS coordinates captured (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`);
+      },
+      () => setGeoNotice('Location permission denied. Click on the map or lookup area.'),
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
+
   const handleCreateBooking = async () => {
     if (!selectedWorkerId) {
       setError('No available registered worker selected. Please post an open job so nearby workers can apply.');
+      return;
+    }
+    if (!worksiteCoords) {
+      setError('Please select the exact worksite pin on OpenStreetMap or lookup your worksite coordinates first.');
       return;
     }
     setIsLoading(true);
@@ -103,7 +148,7 @@ export default function NewBookingWizardPage() {
           startTime: '09:00',
           estimatedDurationHours: Number(shiftHours) || 8,
           worksiteAddress: `${locality}, ${locationCity}`,
-          worksiteLocation: { latitude: 12.9716, longitude: 77.5946 },
+          worksiteLocation: worksiteCoords,
           status: 'PUBLISHED',
         },
       });
@@ -250,6 +295,28 @@ export default function NewBookingWizardPage() {
                 onChange={(e) => setLocality(e.target.value)}
               />
 
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={handleCaptureGps}>
+                    Use My GPS
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={handleLookupWorksite}>
+                    Find Area Coordinates
+                  </Button>
+                </div>
+                <p className="text-[11px] text-slate-500">{geoNotice}</p>
+                <LiveOsmMap
+                  center={worksiteCoords || { latitude: 12.9716, longitude: 77.5946 }}
+                  zoom={13}
+                  heightClass="h-52"
+                  selectedLocation={worksiteCoords ? { ...worksiteCoords, label: `${locality}, ${locationCity}` } : null}
+                  onLocationSelect={(lat, lon) => {
+                    setWorksiteCoords({ latitude: lat, longitude: lon });
+                    setGeoNotice(`Worksite pinned at (${lat.toFixed(4)}, ${lon.toFixed(4)})`);
+                  }}
+                />
+              </div>
+
               <div className="pt-4 flex items-center justify-between">
                 <Button variant="outline" size="sm" onClick={() => setStep(1)}>
                   Back
@@ -303,7 +370,7 @@ export default function NewBookingWizardPage() {
               </div>
 
               <div className="p-3 bg-blue-50 rounded-xl text-[11px] text-blue-900 leading-relaxed border border-blue-100">
-                🔒 <strong>Pessimistic Concurrency Lock:</strong> Once dispatched, the matching worker's calendar is locked exclusively to prevent double-booking.
+                🔒 <strong>Pessimistic Concurrency Lock:</strong> Once dispatched, the matching worker&apos;s calendar is locked exclusively to prevent double-booking.
               </div>
 
               <div className="pt-4 flex items-center justify-between">
