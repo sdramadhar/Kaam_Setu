@@ -12,7 +12,9 @@
 | **Web Frontend (`apps/web`)** | Next.js 14 App Router, Tailwind CSS, PWA | `3001` | http://127.0.0.1:3001 |
 | **Core API (`apps/api`)** | Node.js + Express 4 + Zod Validation | `4000` | http://127.0.0.1:4000/api/v1/health |
 | **AI Matching Engine (`services/ai-engine`)** | Python FastAPI + Uvicorn | `8000` | http://127.0.0.1:8000/health |
-| **Database & Queue Schema (`packages/database`, `docker-compose.yml`)** | Prisma schema (PostgreSQL 16 + PostGIS + pgvector) & Redis 7.2 | `5432`, `6379` | Defined for production migration; local runtime uses `JsonFileRepository` under `packages/database/data/*.json` |
+| **Database & Spatial Layer (`packages/database`)** | PostgreSQL 16 + PostGIS 3.7 + pgvector (110 Prisma tables) | `5434` | Authoritative persistence via `kaamsetu_db` (`REQUIRE_POSTGRES=true`) |
+| **Session & Rate-Limit Store** | Redis 7.4 | `56380` | Active OTP challenges, session rotation, locks, and Nominatim throttling (`REQUIRE_REDIS=true`) |
+| **Geospatial & Routing** | OpenStreetMap + Leaflet + OSRM + Nominatim | Browser / API | Client map tiles/markers, rate-limited geocoding, OSRM road polylines & ETA (honest Haversine fallback when offline) |
 | **Isolated Sibling Project** | Port 3000 | `3000` | Preserved completely untouched |
 
 ---
@@ -27,9 +29,11 @@ Copy `.env.example` to `.env` and set secrets cleanly before starting production
 
 ### 2. Run Automated Checks
 ```powershell
+pnpm --filter @shramsetu/api run check-types
 pnpm --filter @shramsetu/web exec tsc --noEmit
+pnpm --filter @shramsetu/web run lint
 pnpm --filter @shramsetu/web run build
-node --test tests/unit/core_engine.test.mjs tests/unit/auth_security.test.mjs tests/unit/marketplace_engine.test.mjs tests/unit/ai_copilot_voice.test.mjs tests/unit/enterprise_dispatch.test.mjs tests/unit/attendance_timesheets.test.mjs tests/unit/finos_payments.test.mjs tests/unit/communication_workflow.test.mjs tests/unit/worker_safety.test.mjs tests/unit/skillos_learning.test.mjs tests/unit/enterprise_intelligence.test.mjs tests/unit/production_engineering.test.mjs tests/unit/pwa_sync_engine.test.mjs tests/unit/cross_portal_stage9.test.mjs tests/unit/stage10_security_audit.test.mjs
+node --experimental-strip-types --test tests/unit/stage11_postgres_redis.test.mjs
 ```
 
 ---
@@ -43,14 +47,15 @@ node --test tests/unit/core_engine.test.mjs tests/unit/auth_security.test.mjs te
 
 ---
 
-## Stage 10 Audit & Operations Documentation
+## Stage 10 & Stage 11 Documentation
 
-- [Stage 10 Completion Report](file:///docs/STAGE_10_COMPLETION_REPORT.md)
-- [Final Production Audit](file:///docs/FINAL_PRODUCTION_AUDIT.md)
-- [Security Audit Report](file:///docs/SECURITY_AUDIT_REPORT.md)
-- [Threat Model (STRIDE)](file:///docs/THREAT_MODEL.md)
-- [Database Persistence Audit](file:///docs/DATABASE_PERSISTENCE_AUDIT.md)
-- [Production Go/No-Go Decision](file:///docs/PRODUCTION_GO_NO_GO.md)
-- [Performance & Load Test Report](file:///docs/PERFORMANCE_BENCHMARKS.md)
-- [End-to-End Test Report](file:///docs/END_TO_END_TEST_REPORT.md)
-- [Implementation Status Ledger](file:///docs/IMPLEMENTATION_STATUS.md)
+- [Stage 11 Completion Report](docs/STAGE_11_COMPLETION_REPORT.md)
+- [Stage 10 Completion Report](docs/STAGE_10_COMPLETION_REPORT.md)
+- [Final Production Audit](docs/FINAL_PRODUCTION_AUDIT.md)
+- [Security Audit Report](docs/SECURITY_AUDIT_REPORT.md)
+- [Threat Model (STRIDE)](docs/THREAT_MODEL.md)
+- [Database Persistence Audit](docs/DATABASE_PERSISTENCE_AUDIT.md)
+- [Production Go/No-Go Decision](docs/PRODUCTION_GO_NO_GO.md)
+- [Performance & Load Test Report](docs/PERFORMANCE_BENCHMARKS.md)
+- [End-to-End Test Report](docs/END_TO_END_TEST_REPORT.md)
+- [Implementation Status Ledger](docs/IMPLEMENTATION_STATUS.md)
