@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { WifiOff, RefreshCw, Download, X, Sparkles, Database } from 'lucide-react';
@@ -280,7 +281,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
       {deferredPrompt && !isInstalled && !installDismissed && !isAuthRoute && (
         <div className="fixed bottom-16 md:bottom-4 right-4 left-4 md:left-auto md:w-80 bg-white border border-emerald-200 rounded-2xl shadow-xl p-4 z-50 flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
-            <img src="/icons/icon-192x192.png" alt="Kaam Setu" className="w-10 h-10 rounded-xl shrink-0" />
+            <Image src="/icons/icon-192x192.png" alt="Kaam Setu" width={40} height={40} className="w-10 h-10 rounded-xl shrink-0" />
             <div className="text-xs">
               <p className="font-bold text-slate-900">Install Kaam Setu App</p>
               <p className="text-slate-500 text-[11px] mt-0.5">Faster offline access & job alerts.</p>

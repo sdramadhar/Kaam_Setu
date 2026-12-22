@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { Smartphone, Monitor, Share, PlusSquare, CheckCircle2, ArrowLeft, Download, ShieldCheck } from 'lucide-react';
 
@@ -57,7 +58,7 @@ export default function InstallPwaPage() {
       <main className="flex-1 max-w-3xl w-full mx-auto p-4 sm:p-8 space-y-6">
         <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-4">
           <div className="flex items-center gap-4">
-            <img src="/icons/icon-192x192.png" alt="Kaam Setu Icon" className="w-16 h-16 rounded-2xl shadow-sm" />
+            <Image src="/icons/icon-192x192.png" alt="Kaam Setu Icon" width={64} height={64} className="w-16 h-16 rounded-2xl shadow-sm" />
             <div>
               <h1 className="text-xl font-black text-slate-900">Install Kaam Setu App</h1>
               <p className="text-xs text-slate-600 mt-0.5">
