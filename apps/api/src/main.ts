@@ -9,9 +9,18 @@ import {
 
 loadWorkspaceEnv();
 
-const PORT = process.env.PORT || 4000;
+function parsePort(value: string | undefined, fallback: number): number {
+  if (!value) return fallback;
+
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`Invalid PORT value "${value}". Expected an integer between 1 and 65535.`);
+  }
+  return port;
+}
 
 async function bootstrap() {
+  const PORT = parsePort(process.env.PORT, 4000);
   const infra = await checkInfrastructureHealth();
   console.log('[Kaam Setu API Infrastructure]', JSON.stringify(infra));
 
@@ -27,7 +36,7 @@ async function bootstrap() {
   const app = createApp();
   const server = app.listen(PORT, () => {
     console.log(`[Kaam Setu API Gateway] Running on port ${PORT}`);
-    console.log(`[Health Endpoint] http://localhost:${PORT}/api/v1/health`);
+    console.log(`[Health Endpoint] http://127.0.0.1:${PORT}/api/v1/health`);
   });
 
   const shutdown = async () => {
