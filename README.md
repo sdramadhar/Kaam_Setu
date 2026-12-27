@@ -36,6 +36,12 @@ pnpm --filter @shramsetu/web run build
 node --experimental-strip-types --test tests/unit/stage11_postgres_redis.test.mjs
 ```
 
+### 3. Repository Commit Checks
+Before committing changes:
+- Review `git diff` for secrets, credentials, `.env` files, local build caches, and private user data.
+- Run the smallest relevant targeted check, then broader checks for shared or cross-service changes.
+- Keep the commit scoped to one functional change and include a clear conventional commit message.
+
 ---
 
 ## Core Engineering & Governance Guarantees
