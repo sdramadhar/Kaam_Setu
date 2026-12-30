@@ -27,7 +27,17 @@ Copy `.env.example` to `.env` and set secrets cleanly before starting production
 - Provision administrator accounts securely via CLI (`scripts/bootstrap-admin.ts`), which hashes credentials with PBKDF2-HMAC-SHA512 (100,000 iterations, random 16-byte salt).
 - In local sandbox mode (`SMS_PROVIDER=SANDBOX`), one-time OTP challenges print a dynamic 6-digit single-use verification code to the API console (`[OTP CODE]`). Static OTP bypass codes are disabled.
 
-### 2. Run Automated Checks
+### 2. Start Local Development
+From the repository root, install workspace dependencies, start PostgreSQL and Redis, then launch the configured development services:
+```powershell
+pnpm install
+docker compose up -d postgres redis
+pnpm dev
+```
+
+The web app is served at http://127.0.0.1:3001 and the API at http://127.0.0.1:4000.
+
+### 3. Run Automated Checks
 ```powershell
 pnpm --filter @shramsetu/api run check-types
 pnpm --filter @shramsetu/web exec tsc --noEmit
